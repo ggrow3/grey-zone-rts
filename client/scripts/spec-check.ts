@@ -8,10 +8,11 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Game, DT, PACE, MOVE } from '../src/game/sim';
+import { Game, DT, PACE, MOVE, IDLE } from '../src/game/sim';
 import type { GameOptions } from '../src/game/sim';
-import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD } from '../src/game/data';
-import type { Struct } from '../src/game/types';
+import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD, SNOW, MUD } from '../src/game/data';
+import type { WeatherKind } from '../src/game/types';
+import type { Struct, Unit } from '../src/game/types';
 import { applyDamage, killUnit } from '../src/game/sim/combat';
 import { powerLinked } from '../src/game/sim/economy';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
@@ -734,6 +735,326 @@ check('GZ-12-R1, GZ-12-R2, GZ-12-R3, GZ-12-R5', 'veterans, research and a harder
     near(next.difficulty, 0.5 + LOSS_PENALTY, 1e-9) && LOSS_PENALTY === 0.15,
     'the opponent is at ' + next.difficulty
   );
+});
+
+// ================================================================== GZ-15 snow and mud
+console.log('GZ-15 snow that settles, and mud');
+
+/** hold one kind of weather for the rest of the game */
+const weather = (g: Game, kind: WeatherKind) => {
+  g.weather = { kind, until: 1e9, next: kind, warned: true };
+};
+
+check('GZ-15-R1, GZ-15-R2', 'snow builds at 0.2 cm a second and stops at 30 cm', () => {
+  const g = quiet();
+  weather(g, 'snow');
+  run(g, 60);
+  expect(near(g.snow, 12, 0.05), 'after a minute ' + g.snow.toFixed(2) + ' cm lies');
+  run(g, 120);
+  expect(g.snow === 30 && SNOW.max === 30, 'after three minutes ' + g.snow + ' cm lies');
+});
+
+check('GZ-15-R3, GZ-15-R4, GZ-15-R5', 'snow melts by day and in rain, and not at night', () => {
+  const lies = (kind: WeatherKind, night: boolean, winter = false) => {
+    const g = quiet();
+    weather(g, kind);
+    if (night) g.dayOffset = 300;
+    g.winter = winter;
+    g.snow = 10;
+    let rose = false,
+      last = g.snow;
+    run(g, 50, () => {
+      if (g.snow > last) rose = true;
+      last = g.snow;
+    });
+    expect(!rose, 'snow was added without snowfall');
+    expect(g.isNight() === night, 'the test meant ' + (night ? 'night' : 'day'));
+    return g.snow;
+  };
+  expect(near(lies('clear', false), 8, 0.02), 'a clear day left ' + lies('clear', false).toFixed(2));
+  expect(near(lies('fog', false), 9, 0.02), 'fog by day left ' + lies('fog', false).toFixed(2));
+  expect(near(lies('rain', false), 2.5, 0.02), 'rain left ' + lies('rain', false).toFixed(2));
+  expect(lies('clear', true) === 10 && lies('fog', true) === 10, 'snow melted at night');
+  expect(near(lies('clear', false, true), 9, 0.02), 'a clear winter day left ' + lies('clear', false, true).toFixed(2));
+});
+
+check('GZ-15-R6', 'a winter game starts with 12 cm of snow', () => {
+  const g = quiet({ start: 'winter' });
+  expect(g.snow === 12, g.snow + ' cm lies');
+});
+
+check(
+  'GZ-15-R7, GZ-15-R8, GZ-15-R9, GZ-15-R10',
+  'deep snow slows boots and wheels most, roads and tracks less, aircraft not at all',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    g.snow = 30;
+    const squad = g.spawn('infantry', UA, hq.x - 100, hq.y - 700);
+    const tank = g.spawn('tank', UA, hq.x - 140, hq.y - 700);
+    const drone = g.spawn('bomber', UA, hq.x - 120, hq.y - 720);
+    squad.onRoad = tank.onRoad = false;
+    expect(near(g.snowMul(squad), 0.6, 1e-9), 'a squad off the road keeps ' + g.snowMul(squad));
+    expect(near(g.snowMul(tank), 0.8, 1e-9), 'a tank off the road keeps ' + g.snowMul(tank));
+    expect(g.snowMul(drone) === 1 && g.moveMul(drone) === 1, 'an aircraft keeps ' + g.snowMul(drone));
+    squad.onRoad = tank.onRoad = true;
+    expect(near(g.snowMul(squad), 0.86, 1e-9), 'a squad on a road keeps ' + g.snowMul(squad));
+    expect(near(g.snowMul(tank), 0.93, 1e-9), 'a tank on a road keeps ' + g.snowMul(tank));
+    g.snow = 15;
+    squad.onRoad = false;
+    expect(near(g.snowMul(squad), 0.8, 1e-9), 'at half depth a squad keeps ' + g.snowMul(squad));
+    // and the ground it really covers: one second in the open, with and without snow
+    const walked = (snow: number) => {
+      const h = quiet();
+      clearSquads(h, UA);
+      h.snow = snow;
+      const u = h.spawn('infantry', UA, hq.x - 100, hq.y - 700);
+      const x0 = u.x;
+      u.order = MOVE(u.x + 600, u.y);
+      run(h, 1);
+      return u.x - x0;
+    };
+    const ratio = walked(30) / walked(0);
+    expect(near(ratio, 0.6, 0.02), 'in 30 cm a squad covered ' + ratio.toFixed(3) + ' of the ground');
+    return 'squad covers ' + ratio.toFixed(2) + ' of the ground';
+  }
+);
+
+check(
+  'GZ-15-R11, GZ-15-R12, GZ-15-R13, GZ-15-R15, GZ-15-R16',
+  'vehicles leave tracks in snow, a side knows the ones it has seen, and they fill in or melt away',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    clearSquads(g, RU);
+    const open = dryGround(g);
+    g.snow = 10;
+    const tank = g.spawn('tank', UA, open.x, open.y);
+    const squad = g.spawn('infantry', UA, open.x, open.y - 60);
+    // other vehicles on the map leave tracks too: a track belongs to a unit if it ends where that unit has been
+    const been = new Map<Unit, { x: number; y: number }[]>([
+      [tank, []],
+      [squad, []],
+    ]);
+    const walk = (seconds: number) =>
+      run(g, seconds, () => {
+        for (const [u, pts] of been) pts.push({ x: u.x, y: u.y });
+      });
+    const of = (u: Unit) => g.tracks.filter(t => been.get(u)!.some(q => Math.hypot(q.x - t.x1, q.y - t.y1) < 1));
+    const along = (_y: number) => of(tank);
+    tank.order = MOVE(tank.x + 300, tank.y);
+    squad.order = MOVE(squad.x + 300, squad.y);
+    walk(12);
+    const made = of(tank).length;
+    expect(made >= 8, 'only ' + made + ' stretches of track behind the tank');
+    expect(of(squad).length === 0, 'a squad left ' + of(squad).length + ' stretches of track');
+    expect(
+      along(tank.y).every(t => t.seen[UA]),
+      'its own side does not know a track'
+    );
+    expect(
+      along(tank.y).every(t => !t.seen[RU]),
+      'the other side knows a track it never saw'
+    );
+    const scout = g.spawn('infantry', RU, tank.x - 150, tank.y + 40);
+    walk(2);
+    expect(
+      along(tank.y).some(t => t.seen[RU]),
+      'a unit beside the tracks did not make them known to its side'
+    );
+    killUnit(g, scout, true);
+    tank.order = IDLE();
+    weather(g, 'snow');
+    run(g, SNOW.cover / SNOW.fall + 2);
+    expect(along(tank.y).length === 0, along(tank.y).length + ' stretches survived 5 cm of fresh snow');
+    // and melting
+    weather(g, 'clear');
+    tank.order = MOVE(tank.x - 200, tank.y);
+    walk(8);
+    expect(along(tank.y).length > 0, 'no new tracks');
+    g.snow = 1.9;
+    run(g, 0.1);
+    expect(g.tracks.length === 0, 'tracks stayed after the snow had gone');
+    return made + ' stretches';
+  }
+);
+
+check('GZ-15-R18, GZ-15-R19', 'rain soaks the ground in a minute and it dries in two and a half', () => {
+  const g = quiet();
+  weather(g, 'rain');
+  run(g, 30);
+  expect(near(g.mud, 0.5, 0.01), 'after 30 s of rain the ground is ' + g.mud.toFixed(3) + ' wet');
+  run(g, 40);
+  expect(is(g.mud, 1), 'after 70 s of rain the ground is ' + g.mud + ' wet');
+  weather(g, 'clear');
+  run(g, 75);
+  expect(near(g.mud, 0.5, 0.01), 'after 75 dry seconds the ground is ' + g.mud.toFixed(3) + ' wet');
+  run(g, 80);
+  expect(is(g.mud, 0), 'after 155 dry seconds the ground is ' + g.mud + ' wet');
+});
+
+/**
+ * A point 40 from the middle of a river stretch, and the direction the river runs. It is off the roads, in the
+ * open, and far from every building: guns parked beside a base would shell it and end the game.
+ */
+function riverside(g: Game) {
+  for (const [a, b] of g.terrain.waterSegs) {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 60) continue;
+    const dx = (b.x - a.x) / len,
+      dy = (b.y - a.y) / len;
+    const p = { x: (a.x + b.x) / 2 - dy * 40, y: (a.y + b.y) / 2 + dx * 40 };
+    if (
+      !g.terrain.onRoadAt(p.x, p.y) &&
+      !g.terrain.inWater(p.x, p.y) &&
+      !g.terrain.nearBridge(p.x, p.y, 200) &&
+      g.terrain.coverOf(p.x, p.y) === 'open' &&
+      g.structs.every(st => Math.hypot(st.x - p.x, st.y - p.y) > 700)
+    )
+      return { ...p, dx, dy };
+  }
+  throw new Error('the map has no river bank away from a road');
+}
+
+/** a point in the open with no water within 300 */
+function dryGround(g: Game) {
+  for (let x = 300; x < 3000; x += 150)
+    for (let y = 300; y < 2400; y += 150)
+      if (!g.terrain.lowGround(x, y, 300) && !g.terrain.inWater(x, y) && g.terrain.coverOf(x, y) === 'open')
+        return { x, y };
+  throw new Error('the map has no ground far from water');
+}
+/** a point in a town that is within reach of a river, off the roads; null if the map has none */
+function townByRiver(g: Game) {
+  for (const t of g.terrain.urbanPx)
+    for (let a = 0; a < 16; a++) {
+      const x = t.x + Math.cos(a) * t.r * 0.5,
+        y = t.y + Math.sin(a) * t.r * 0.5;
+      if (
+        g.terrain.lowGround(x, y, MUD.lowR) &&
+        g.terrain.coverOf(x, y) === 'urban' &&
+        !g.terrain.onRoadAt(x, y) &&
+        !g.terrain.inWater(x, y)
+      )
+        return { x, y };
+    }
+  return null;
+}
+
+check(
+  'GZ-15-R20, GZ-15-R21, GZ-15-R22, GZ-15-R23',
+  'on soaked low ground wheels are in mud at half speed; tracks, boots and dry ground are not',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const bank = riverside(g);
+    const far = dryGround(g);
+    const street = townByRiver(g);
+    expect(g.terrain.lowGround(bank.x, bank.y, MUD.lowR), 'the river bank is not low ground');
+    expect(!g.terrain.lowGround(far.x, far.y, MUD.lowR), 'ground far from water is low ground');
+    const gun = g.spawn('howitzer', UA, bank.x, bank.y);
+    const tank = g.spawn('tank', UA, bank.x + 10, bank.y + 10);
+    const squad = g.spawn('infantry', UA, bank.x - 10, bank.y - 10);
+    const dry = g.spawn('howitzer', UA, far.x, far.y);
+    const inTown = street ? g.spawn('howitzer', UA, street.x, street.y) : null;
+    run(g, 1);
+    expect(!gun.inMud && g.mudMul(gun) === 1, 'a gun is in mud on dry ground');
+    weather(g, 'rain');
+    g.mud = 1;
+    run(g, 1);
+    expect(
+      gun.inMud && near(g.mudMul(gun), 0.5, 1e-9),
+      'the gun on the bank: in mud ' + gun.inMud + ', keeps ' + g.mudMul(gun)
+    );
+    expect(!tank.inMud && !squad.inMud, 'a tank or a squad is in mud');
+    expect(!dry.inMud && g.mudMul(dry) === 1, 'a gun far from water is in mud');
+    expect(!inTown || !inTown.inMud, 'a gun in a town by a river is in mud');
+    g.mud = 0.6;
+    expect(near(g.mudMul(gun), 0.7, 1e-9), 'at 60 percent wet the gun keeps ' + g.mudMul(gun));
+  }
+);
+
+check(
+  'GZ-15-R24, GZ-15-R25, GZ-15-R26, GZ-15-R27',
+  'wheels driving through mud bog down by chance, sit still, and drive on',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const bank = riverside(g);
+    weather(g, 'rain');
+    g.mud = 1;
+    const guns: Unit[] = [];
+    for (let i = 0; i < 20; i++)
+      guns.push(g.spawn('howitzer', UA, bank.x + bank.dx * (i - 10) * 3, bank.y + bank.dy * (i - 10) * 3));
+    let bogs = 0,
+      longest = 0,
+      shortest = 99,
+      exposed = 0,
+      movedWhileBogged = false,
+      reboggedTooSoon = false,
+      droveOn = false;
+    const was = new Map(guns.map(u => [u.id, { bog: 0, x: u.x, y: u.y, freeAt: -99, leg: 1 }]));
+    run(g, 90, () => {
+      for (const u of guns) {
+        const w = was.get(u.id)!;
+        // drive up and down a short stretch of the bank, so that each gun stays on the low ground
+        if (u.order.kind === 'idle') {
+          w.leg = -w.leg;
+          u.order = MOVE(bank.x + bank.dx * 50 * w.leg, bank.y + bank.dy * 50 * w.leg);
+        }
+        const bog = u.bogT && u.bogT > 0 ? u.bogT : 0;
+        if (bog > 0 && w.bog === 0) {
+          bogs++;
+          longest = Math.max(longest, bog);
+          shortest = Math.min(shortest, bog);
+          if (g.gameTime - w.freeAt < MUD.safe - 1) reboggedTooSoon = true;
+        } else if (bog > 0 && w.bog > 0 && Math.hypot(u.x - w.x, u.y - w.y) > 0.5) movedWhileBogged = true;
+        if (bog === 0 && w.bog > 0) w.freeAt = g.gameTime;
+        if (bog === 0 && w.freeAt > 0 && Math.hypot(u.x - w.x, u.y - w.y) > 0.01) droveOn = true;
+        // seconds in which this gun could have bogged
+        if (u.inMud && bog === 0 && !(u.bogSafeT && u.bogSafeT > 0)) exposed += DT;
+        w.bog = bog;
+        w.x = u.x;
+        w.y = u.y;
+      }
+    });
+    const expected = exposed * MUD.bogChance;
+    expect(!g.gameOver, 'the game ended during the test');
+    expect(expected >= 8, 'the guns spent only ' + exposed.toFixed(0) + ' s where they could bog');
+    expect(
+      bogs >= expected * 0.5 && bogs <= expected * 1.6,
+      bogs + ' bogs where about ' + expected.toFixed(1) + ' were expected'
+    );
+    expect(
+      shortest >= MUD.bogMin - 0.5 && longest <= MUD.bogMax,
+      'a bog lasted ' + shortest.toFixed(1) + ' to ' + longest.toFixed(1) + ' s'
+    );
+    expect(!movedWhileBogged, 'a bogged gun moved');
+    expect(!reboggedTooSoon, 'a gun bogged again within 12 s of getting out');
+    expect(droveOn, 'no gun drove on after it was dug out');
+    return bogs + ' bogs in ' + exposed.toFixed(0) + ' s of driving in mud, about ' + expected.toFixed(0) + ' expected';
+  }
+);
+
+check('GZ-15-R28', 'a bogged supply truck is not removed for standing still', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  g.capture('Lyptsi', UA);
+  let truck = null;
+  for (let i = 0; i < 20 / DT && !truck; i++) {
+    g.tick(DT);
+    truck = g.units.find(u => u.team === UA && u.cargo === 'supply' && !u.dead) || null;
+  }
+  expect(truck, 'no supply truck left for the town');
+  run(g, 3);
+  truck.bogT = 15;
+  const at = { x: truck.x, y: truck.y };
+  run(g, 14);
+  expect(!truck.dead, 'the bogged truck was removed');
+  expect(dist(truck, at) < 0.5, 'the bogged truck moved ' + dist(truck, at).toFixed(1));
+  run(g, 6);
+  expect(!truck.dead && dist(truck, at) > 20, 'the truck did not drive on after it was dug out');
 });
 
 // ================================================================== GZ-13 pace

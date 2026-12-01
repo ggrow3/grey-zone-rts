@@ -20,9 +20,10 @@ export const WEATHER_TEXT: Record<WeatherKind, { label: string; now: string; com
   },
   rain: {
     label: 'Rain',
-    now: 'Rain: batteries drain faster, drones dodge less, everything off the roads slows in the mud',
+    now: 'Rain: batteries drain faster, drones dodge less, everything off the roads slows, and the low ground by the rivers turns to mud',
     coming: 'Rain in 30 s: keep the drones near home',
-    effect: 'vision 85%, battery drain x1.5, air evasion -10%, off-road speed 80%',
+    effect:
+      'vision 85%, battery drain x1.5, air evasion -10%, off-road speed 80%, and after 20 s mud on the low ground by the rivers: wheels off the road there slow and may bog',
   },
   fog: {
     label: 'Fog',
@@ -32,9 +33,9 @@ export const WEATHER_TEXT: Record<WeatherKind, { label: string; now: string; com
   },
   snow: {
     label: 'Snow',
-    now: 'Snow: quadcopters are grounded, fixed wings ice up, the fields are mud',
+    now: 'Snow: quadcopters are grounded, fixed wings ice up, and it settles: the deeper it lies, the slower the going',
     coming: 'Snow in 30 s: land the quads',
-    effect: 'quads grounded, vision 70%, battery drain x2, off-road speed 80%',
+    effect: 'quads grounded, vision 70%, battery drain x2, and snow builds on the ground at 12 cm a minute',
   },
 };
 

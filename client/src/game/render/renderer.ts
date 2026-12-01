@@ -2,7 +2,20 @@
 // `render()` is the list of passes in the order they are painted; each pass is a method below.
 // Everything here is visual only: it reads the game and never changes it (except handing scorch
 // marks to the terrain painter).
-import { UA, RU, TEAMS, UNITS, STRUCTS, BUILD_RADIUS, TOWN_BUILD_RADIUS, drawR, PILOT, POWER } from '../data';
+import {
+  UA,
+  RU,
+  TEAMS,
+  UNITS,
+  STRUCTS,
+  BUILD_RADIUS,
+  TOWN_BUILD_RADIUS,
+  drawR,
+  PILOT,
+  POWER,
+  SNOW,
+  MUD,
+} from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
 import { clamp } from '../dmath';
@@ -116,6 +129,8 @@ export class Renderer {
       ctx.setLineDash([]);
       drawPipelines(ctx, g.map);
     }
+    this.drawMud(ctx, g);
+    this.drawSnow(ctx, g, v);
     for (const rs of g.resources) drawResource(ctx, rs, this.localFx);
     for (const d of g.depots) drawDepot(ctx, d);
     // the grids: own lines in yellow, the enemy's in red, drawn under the buildings
@@ -654,6 +669,72 @@ export class Renderer {
         ctx.fill();
       }
     }
+  }
+
+  /** wet low ground: a brown band along the rivers and shores while rain has turned it to mud */
+  private drawMud(ctx: Ctx, g: Game) {
+    if (g.mud < MUD.soft) return;
+    const t = g.terrain;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(92,70,44,' + (0.3 * g.mud).toFixed(3) + ')';
+    ctx.lineWidth = MUD.lowR * 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const [a, b] of t.waterSegs) {
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    for (const poly of t.waterPolys) {
+      ctx.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
+      ctx.closePath();
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** snow lying on the ground, whiter the deeper it is, and the vehicle tracks in it that the player's side has seen */
+  private drawSnow(ctx: Ctx, g: Game, v: View) {
+    if (g.snow <= 0.2) return;
+    ctx.fillStyle = 'rgba(236,241,246,' + (0.66 * Math.min(1, g.snow / 18)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+    if (!g.tracks.length) return;
+    const { cam, vw, vh } = v,
+      PL = v.team;
+    const x0 = cam.x - 20,
+      y0 = cam.y - 20,
+      x1 = cam.x + vw / cam.z + 20,
+      y1 = cam.y + vh / cam.z + 20;
+    // four strengths of line, so that a thousand ruts are four strokes: a track fades as fresh snow fills it
+    const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    for (const t of g.tracks) {
+      if (!t.seen[PL]) continue;
+      if (
+        Math.max(t.x0, t.x1) < x0 ||
+        Math.min(t.x0, t.x1) > x1 ||
+        Math.max(t.y0, t.y1) < y0 ||
+        Math.min(t.y0, t.y1) > y1
+      )
+        continue;
+      const fresh = 1 - (g.snowFallen - t.at) / SNOW.cover;
+      const p = paths[Math.max(0, Math.min(3, Math.floor(fresh * 4)))];
+      const dx = t.x1 - t.x0,
+        dy = t.y1 - t.y0,
+        len = Math.hypot(dx, dy) || 1,
+        nx = (-dy / len) * t.gauge,
+        ny = (dx / len) * t.gauge;
+      p.moveTo(t.x0 + nx, t.y0 + ny);
+      p.lineTo(t.x1 + nx, t.y1 + ny);
+      p.moveTo(t.x0 - nx, t.y0 - ny);
+      p.lineTo(t.x1 - nx, t.y1 - ny);
+    }
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    paths.forEach((p, i) => {
+      ctx.strokeStyle = 'rgba(74,72,64,' + (0.2 + 0.18 * i).toFixed(2) + ')';
+      ctx.stroke(p);
+    });
   }
 
   /** fog of war: the land goes dark except inside the player's vision circles */

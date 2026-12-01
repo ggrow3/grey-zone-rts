@@ -330,12 +330,20 @@ const CONTROLS: [string, string][] = [
         <h4>Weather and night</h4>
         <p>
           Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Rain: batteries
-          drain half again as fast, drones dodge 10% less, and anything off the roads slows to 80% in the mud. Fog:
-          everything sees less than half as far, drones hunt half as far, and the computer never launches Gerans into
-          it. Snow: quadcopters are grounded until it stops, fixed wings drain twice as fast, and the fields are mud.
-          Night comes three minutes of every eight: ground units see 60%, drones 85% (Thermal cameras remove that),
-          radar posts see farther, and the Russian side moves. Bad weather and darkness are when the enemy attacks; keep
-          the infantry dug in and the fire groups awake.
+          drain half again as fast, drones dodge 10% less, and anything off the roads slows to 80%. Rain also soaks the
+          ground: after about 20 seconds the low ground within 90 of a river or a reservoir (shown as a brown band) is
+          mud. A wheeled vehicle that leaves the road there loses up to half its speed, and every second it drives
+          through it has up to a 4% chance of bogging down for 8 to 20 seconds; trucks are the usual victims. Tracked
+          vehicles, squads, anything on a road and anything inside a town are spared, and the ground takes two and a
+          half minutes to dry. Fog: everything sees less than half as far, drones hunt half as far, and the computer
+          never launches Gerans into it. Snow: quadcopters are grounded until it stops, fixed wings drain twice as fast,
+          and it settles. Snow on the ground builds at 12 cm a minute up to 30 cm and melts slowly afterwards (not at
+          all at night, fast in rain). At full depth a squad or a wheeled vehicle off the roads loses 40% of its speed,
+          on a road 14%, and tracked vehicles half of that. Vehicles leave tracks in snow 2 cm deep or more; you see a
+          track once one of your units has had eyes on it, so a Mavic over a snowfield reads where the enemy drove,
+          until 5 cm of fresh snow fills it in. Night comes three minutes of every eight: ground units see 60%, drones
+          85% (Thermal cameras remove that), radar posts see farther, and the Russian side moves. Bad weather and
+          darkness are when the enemy attacks; keep the infantry dug in and the fire groups awake.
         </p>
         <h4>Score</h4>
         <p>

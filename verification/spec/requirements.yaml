@@ -387,3 +387,114 @@
   condition: "holdsEveryTown and holdSeconds >= 179"
   response: "gameOver_next"
   not_formalised: "which side is named the winner"
+
+- id: GZ-15-R1
+  pattern: state
+  status: draft
+  text: "While it snows, the game shall add 0.2 cm of snow to the ground each second, up to 30 cm."
+  when: {command: Tick}
+  condition: "snowing"
+  response: "snowMm_next == min(300, snowMm + 2)"
+
+- id: GZ-15-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall never hold more than 30 cm of snow on the ground."
+  response: "snowMm <= 300"
+
+- id: GZ-15-R3
+  pattern: state
+  status: draft
+  text: "While it does not snow, the game shall never add snow to the ground."
+  when: {command: Tick}
+  condition: "not snowing"
+  response: "snowMm_next <= snowMm"
+
+- id: GZ-15-R4
+  pattern: state
+  status: draft
+  text: "While it is night and it neither snows nor rains, the game shall melt no snow."
+  when: {command: Tick}
+  condition: "night and not snowing and not raining"
+  response: "snowMm_next == snowMm"
+
+- id: GZ-15-R7
+  pattern: state
+  status: draft
+  text: "While a squad or a wheeled vehicle is off the roads, the game shall take 40 percent of its speed at 30 cm of snow, and in proportion at less."
+  condition: "not flying and not tracked and not onRoad"
+  response: "snowSpeedPercent == 100 - (40 * snowMm) div 300"
+
+- id: GZ-15-R8
+  pattern: state
+  status: draft
+  text: "While a squad or a wheeled vehicle is on a road, the game shall take 14 percent of its speed at 30 cm of snow, and in proportion at less."
+  condition: "not flying and not tracked and onRoad"
+  response: "snowSpeedPercent == 100 - (14 * snowMm) div 300"
+
+- id: GZ-15-R18
+  pattern: state
+  status: draft
+  text: "While it rains, the game shall soak the ground through in 60 seconds."
+  when: {command: Tick}
+  condition: "raining"
+  response: "groundWet_next == min(600, groundWet + 10)"
+
+- id: GZ-15-R19
+  pattern: state
+  status: draft
+  text: "While it does not rain, the game shall dry the ground out in 150 seconds."
+  when: {command: Tick}
+  condition: "not raining"
+  response: "groundWet_next == max(0, groundWet - 4)"
+
+- id: GZ-15-R21
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall count a vehicle as in mud when it is wheeled, off the road, outside a town, on low ground and the ground is at least 30 percent wet, and at no other time."
+  response: "(inMud => (wheeled and not onRoad and not inTown and lowGround and groundWet >= 180)) and ((wheeled and not onRoad and not inTown and lowGround and groundWet >= 180) => inMud)"
+  not_formalised: "that the place a vehicle stands is looked at twice a second"
+
+- id: GZ-15-R22
+  pattern: state
+  status: draft
+  text: "While a vehicle is in mud, the game shall take half of its speed when the ground is soaked through, and in proportion when it is less wet."
+  condition: "inMud"
+  response: "mudSpeedPercent == 100 - (50 * groundWet) div 600"
+
+- id: GZ-15-R23
+  pattern: state
+  status: draft
+  text: "While a vehicle is not in mud, the game shall take none of its speed for mud."
+  condition: "not inMud"
+  response: "mudSpeedPercent == 100"
+
+- id: GZ-15-R24
+  pattern: state
+  status: draft
+  text: "While a vehicle drives in mud, the game shall give it each second a chance of bogging down of 4 in 100 when the ground is soaked through, and in proportion when it is less wet."
+  condition: "inMud and driving and bogSeconds == 0 and not bogImmune"
+  response: "bogChancePerMille == (40 * groundWet) div 600"
+
+- id: GZ-15-R25
+  pattern: event
+  status: draft
+  text: "When a vehicle bogs down, the game shall hold it for 8 to 20 seconds and tell its side where it is."
+  when: {command: VehicleBogs}
+  response: "bogSeconds_next >= 8 and bogSeconds_next <= 20"
+  not_formalised: "the message to its side"
+
+- id: GZ-15-R26
+  pattern: state
+  status: draft
+  text: "While a vehicle is bogged down, the game shall not move it."
+  when: {command: Tick}
+  condition: "bogSeconds > 0"
+  response: "not vehicleMoves and bogSeconds_next == bogSeconds - 1"
+
+- id: GZ-15-R27
+  pattern: state
+  status: draft
+  text: "While a vehicle has been out of a bog for less than 12 seconds, the game shall not bog it again."
+  condition: "bogImmune"
+  response: "bogChancePerMille == 0"

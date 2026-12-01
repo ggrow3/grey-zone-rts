@@ -18,6 +18,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-12](GZ-12-campaign.md) | The campaign thread | 9 | 0 | 4 |
 | [GZ-13](GZ-13-pace-watching-and-offline-play.md) | Pace, watching, and playing without a server | 11 | 0 | 2 |
 | [GZ-14](GZ-14-team-matches-and-voice.md) | Team matches and voice | 31 | 0 | 0 (run by hand) |
+| [GZ-15](GZ-15-snow-and-mud.md) | Snow that settles, and mud | 30 | 15 | 26 |
 
 ## How a requirement is written
 

@@ -31,7 +31,11 @@ const sky = computed(() => {
   const w = g().weather;
   const left = Math.max(0, Math.ceil(w.until - g().gameTime));
   return {
-    label: WEATHER_TEXT[w.kind].label + (g().isNight() ? ', night' : ', day'),
+    label:
+      WEATHER_TEXT[w.kind].label +
+      (g().isNight() ? ', night' : ', day') +
+      (g().snow >= 1 ? ' · snow ' + Math.round(g().snow) + ' cm' : '') +
+      (g().mud >= 0.3 ? ' · mud' : ''),
     sub:
       (w.warned ? WEATHER_TEXT[w.next].label + ' in ' + left + ' s' : 'for ' + fmtTime(left)) +
       ' · ' +
@@ -41,7 +45,15 @@ const sky = computed(() => {
     short: w.warned
       ? WEATHER_TEXT[w.next].label + ' ' + left + ' s'
       : (g().isNight() ? 'dawn ' : 'dusk ') + fmtTime(g().phaseLeft()),
-    title: WEATHER_TEXT[w.kind].effect,
+    title:
+      WEATHER_TEXT[w.kind].effect +
+      (g().snow >= 1
+        ? '. Snow lies ' +
+          Math.round(g().snow) +
+          ' cm deep: off the roads squads and wheels move at ' +
+          Math.round((1 - 0.4 * (g().snow / 30)) * 100) +
+          '%, and vehicles leave tracks'
+        : ''),
     bad: w.kind !== 'clear' || g().isNight(),
   };
 });

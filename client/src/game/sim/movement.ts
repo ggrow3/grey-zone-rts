@@ -25,6 +25,7 @@ export function planRoute(g: Game, u: Unit, tx: number, ty: number) {
 }
 
 export function stepMove(g: Game, u: Unit, tx: number, ty: number, dt: number): boolean | 'stalled' {
+  if (u.bogT && u.bogT > 0) return false; // bogged down in the mud
   const goal = u.path && u.path.length ? u.path[0] : { x: tx, y: ty };
   const key = goal.x + ',' + goal.y;
   if (u.goalKey !== key) {
@@ -61,6 +62,7 @@ export function stepMove(g: Game, u: Unit, tx: number, ty: number, dt: number): 
 }
 
 export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number) {
+  if (u.bogT && u.bogT > 0) return; // bogged down in the mud
   if (!u.def.air && u.detour) {
     if (hyp(u.detour.x - u.x, u.detour.y - u.y) < 26) u.detour = null;
     else {

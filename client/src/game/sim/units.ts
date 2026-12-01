@@ -39,6 +39,11 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   const range = g.rangeOf(u),
     minR = d.minRange || 0;
 
+  // bogged down in the mud: the crew digs; a truck does nothing else, anything armed still shoots
+  if (u.bogT && u.bogT > 0) {
+    u.bogT -= dt;
+    if (d.auto) return;
+  }
   if (d.civ) {
     updateCivCar(g, u, dt);
     return;

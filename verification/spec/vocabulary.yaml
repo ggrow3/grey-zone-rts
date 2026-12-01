@@ -6,7 +6,7 @@
 types:
   Command: [Tick, RecruitSquad, GrainTruckArrives, SupplyTruckArrives, DroneBuilt, StowDrone, LaunchDrones,
             DroneLandsOnSquad, DroneLandsAtWorks, SwapEnds, CarrierDestroyed, DroneEntersNet, AirHitsBuilding,
-            GroundHitsBuilding, FireOrder, HeadquartersDestroyed]
+            GroundHitsBuilding, FireOrder, HeadquartersDestroyed, VehicleBogs]
   RecruitResult: [RecruitAccepted, NoRations]
   DroneOrderResult: [DroneOrderAccepted, NothingToStow, NothingToLaunch]
   FireResult: [Fired, HeldUnderNet]
@@ -89,3 +89,24 @@ symbols:
   - {name: holdsEveryTown, type: Bool, meaning: "one side holds every town"}
   - {name: holdSeconds, type: Int, state: true, min: 0, meaning: "the seconds that side has held every town"}
   - {name: gameOver, type: Bool, state: true, meaning: "the game has ended"}
+
+  # GZ-15 snow and mud: the weather, and the ground unit in question
+  - {name: snowing, type: Bool, meaning: "it is snowing"}
+  - {name: raining, type: Bool, meaning: "it is raining"}
+  - {name: night, type: Bool, meaning: "it is night"}
+  - {name: snowMm, type: Int, state: true, min: 0, meaning: "the snow lying on the ground, in millimetres"}
+  - {name: flying, type: Bool, meaning: "the unit is an aircraft"}
+  - {name: tracked, type: Bool, meaning: "the unit runs on tracks"}
+  - {name: wheeled, type: Bool, meaning: "the unit is a ground vehicle on wheels: not tracked, not a squad, not a civilian car"}
+  - {name: onRoad, type: Bool, meaning: "the unit is on a road"}
+  - {name: snowSpeedPercent, type: Int, output: true, meaning: "the share of its speed the unit keeps in the snow"}
+  - {name: groundWet, type: Int, state: true, min: 0, max: 600, meaning: "how wet the ground is, from 0 dry to 600 soaked through"}
+  - {name: inTown, type: Bool, meaning: "the vehicle stands on the built-up ground of a town"}
+  - {name: lowGround, type: Bool, meaning: "the vehicle stands within 90 of a river or of the shore of a reservoir"}
+  - {name: inMud, type: Bool, derived: true, meaning: "the vehicle is in mud"}
+  - {name: mudSpeedPercent, type: Int, output: true, meaning: "the share of its speed the vehicle keeps in the mud"}
+  - {name: driving, type: Bool, meaning: "the vehicle is trying to move"}
+  - {name: bogSeconds, type: Int, state: true, min: 0, meaning: "the seconds the vehicle will stay bogged down"}
+  - {name: bogImmune, type: Bool, meaning: "the vehicle came out of a bog less than 12 seconds ago"}
+  - {name: bogChancePerMille, type: Int, output: true, meaning: "the chance in a thousand that the vehicle bogs down this second"}
+  - {name: vehicleMoves, type: Bool, output: true, meaning: "the game moves the vehicle this second"}

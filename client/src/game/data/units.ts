@@ -38,6 +38,8 @@ export interface UnitDef {
   speed: number;
   /** speed multiplier on a road */
   roadMul?: number;
+  /** runs on tracks: deep snow slows it half as much as wheels and boots */
+  tracked?: boolean;
   /** chance (0 to 1) that a shot at this aircraft misses */
   evade?: number;
   /** flies: passes over everything, only anti-air weapons reach it */
@@ -570,6 +572,7 @@ export const UNITS: Record<string, UnitDef> = {
     time: 30,
     hp: 420,
     speed: 52,
+    tracked: true,
     roadMul: 1.25,
     vision: 190,
     range: 160,
@@ -594,6 +597,7 @@ export const UNITS: Record<string, UnitDef> = {
     time: 22,
     hp: 230,
     speed: 78,
+    tracked: true,
     roadMul: 1.5,
     vision: 200,
     range: 140,
@@ -655,6 +659,7 @@ export const UNITS: Record<string, UnitDef> = {
     time: 14,
     hp: 130,
     speed: 30,
+    tracked: true,
     roadMul: 1.5,
     robot: true,
     vision: 140,

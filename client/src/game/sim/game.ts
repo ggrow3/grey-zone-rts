@@ -32,6 +32,8 @@ import {
   NET_LINE,
   CALLSIGNS,
   FOOD,
+  SNOW,
+  MUD,
 } from '../data';
 import type { UnitDef, TargetClass, BarkKind } from '../data';
 import { W, H_LAND } from '../map';
@@ -63,6 +65,7 @@ import type {
   Incoming,
   Mission,
   Command,
+  Track,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
@@ -74,6 +77,8 @@ import { computeVision, updateKillZone } from './vision';
 import { powerReach, updatePower, updateSupply } from './economy';
 import { updateHold, updateMissions } from './goals';
 import { updateFood } from './food';
+import { updateSnow } from './snow';
+import { updateMud } from './mud';
 import { updateAmmo, updateDepots, updateTrade, updateRepairs } from './logistics';
 import { updateStruct, updateHealing, updateNets, updateJamming } from './structures';
 import { updateStrikes } from './strikes';
@@ -129,6 +134,16 @@ export class Game {
   swarms: Swarm[] = [];
   /** burn marks for the terrain painter to bake in; emptied by the renderer */
   scorches: Scorch[] = [];
+  /** snow on the ground in centimetres, and all that has ever fallen (tracks age by it) */
+  snow = 0;
+  snowFallen = 0;
+  /** vehicle tracks in the snow, oldest first */
+  tracks: Track[] = [];
+  tracking = false;
+  trackT = 0;
+  /** how wet the ground is, 0 dry to 1 soaked through */
+  mud = 0;
+  mudT = 0;
 
   // ------------------------------------------------------------------ each side's economy
   funds = [1200, 600];
@@ -292,6 +307,7 @@ export class Game {
     else if (opts.start === 'winter') {
       this.weather = { kind: 'snow', until: 200, next: 'snow', warned: false };
       this.winter = true;
+      this.snow = SNOW.winterStart;
       for (const u of this.units)
         if (!u.dead && u.def.air && u.def.electric && !u.def.large) {
           u.landed = true;
@@ -323,6 +339,8 @@ export class Game {
     if (this.gameOver) return;
     this.gameTime += dt;
     updateWeather(this);
+    updateSnow(this, dt);
+    updateMud(this, dt);
     this.funds[UA] += this.income(UA) * dt;
     this.funds[RU] += this.income(RU) * dt;
     for (const T of [UA, RU]) {
@@ -432,6 +450,8 @@ export class Game {
     mix(Math.floor(this.funds[1]));
     mix(Math.floor(this.food[0]));
     mix(Math.floor(this.food[1]));
+    mix(Math.floor(this.snow * 100));
+    mix(Math.floor(this.mud * 100));
     mix(this.nextId);
     mix(this.units.length);
     mix(this.structs.length);
@@ -959,7 +979,18 @@ export class Game {
   }
   /** ground speed off the roads in the mud */
   moveMul(u: Unit): number {
-    return !u.def.air && !u.onRoad && (this.weather.kind === 'rain' || this.weather.kind === 'snow') ? 0.8 : 1;
+    if (u.def.air) return 1;
+    return (!u.onRoad && this.weather.kind === 'rain' ? 0.8 : 1) * this.snowMul(u) * this.mudMul(u);
+  }
+  /** the share of its speed a wheeled vehicle keeps in the mud of low ground */
+  mudMul(u: Unit): number {
+    return u.inMud ? 1 - MUD.slow * this.mud : 1;
+  }
+  /** the share of its speed a ground unit keeps in the snow that lies: least off the roads, more on a road or on tracks */
+  snowMul(u: Unit): number {
+    if (u.def.air || this.snow <= 0) return 1;
+    const share = (u.onRoad ? SNOW.roadShare : 1) * (u.def.tracked ? SNOW.trackedShare : 1);
+    return 1 - SNOW.slow * share * (this.snow / SNOW.max);
   }
   /** the research bonus to everything's vision */
   visMul(team: number): number {

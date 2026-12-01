@@ -93,6 +93,14 @@ export interface Unit {
   diveAt?: Pt | null;
   /** an FPV sitting on the ground in ambush, motors off */
   ambushed?: boolean;
+  /** this wheeled vehicle is off the road on low ground that rain has turned to mud */
+  inMud?: boolean;
+  /** seconds it stays bogged down, and seconds until it can bog again */
+  bogT?: number;
+  bogSafeT?: number;
+  /** where this vehicle last left a track point in the snow */
+  trackX?: number;
+  trackY?: number;
   /** a landed drone riding on this squad: it moves with it and its battery does not drain */
   carriedBy?: Unit | null;
   /** told to stow: flies to its squad and stays aboard after the battery swap until launched */
@@ -339,6 +347,20 @@ export interface Scorch {
   x: number;
   y: number;
   r: number;
+}
+
+/** one stretch of a vehicle's track in the snow */
+export interface Track {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** the total snowfall when it was made: fresh snow since then fills it in */
+  at: number;
+  /** half the distance between the two ruts */
+  gauge: number;
+  /** which sides have had eyes on it */
+  seen: [boolean, boolean];
 }
 
 /** everything a player can ask the simulation to do; ids refer to units/structs owned by the issuing team */

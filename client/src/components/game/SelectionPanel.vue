@@ -187,6 +187,17 @@ function unitRows(e: Unit): [string, string][] {
   }
   if (e.ambushed) rows.push(['Ambush', 'on the ground, motors off: pounces within 220']);
   if (e.scoot) rows.push(['Scooting', 'displacing before the next shot']);
+  if (e.bogT && e.bogT > 0) rows.push(['Mud', 'bogged down: ' + Math.ceil(e.bogT) + ' s to dig out']);
+  else if (e.inMud)
+    rows.push(['Mud', 'low ground: speed ' + Math.round(G.mudMul(e) * 100) + '%, may bog. Get on a road']);
+  if (!d.air && G.snowMul(e) < 0.995)
+    rows.push([
+      'Snow',
+      'speed ' +
+        Math.round(G.snowMul(e) * 100) +
+        '%' +
+        (e.onRoad ? ' on the road' : d.tracked ? ' on tracks' : ' off the road'),
+    ]);
   if (G.piloted(e))
     rows.push(['Pilot', 'you: +' + Math.round(15) + '% evasion' + (d.kamikaze ? ', +20% warhead' : '')]);
   if (d.endurance)
