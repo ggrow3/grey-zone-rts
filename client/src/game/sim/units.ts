@@ -1,6 +1,6 @@
 // One unit's tick: batteries and landing, the link to its squad, ambush, digging, shoot-and-scoot,
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
-import { DIG_TIME, PILOT } from '../data';
+import { DIG_TIME, PILOT, SQUAD_SWAP } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
 import type { Game } from './game';
@@ -39,6 +39,11 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   const range = g.rangeOf(u),
     minR = d.minRange || 0;
 
+  // bogged down in the mud: the crew digs; a truck does nothing else, anything armed still shoots
+  if (u.bogT && u.bogT > 0) {
+    u.bogT -= dt;
+    if (d.auto) return;
+  }
   if (d.civ) {
     updateCivCar(g, u, dt);
     return;
@@ -58,17 +63,32 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   if (d.endurance) {
     if (u.batt === undefined) u.batt = d.endurance;
     if (u.landed) {
-      u.rechargeT! -= dt * (u.team >= 0 && g.supply[u.team].power < 1 ? 1 / 3 : 1);
-      if (u.rechargeT! <= 0 && !(g.quadsGrounded() && d.electric && !d.large)) {
-        u.landed = false;
+      // riding on a squad: move with it; the battery does not drain
+      if (u.carriedBy) {
+        if (u.carriedBy.dead) {
+          u.carriedBy = null;
+          u.stowed = false;
+        } else {
+          u.x = u.carriedBy.x + ((u.id % 3) - 1) * 5;
+          u.y = u.carriedBy.y + 6;
+          u.angle = u.carriedBy.angle;
+        }
+      }
+      if (u.rechargeT! > 0) u.rechargeT! -= dt * (u.team >= 0 && g.supply[u.team].power < 1 ? 1 / 3 : 1);
+      if (u.rechargeT! <= 0) {
         u.batt = d.endurance;
-        u.grace = 0;
+        // stowed drones stay aboard until launched; the rest take off when charged
+        if (!u.stowed && !(g.quadsGrounded() && d.electric && !d.large)) {
+          u.landed = false;
+          u.carriedBy = null;
+          u.grace = 0;
+        }
       }
       return;
     }
     const diving = (d.kamikaze && u.target && !u.target.dead) || u.ambushed;
     if (!diving) u.batt -= dt * (g.weather.kind === 'rain' ? 1.5 : g.weather.kind === 'snow' ? 2 : 1);
-    if (!diving && u.batt < d.endurance * 0.25) {
+    if (!diving && (u.batt < d.endurance * 0.25 || u.stowing)) {
       const spot = g.landingSpot(u);
       if (!spot) {
         if (u.batt <= 0) {
@@ -79,7 +99,13 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
         const dd = dist(u, spot);
         if (dd < 50) {
           u.landed = true;
-          u.rechargeT = d.recharge || 30;
+          // a squad swaps the battery by hand, faster than the works, and carries the drone meanwhile
+          u.rechargeT = (d.recharge || 30) * (spot.isUnit && spot.def.troop ? SQUAD_SWAP : 1);
+          if (spot.isUnit && spot.def.troop) {
+            u.carriedBy = spot;
+            u.stowed = !!u.stowing;
+          }
+          u.stowing = false;
           u.order = IDLE();
           u.target = null;
           g.effects.push({ kind: 'mark', x: u.x, y: u.y, t: 0, dur: 0.6 });
@@ -157,6 +183,14 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     return;
   }
 
+  // guns under a net: the cable stops shells going out as well as drones coming in
+  if (d.indirect) {
+    const blocked = g.underNet(u);
+    if (blocked && !u.netBlocked && u.team >= 0)
+      g.notify(u.team, d.label[u.team] + ' cannot fire from under a net: move it out from under the cable');
+    u.netBlocked = blocked;
+    if (blocked) u.salvoLeft = 0;
+  }
   if (u.salvoLeft > 0) {
     if (u.salvoAt) {
       u.salvoT -= dt;
@@ -215,7 +249,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     const dd = dist(u, u.order);
     if (dd > range) moveToward(g, u, u.order.x, u.order.y, dt);
     else if (minR && dd < minR) moveAway(u, u.order, dt);
-    else if (u.cool <= 0 && hasAmmo(g, u)) {
+    else if (u.cool <= 0 && hasAmmo(g, u) && !u.netBlocked) {
       const vis = acquireFor(g, u, range, minR);
       if (vis && vis.isUnit) fireAt(g, u, vis);
       else {
@@ -290,7 +324,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     }
   }
 
-  if (tgt && d.dmg > 0 && u.cool <= 0 && hasAmmo(g, u)) {
+  if (tgt && d.dmg > 0 && u.cool <= 0 && hasAmmo(g, u) && !(d.indirect && u.netBlocked)) {
     const dd = dist(u, tgt) - (tgt.isStruct ? tgt.r * 0.5 : 0);
     if (dd <= range && dd >= minR && g.canSee(u, tgt) && g.canHitTarget(u, tgt)) fireAt(g, u, tgt);
   }

@@ -38,6 +38,8 @@ export interface UnitDef {
   speed: number;
   /** speed multiplier on a road */
   roadMul?: number;
+  /** runs on tracks: deep snow slows it half as much as wheels and boots */
+  tracked?: boolean;
   /** chance (0 to 1) that a shot at this aircraft misses */
   evade?: number;
   /** flies: passes over everything, only anti-air weapons reach it */
@@ -201,6 +203,7 @@ export const UNITS: Record<string, UnitDef> = {
     factory: 'barracks',
     cost: 260,
     crew: 0,
+    operator: true,
     time: 10,
     cap: 6,
     hp: 100,
@@ -295,7 +298,7 @@ export const UNITS: Record<string, UnitDef> = {
   // ------------------------------------------------------------ Quadcopters: built at the drone works in a fraction of a second
   fpv: {
     label: ['FPV quadcopter', 'FPV quadcopter'],
-    shape: 'tri',
+    shape: 'quad',
     r: 6,
     factory: 'droneWorks',
     cost: 25,
@@ -325,7 +328,7 @@ export const UNITS: Record<string, UnitDef> = {
   },
   fiberFpv: {
     label: ['Fiber-optic FPV', 'Knyaz Vandal fiber FPV'],
-    shape: 'tritail',
+    shape: 'quadtail',
     r: 6,
     factory: 'droneWorks',
     cost: 45,
@@ -355,15 +358,15 @@ export const UNITS: Record<string, UnitDef> = {
   },
   mavic: {
     label: ['Mavic recon quad', 'Mavic recon quad'],
-    shape: 'diamond',
+    shape: 'mavic',
     r: 6,
     factory: 'droneWorks',
     cost: 40,
     crew: 0,
     time: 0.25,
-    hp: 60,
-    speed: 145,
-    evade: 0.8,
+    hp: 110,
+    speed: 175,
+    evade: 0.85,
     air: true,
     highAlt: true,
     vision: 360,
@@ -371,16 +374,16 @@ export const UNITS: Record<string, UnitDef> = {
     dmg: 0,
     operated: true,
     link: 650,
-    endurance: 110,
-    recharge: 30,
+    endurance: 120,
+    recharge: 20,
     electric: true,
     jammable: true,
     blurb:
-      'DJI Mavic 3 with a thermal camera: the standard tactical eye on both sides. It watches from high up: machine guns cannot reach it, only air defense and interceptors can, and it dodges 80% of what they send. Jamming still drops it. Artillery can only fire at what your side can see.',
+      'DJI Mavic 3 with a thermal camera: the standard tactical eye on both sides. Fast, and it watches from high up: machine guns cannot reach it, only air defense and interceptors can, and it dodges 85% of what they send. Jamming still drops it. Artillery can only fire at what your side can see.',
   },
   interceptor: {
     label: ['Sting interceptor', 'Yolka interceptor'],
-    shape: 'star',
+    shape: 'quadnose',
     r: 7,
     factory: 'droneWorks',
     cost: 35,
@@ -409,7 +412,7 @@ export const UNITS: Record<string, UnitDef> = {
   },
   bomber: {
     label: ['Vampire heavy bomber (Baba Yaga)', 'Heavy bomber hexacopter'],
-    shape: 'hex',
+    shape: 'hexa',
     r: 9,
     factory: 'droneWorks',
     cost: 120,
@@ -569,6 +572,7 @@ export const UNITS: Record<string, UnitDef> = {
     time: 30,
     hp: 420,
     speed: 52,
+    tracked: true,
     roadMul: 1.25,
     vision: 190,
     range: 160,
@@ -593,6 +597,7 @@ export const UNITS: Record<string, UnitDef> = {
     time: 22,
     hp: 230,
     speed: 78,
+    tracked: true,
     roadMul: 1.5,
     vision: 200,
     range: 140,
@@ -654,6 +659,7 @@ export const UNITS: Record<string, UnitDef> = {
     time: 14,
     hp: 130,
     speed: 30,
+    tracked: true,
     roadMul: 1.5,
     robot: true,
     vision: 140,
@@ -714,7 +720,7 @@ export const UNITS: Record<string, UnitDef> = {
     vsInf: 1.2,
     vsStruct: 1.3,
     blurb:
-      'Long range, slow reload, splash damage. Needs a recon drone to see its targets. Carries 12 shells: ammunition trucks and the artillery depot refill it. Park it in a wood: in the open a gun is seen from far off, every shot shows it to radar for six seconds, and drones hit it 45% harder. Shells splash friend and foe alike: keep your own troops out of the beaten zone.',
+      'Long range, slow reload, splash damage. Needs a recon drone to see its targets. Carries 12 shells: ammunition trucks and the artillery depot refill it. Park it in a wood: in the open a gun is seen from far off, every shot shows it to radar for six seconds, and drones hit it 45% harder. Shells splash friend and foe alike: keep your own troops out of the beaten zone. It cannot fire from under an anti-drone net; park it beside one, not inside.',
   },
   mlrs: {
     label: ['Rocket artillery', 'Rocket artillery'],
@@ -742,7 +748,7 @@ export const UNITS: Record<string, UnitDef> = {
     vsInf: 1.3,
     vsStruct: 1.1,
     blurb:
-      'Six-rocket salvos across most of the map. Long reload. Carries three salvos; trucks bring more. Fire from a wood and move after every mission. Six rockets with wide scatter: your own troops near the target die with the enemy.',
+      'Six-rocket salvos across most of the map. Long reload. Carries three salvos; trucks bring more. Fire from a wood and move after every mission. Six rockets with wide scatter: your own troops near the target die with the enemy. It cannot fire from under an anti-drone net; park it beside one, not inside.',
   },
 
   // ------------------------------------------------------------ Logistics and civilians: never built by the player
@@ -761,6 +767,23 @@ export const UNITS: Record<string, UnitDef> = {
     dmg: 0,
     auto: true,
     blurb: 'Carries funds from headquarters to each town you hold. Drones love them.',
+  },
+  repairTruck: {
+    label: ['Repair crew', 'Repair crew'],
+    shape: 'truck',
+    r: 9,
+    factory: null,
+    cost: 0,
+    crew: 1,
+    time: 0,
+    hp: 70,
+    speed: 70,
+    roadMul: 1.8,
+    vision: 120,
+    dmg: 0,
+    auto: true,
+    blurb:
+      'A truck with a crew and a spool of cable. Leaves the headquarters when a net or a pylon is damaged, parks at the break and mends it. Nothing else repairs nets or pylons, so the enemy hunts it.',
   },
   civcar: {
     label: ['Civilian vehicle', 'Civilian vehicle'],

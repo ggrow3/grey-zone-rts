@@ -32,6 +32,8 @@ import {
   NET_LINE,
   CALLSIGNS,
   FOOD,
+  SNOW,
+  MUD,
 } from '../data';
 import type { UnitDef, TargetClass, BarkKind } from '../data';
 import { W, H_LAND } from '../map';
@@ -63,18 +65,23 @@ import type {
   Incoming,
   Mission,
   Command,
+  Track,
+  Poi,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
 import { IDLE } from './orders';
 import { applyCommand } from './commands';
+import { updatePois } from './sharing';
 import { setup } from './setup';
 import { updateWeather } from './weather';
 import { computeVision, updateKillZone } from './vision';
 import { powerReach, updatePower, updateSupply } from './economy';
 import { updateHold, updateMissions } from './goals';
 import { updateFood } from './food';
-import { updateAmmo, updateDepots, updateTrade } from './logistics';
+import { updateSnow } from './snow';
+import { updateMud } from './mud';
+import { updateAmmo, updateDepots, updateTrade, updateRepairs } from './logistics';
 import { updateStruct, updateHealing, updateNets, updateJamming } from './structures';
 import { updateStrikes } from './strikes';
 import { updateUnit } from './units';
@@ -129,6 +136,16 @@ export class Game {
   swarms: Swarm[] = [];
   /** burn marks for the terrain painter to bake in; emptied by the renderer */
   scorches: Scorch[] = [];
+  /** snow on the ground in centimetres, and all that has ever fallen (tracks age by it) */
+  snow = 0;
+  snowFallen = 0;
+  /** vehicle tracks in the snow, oldest first */
+  tracks: Track[] = [];
+  tracking = false;
+  trackT = 0;
+  /** how wet the ground is, 0 dry to 1 soaked through */
+  mud = 0;
+  mudT = 0;
 
   // ------------------------------------------------------------------ each side's economy
   funds = [1200, 600];
@@ -164,6 +181,8 @@ export class Game {
   /** rations in each headquarters larder; grain trucks fill it, supply trucks and the squads nearby draw on it */
   food = [FOOD.start, FOOD.start];
   foodWarnT = [0, 0];
+  /** seconds until the next repair crew may leave */
+  repairT = [10, 10];
   foodWasHungry = [false, false];
   /** international support for Ukraine (0 to 100): scales its income, falls when civilians are hit */
   support = 100;
@@ -238,6 +257,13 @@ export class Game {
     /** points: kills and captures scaled by what the target cost, civilian harm taken away */
     score: [0, 0],
     friendlyFire: [0, 0],
+    /** what destroyed each side's units, by the killer's type ('strike' for bombs and missiles) */
+    lostTo: [{}, {}] as [Record<string, number>, Record<string, number>],
+    /** the unit with the most confirmed kills each side has fielded, dead or alive */
+    best: [null, null] as [
+      { label: string; callsign: string; kills: number } | null,
+      { label: string; callsign: string; kills: number } | null,
+    ],
   };
   /** the optional goal each side is working on, the gap before the next, and how many were completed */
   missions: [Mission | null, Mission | null] = [null, null];
@@ -262,6 +288,11 @@ export class Game {
   incoming: Incoming[] = [];
   /** one-line toasts, drained by the view every frame */
   notices: Notice[] = [];
+  /** the seat of the player whose order is being applied right now; -1 at every other moment and for the bot */
+  seat = -1;
+  /** points of interest the players of a side have left for each other */
+  pois: Poi[] = [];
+  poiN = 0;
   /** ids registered by a level scenario so objectives can find what it placed */
   tags: Record<string, number> = {};
   private callsignN = [0, 0];
@@ -283,6 +314,7 @@ export class Game {
     else if (opts.start === 'winter') {
       this.weather = { kind: 'snow', until: 200, next: 'snow', warned: false };
       this.winter = true;
+      this.snow = SNOW.winterStart;
       for (const u of this.units)
         if (!u.dead && u.def.air && u.def.electric && !u.def.large) {
           u.landed = true;
@@ -305,8 +337,17 @@ export class Game {
 
   // ================================================================== advancing the game
   /** a player command; the server orders these into turns online, LocalSession applies them at once */
-  apply(team: number, cmd: Command) {
-    applyCommand(this, team, cmd);
+  /**
+   * `seat` says which player of the side gave it, in a match where the server numbers the players; without one
+   * (solo, the bot, replays, level scripts) nothing a teammate holds is in the way.
+   */
+  apply(team: number, cmd: Command, seat = -1) {
+    this.seat = seat;
+    try {
+      applyCommand(this, team, cmd);
+    } finally {
+      this.seat = -1;
+    }
   }
 
   /** one simulation step of `dt` seconds (DT = 1/60); the systems run in this order every tick */
@@ -314,6 +355,8 @@ export class Game {
     if (this.gameOver) return;
     this.gameTime += dt;
     updateWeather(this);
+    updateSnow(this, dt);
+    updateMud(this, dt);
     this.funds[UA] += this.income(UA) * dt;
     this.funds[RU] += this.income(RU) * dt;
     for (const T of [UA, RU]) {
@@ -337,6 +380,12 @@ export class Game {
     updateFood(this, dt);
     updateSupply(this);
     updateDepots(this, dt);
+    updateRepairs(this, dt);
+    // how many drones each squad carries, for the badge and the panel
+    for (const u of this.units) if (u.def.troop) u.carrying = 0;
+    for (const u of this.units)
+      if (!u.dead && u.landed && u.carriedBy && !u.carriedBy.dead)
+        u.carriedBy.carrying = (u.carriedBy.carrying || 0) + 1;
     updateJamming(this, dt);
     updateNets(this, dt);
     updateCivilians(this, dt);
@@ -363,6 +412,7 @@ export class Game {
     if (this.missileT > 0) this.missileT -= dt;
     if (this.deepT > 0) this.deepT -= dt;
     updateStrikes(this);
+    if (this.pois.length) updatePois(this);
     this.cleanup();
     for (const b of this.bots) if (b) updateBot(this, b, dt);
   }
@@ -417,6 +467,8 @@ export class Game {
     mix(Math.floor(this.funds[1]));
     mix(Math.floor(this.food[0]));
     mix(Math.floor(this.food[1]));
+    mix(Math.floor(this.snow * 100));
+    mix(Math.floor(this.mud * 100));
     mix(this.nextId);
     mix(this.units.length);
     mix(this.structs.length);
@@ -493,6 +545,8 @@ export class Game {
       heat: 0,
       overheated: false,
     };
+    // a building that draws power has none until its grid has been worked out, at most half a second later
+    if (def.demand) s.pow = 0;
     this.byId.set(s.id, s);
     return s;
   }
@@ -612,12 +666,17 @@ export class Game {
     this.alerts.push({ team, x, y, at: this.gameTime, text });
     if (this.alerts.length > 30) this.alerts.shift();
   }
-  /** a toast for one side (or -1 for both) */
+  /** a toast for one side (or -1 for both); one that answers a player's order is for that player alone */
   notify(team: number, text: string) {
-    this.notices.push({ team, text, at: this.gameTime });
+    const n: Notice = { team, text, at: this.gameTime };
+    if (this.seat >= 0) n.seat = this.seat;
+    this.notices.push(n);
   }
-  drainNotices(team: number): string[] {
-    const out = this.notices.filter(n => n.team === team || n.team < 0).map(n => n.text);
+  /** the toasts waiting for a side, less those that answer its other player's orders when `seat` is given */
+  drainNotices(team: number, seat = -1): string[] {
+    const out = this.notices
+      .filter(n => (n.team === team || n.team < 0) && (seat < 0 || n.seat === undefined || n.seat === seat))
+      .map(n => n.text);
     this.notices = [];
     return out;
   }
@@ -736,10 +795,10 @@ export class Game {
   autoTier(team: number): number {
     return this.upgrades[team].auto3 ? 3 : this.upgrades[team].auto2 ? 2 : this.upgrades[team].auto1 ? 1 : 0;
   }
-  /** Russian drones are automated from the start; Ukrainian drones need a squad until Full autonomy */
+  /** drones on both sides need a squad on the sticks until that side researches Full autonomy */
   needsOperator(def: UnitDef, team: number): boolean {
     if (def.tether) return true;
-    return !!def.operated && team === UA && this.autoTier(UA) < 3;
+    return !!def.operated && this.autoTier(team) < 3;
   }
   operatorsOf(team: number): Unit[] {
     return this.units.filter(u => u.team === team && !u.dead && u.def.operator);
@@ -797,11 +856,19 @@ export class Game {
     if (best) this.linkDrone(u, best);
     return best;
   }
-  /** where a battery drone goes to recharge: its squad, else the nearest headquarters or drone works */
+  /** where a battery drone goes to recharge: its own squad, else the nearest friendly infantry squad, headquarters, or drone works */
   landingSpot(u: Unit): Entity | null {
     if (u.operator && !u.operator.dead) return u.operator;
-    let best: Struct | null = null,
+    let best: Entity | null = null,
       bd = Infinity;
+    for (const o of this.units) {
+      if (o.dead || o.team !== u.team || !o.def.troop) continue;
+      const dd = dist(u, o);
+      if (dd < bd) {
+        bd = dd;
+        best = o;
+      }
+    }
     for (const st of this.structs) {
       if (st.dead || st.team !== u.team) continue;
       if (!(st.type === 'hq' || st.type === 'droneWorks' || st.type === 'launchSite')) continue;
@@ -934,7 +1001,18 @@ export class Game {
   }
   /** ground speed off the roads in the mud */
   moveMul(u: Unit): number {
-    return !u.def.air && !u.onRoad && (this.weather.kind === 'rain' || this.weather.kind === 'snow') ? 0.8 : 1;
+    if (u.def.air) return 1;
+    return (!u.onRoad && this.weather.kind === 'rain' ? 0.8 : 1) * this.snowMul(u) * this.mudMul(u);
+  }
+  /** the share of its speed a wheeled vehicle keeps in the mud of low ground */
+  mudMul(u: Unit): number {
+    return u.inMud ? 1 - MUD.slow * this.mud : 1;
+  }
+  /** the share of its speed a ground unit keeps in the snow that lies: least off the roads, more on a road or on tracks */
+  snowMul(u: Unit): number {
+    if (u.def.air || this.snow <= 0) return 1;
+    const share = (u.onRoad ? SNOW.roadShare : 1) * (u.def.tracked ? SNOW.trackedShare : 1);
+    return 1 - SNOW.slow * share * (this.snow / SNOW.max);
   }
   /** the research bonus to everything's vision */
   visMul(team: number): number {
@@ -962,6 +1040,10 @@ export class Game {
       !u.grounded &&
       !u.ambushed
     );
+  }
+  /** a built net of either side hangs over this spot: shells cannot go out through the cable */
+  underNet(p: { x: number; y: number }): boolean {
+    return this.structs.some(n => !n.dead && n.build >= 1 && n.def.netR && dist(n, p) <= n.def.netR!);
   }
   inVision(team: number, x: number, y: number): boolean {
     const list = this.vision[team];

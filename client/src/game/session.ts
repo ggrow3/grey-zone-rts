@@ -7,10 +7,13 @@ import type { Command } from './types';
 export const TURN_MS = 100;
 export const TICKS_PER_TURN = Math.round((TURN_MS / 1000 / DT) * PACE); // 5
 const HASH_EVERY = 50;
+/** the most of one frame, in milliseconds, that a client behind the server spends simulating to catch up */
+const CATCH_UP_MS = 24;
 
 export interface TurnDto {
   turn: number;
-  commands: { team: number; payload: string }[];
+  /** `seat` is the sender's place in the match, numbered by the server */
+  commands: { team: number; seat?: number; payload: string }[];
 }
 
 export interface Session {
@@ -157,10 +160,15 @@ export class NetSession implements Session {
   advance(elapsed: number) {
     if (this.game.gameOver) return;
     this.acc += Math.min(elapsed, 0.25) * PACE;
-    // catch up fast after a stall or a background tab, otherwise run in real time
-    const maxSteps = this.lag > 3 ? TICKS_PER_TURN * Math.min(this.lag, 40) : 5;
+    // catch up fast after a stall, a reload or a background tab, otherwise run in real time
+    const behind = this.lag > 3;
+    const maxSteps = behind ? TICKS_PER_TURN * Math.min(this.lag, 40) : 5;
+    // behind: there is time owed, so spend it now, as many ticks as fit in a few milliseconds of this frame
+    if (behind) this.acc = Math.max(this.acc, maxSteps * DT);
+    const started = behind ? performance.now() : 0;
     let steps = 0;
     while (this.acc >= DT && steps < maxSteps) {
+      if (behind && steps % TICKS_PER_TURN === 0 && steps > 0 && performance.now() - started > CATCH_UP_MS) break;
       if (this.tickInTurn === 0) {
         const next = this.turns.get(this.turnDone + 1);
         if (!next) {
@@ -171,7 +179,7 @@ export class NetSession implements Session {
         this.waiting = false;
         for (const c of next.commands) {
           try {
-            this.game.apply(c.team, JSON.parse(c.payload) as Command);
+            this.game.apply(c.team, JSON.parse(c.payload) as Command, c.seat ?? -1);
           } catch (e) {
             console.warn('bad command', e);
           }

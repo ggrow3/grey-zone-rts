@@ -20,9 +20,10 @@ export const WEATHER_TEXT: Record<WeatherKind, { label: string; now: string; com
   },
   rain: {
     label: 'Rain',
-    now: 'Rain: batteries drain faster, drones dodge less, everything off the roads slows in the mud',
+    now: 'Rain: batteries drain faster, drones dodge less, everything off the roads slows, and the low ground by the rivers turns to mud',
     coming: 'Rain in 30 s: keep the drones near home',
-    effect: 'vision 85%, battery drain x1.5, air evasion -10%, off-road speed 80%',
+    effect:
+      'vision 85%, battery drain x1.5, air evasion -10%, off-road speed 80%, and after 20 s mud on the low ground by the rivers: wheels off the road there slow and may bog',
   },
   fog: {
     label: 'Fog',
@@ -32,9 +33,9 @@ export const WEATHER_TEXT: Record<WeatherKind, { label: string; now: string; com
   },
   snow: {
     label: 'Snow',
-    now: 'Snow: quadcopters are grounded, fixed wings ice up, the fields are mud',
+    now: 'Snow: quadcopters are grounded, fixed wings ice up, and it settles: the deeper it lies, the slower the going',
     coming: 'Snow in 30 s: land the quads',
-    effect: 'quads grounded, vision 70%, battery drain x2, off-road speed 80%',
+    effect: 'quads grounded, vision 70%, battery drain x2, and snow builds on the ground at 12 cm a minute',
   },
 };
 
@@ -117,7 +118,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Air defense',
-    'Drones dodge bullets, so guns need volume and research. Jammers and EW stations do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs over a spot. Stings hunt on their own. Layer them.',
+    'Drones dodge bullets, so guns need volume and research. Jammers and EW stations do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs over a spot, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stings hunt on their own. Layer them.',
   ],
   [
     'Ground and cover',
@@ -137,6 +138,10 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Playing Russia',
-    'Your drones are autonomous from the start, your Lancets hunt artillery, Molniyas are cheap long reach, and Geran waves cost you nothing. Your weakness is people: defections bleed you, North Koreans break when you lose towns. Take the wheat and gas early, keep the pipeline from Kursk intact.',
+    'Your infantry and mercenaries fly your drones (North Koreans do not) until you buy Full autonomy, your Lancets hunt artillery, Molniyas are cheap long reach, and Geran waves cost you nothing. Your weakness is people: defections bleed you, North Koreans break when you lose towns. Take the wheat and gas early, keep the pipeline from Kursk intact.',
+  ],
+  [
+    'How the enemy thinks',
+    'The computer commander is not a script. When a game starts it rolls a doctrine (guns, air, armor, infantry, or electronic warfare) and a temperament: how much force it masses before a sortie, whether it goes for the nearest objective or one of the next two, what it likes to buy, how busy its raids and research are. Then it reads the battlefield every second and buys the answer to what it can see: trench lines and massed infantry draw howitzers, rockets, and bombers; a fleet of drones draws Stings, air defense, jammers, and fire groups; armor and jammers draw fiber FPVs; your guns draw counter-battery and, from Russia, Lancets; a standing plant or pipeline draws Liutyis; dug-in towns draw assault robots; a battery without eyes buys a spotter. Its squads carry their attack drones to the front and launch them on contact, so a quiet column may be carrying a swarm. Its guns shell the buildings it knows, the towns you hold, the trench lines its drones see, and any gun its radar catches. So the game with it is about what you let it see: kill its spotters and it buys blind, show it one thing while you build another, and expect every move to be answered within a minute or two.',
   ],
 ];

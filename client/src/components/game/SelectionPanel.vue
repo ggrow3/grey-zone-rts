@@ -48,13 +48,20 @@ const swarmSel = computed(() => {
   const u = unitsSel.value;
   return u.length && u.every(x => g().swarmOf(x) === g().swarmOf(u[0]) && g().swarmOf(x)) ? g().swarmOf(u[0]) : null;
 });
+/** the selected units by type: how many, and their confirmed kills together */
 const counts = computed(() => {
-  const c: Record<string, number> = {};
-  for (const u of unitsSel.value) c[u.type] = (c[u.type] || 0) + 1;
+  const c: Record<string, [number, number]> = {};
+  for (const u of unitsSel.value) {
+    const e = (c[u.type] ||= [0, 0]);
+    e[0]++;
+    e[1] += u.kills || 0;
+  }
   return Object.entries(c)
-    .sort((a, b) => b[1] - a[1])
+    .sort((a, b) => b[1][0] - a[1][0])
     .slice(0, 5);
 });
+/** drones riding on this squad */
+const carriedCount = (u: Unit) => u.carrying || 0;
 const hpColor = (r: number) => (r > 0.5 ? 'var(--ok)' : r > 0.25 ? 'var(--warn)' : 'var(--ru)');
 
 function unitRows(e: Unit): [string, string][] {
@@ -62,6 +69,13 @@ function unitRows(e: Unit): [string, string][] {
     G = g(),
     PL = props.ctl.team,
     rows: [string, string][] = [];
+  // kills first: the tally people look for
+  if (!d.kamikaze) rows.push(['Kills', (e.kills || 0) + (d.auto ? '' : ', ' + RANK_NAMES[rankOf(e)])]);
+  if (e.tours || (e.history && e.history.length))
+    rows.push([
+      'Record',
+      (e.tours ? e.tours + (e.tours > 1 ? ' tours, ' : ' tour, ') : '') + (e.history || []).slice(-3).join(', '),
+    ]);
   if (d.kamikaze) {
     rows.push(['Warhead', String(d.dmg)], ['Attack', 'one-way dive, dies on impact']);
   } else if (d.dmg) {
@@ -89,6 +103,7 @@ function unitRows(e: Unit): [string, string][] {
     if (strong.length) rows.push(['Strong against', strong.join(', ')]);
     if (weak.length) rows.push(['Weak against', weak.join(', ')]);
   }
+  if (d.indirect && e.netBlocked) rows.push(['Under a net', 'cannot fire: move out from under the cable']);
   if (d.ammo)
     rows.push([
       'Shells',
@@ -112,7 +127,6 @@ function unitRows(e: Unit): [string, string][] {
   }
   if (e.callsign)
     rows.push(['Callsign', e.callsign + (e.grief && e.grief > 0 ? ', shaken ' + Math.ceil(e.grief) + ' s' : '')]);
-  if (!d.auto && !d.kamikaze) rows.push(['Rank', RANK_NAMES[rankOf(e)] + ' (' + (e.kills || 0) + ' kills)']);
   if (d.crew)
     rows.push(['Crew', G.crewLabel(d, e.team) + (d.air ? ', return when it is lost' : ', half are lost with it')]);
   if (!d.air && d.roadMul)
@@ -131,7 +145,9 @@ function unitRows(e: Unit): [string, string][] {
       'Power',
       'battery: lands to swap batteries after ' +
         d.endurance +
-        ' s' +
+        ' s, ' +
+        (d.recharge || 30) +
+        ' s at the works or half that beside a squad' +
         (G.supply[e.team].power < 1 ? ', charging slowed by the power shortage' : ''),
     ]);
   if (d.fuelDrone) rows.push(['Power', 'gasoline engine: draws on the fuel supply']);
@@ -171,19 +187,34 @@ function unitRows(e: Unit): [string, string][] {
   }
   if (e.ambushed) rows.push(['Ambush', 'on the ground, motors off: pounces within 220']);
   if (e.scoot) rows.push(['Scooting', 'displacing before the next shot']);
+  if (e.bogT && e.bogT > 0) rows.push(['Mud', 'bogged down: ' + Math.ceil(e.bogT) + ' s to dig out']);
+  else if (e.inMud)
+    rows.push(['Mud', 'low ground: speed ' + Math.round(G.mudMul(e) * 100) + '%, may bog. Get on a road']);
+  if (!d.air && G.snowMul(e) < 0.995)
+    rows.push([
+      'Snow',
+      'speed ' +
+        Math.round(G.snowMul(e) * 100) +
+        '%' +
+        (e.onRoad ? ' on the road' : d.tracked ? ' on tracks' : ' off the road'),
+    ]);
   if (G.piloted(e))
     rows.push(['Pilot', 'you: +' + Math.round(15) + '% evasion' + (d.kamikaze ? ', +20% warhead' : '')]);
   if (d.endurance)
     rows.push([
       'Flight time',
-      e.landed
-        ? 'landed, airborne again in ' + Math.ceil(e.rechargeT || 0) + ' s'
-        : e.ambushed
-          ? Math.ceil(e.batt === undefined ? d.endurance : e.batt) + ' s, not draining'
-          : Math.ceil(e.batt === undefined ? d.endurance : e.batt) +
-            ' s of ' +
-            d.endurance +
-            (e.batt !== undefined && e.batt < d.endurance * 0.25 ? ', heading home' : ''),
+      e.landed && e.carriedBy && e.stowed && (e.rechargeT || 0) <= 0
+        ? 'carried by ' + UNITS[e.carriedBy.type].label[e.team] + ', full charge, not draining: I launches it'
+        : e.landed && e.carriedBy
+          ? 'riding on ' + UNITS[e.carriedBy.type].label[e.team] + ', charged in ' + Math.ceil(e.rechargeT || 0) + ' s'
+          : e.landed
+            ? 'landed, airborne again in ' + Math.ceil(e.rechargeT || 0) + ' s'
+            : e.ambushed
+              ? Math.ceil(e.batt === undefined ? d.endurance : e.batt) + ' s, not draining'
+              : Math.ceil(e.batt === undefined ? d.endurance : e.batt) +
+                ' s of ' +
+                d.endurance +
+                (e.batt !== undefined && e.batt < d.endurance * 0.25 ? ', heading home' : ''),
     ]);
   if (d.operated)
     rows.push([
@@ -301,6 +332,32 @@ function structRows(e: Struct): [string, string][] {
           <span>{{ r[0] }}</span
           ><b>{{ r[1] }}</b>
         </div>
+        <button
+          v-if="(one as Unit).def.endurance && !(one as Unit).landed"
+          type="button"
+          class="strike"
+          style="border-color: #3a6a7a"
+          title="The drone flies to its squad and rides along: no battery drain, no exposure, launched again with I"
+          @click="ctl.stowOrLaunch()"
+        >
+          Stow on squad (I)
+        </button>
+        <button
+          v-if="((one as Unit).landed && (one as Unit).carriedBy) || carriedCount(one as Unit)"
+          type="button"
+          class="strike"
+          style="border-color: #3a6a7a"
+          title="Carried drones take off where the squad stands"
+          @click="ctl.stowOrLaunch()"
+        >
+          Launch
+          {{
+            carriedCount(one as Unit)
+              ? carriedCount(one as Unit) + (carriedCount(one as Unit) > 1 ? ' carried drones' : ' carried drone')
+              : ''
+          }}
+          (I)
+        </button>
         <div v-if="(one as Unit).def.operator" class="forms">
           <button type="button" @click="ctl.setOps(1)" title="One person from the pool joins as a drone operator (O)">
             + operator (O)</button
@@ -353,6 +410,19 @@ function structRows(e: Struct): [string, string][] {
           </button>
         </div>
       </template>
+      <button
+        v-if="unitsSel.some(u => (u.def.endurance && !u.landed) || (u.landed && u.carriedBy) || carriedCount(u))"
+        type="button"
+        class="strike"
+        style="border-color: #3a6a7a"
+        @click="ctl.stowOrLaunch()"
+      >
+        {{
+          unitsSel.some(u => (u.landed && u.carriedBy) || carriedCount(u))
+            ? 'Launch carried drones (I)'
+            : 'Stow drones on squads (I)'
+        }}
+      </button>
       <div v-if="unitsSel.some(u => u.def.operator)" class="forms">
         <button type="button" @click="ctl.setOps(1)">+ operator (O)</button
         ><button type="button" @click="ctl.setOps(-1)">− operator</button>
@@ -414,7 +484,9 @@ function structRows(e: Struct): [string, string][] {
         @click="ctl.selection = unitsSel.filter(u => u.type === k)"
       >
         <span>{{ UNITS[k].label[ctl.team] }}</span
-        ><b>{{ n }}</b>
+        ><b
+          >{{ n[0] }} <small v-if="n[1]" class="dim">{{ n[1] }} kills</small></b
+        >
       </div>
     </template>
   </div>

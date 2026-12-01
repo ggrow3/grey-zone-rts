@@ -6,12 +6,25 @@ import { factionFacts } from '../game/factions';
 import { MAPS, DEFAULT_MAP } from '../game/maps';
 import { STARTS } from '../game/data';
 import { hasReplay as replaySaved } from '../game/replay';
+import { loadCampaign, clearCampaign, describeCampaign } from '../game/campaign';
 
 const auth = useAuth();
 const side = ref(0),
   diff = ref(0.7),
   start = ref('standard');
 const hasReplay = ref(replaySaved());
+const campaignTick = ref(0);
+const campaigns = computed(() => {
+  void campaignTick.value;
+  return [0, 1]
+    .map(side => ({ side, c: loadCampaign(side) }))
+    .filter(x => x.c)
+    .map(x => ({ side: x.side, text: describeCampaign(x.c!) }));
+});
+function resetCampaign(side: number) {
+  clearCampaign(side);
+  campaignTick.value++;
+}
 const groups = computed(() => [
   { side: 0, name: 'As Ukraine', levels: LEVELS.filter(l => l.side === 0) },
   { side: 1, name: 'As Russia', levels: LEVELS.filter(l => l.side === 1) },
@@ -32,14 +45,42 @@ onMounted(() => auth.refresh());
           the pipeline pumping, and destroy the enemy headquarters, or hold every town for three minutes. Start with the
           levels if this is your first game.
         </p>
+        <details class="about">
+          <summary>What this game is about</summary>
+          <p class="dim">
+            Since 2022 the war in Ukraine has become the first war decided by small drones: a quadcopter costing a few
+            hundred dollars finds a tank, a truck, or a squad, and a second one kills it. Both armies have rebuilt
+            themselves around that: infantry squads that are really drone crews, jammers that cut a drone's radio,
+            fiber-optic drones no jammer can touch, nets over the roads, Geran waves against the power grid, Lancets
+            hunting artillery, interceptors hunting drones, and the trucks, wheat, fuel, and electricity that keep it
+            all flying.
+          </p>
+          <p class="dim">
+            This game is a real-time strategy game about that front, on the Kharkiv and Sumy borders, meant to teach by
+            playing why the decisions are hard. Seeing is everything: guns and kamikaze drones only hit what your side
+            has spotted. Drones are cheap but pilots, batteries, and grid power are not. Logistics is the front line:
+            squads eat what trucks bring, guns fire what trucks bring, and every truck is prey. And the sides are not
+            mirrors: Ukraine has people, public support, and civilians to protect; Russia has Geran waves, glide bombs,
+            North Korean infantry, and defections. The numbers are simplified for play, but every mechanic stands for
+            something really being used on that front.
+          </p>
+        </details>
       </div>
 
       <div class="card">
         <h2>Learn: {{ LEVELS.length }} levels on two fronts</h2>
         <p class="dim">
           Each teaches a handful of ideas in ten to fifteen minutes, on both sides of the border and on both maps.
-          Progress is saved to your account.
+          Progress is saved to your account. The levels are a campaign: veteran squads, research, and support carry from
+          one level to the next, and a lost level makes the next one harder instead of blocking it.
         </p>
+        <div v-for="c in campaigns" :key="c.side" class="dim campaign">
+          <b :class="c.side === 0 ? 'ua' : 'ru'">Campaign as {{ c.side === 0 ? 'Ukraine' : 'Russia' }}:</b>
+          {{ c.text }}
+          <button type="button" @click="resetCampaign(c.side)" title="Start the campaign over with fresh squads">
+            Reset
+          </button>
+        </div>
         <div v-for="grp in groups" :key="grp.side" class="levelgroup">
           <h3 :class="grp.side === 0 ? 'ua' : 'ru'">{{ grp.name }}</h3>
           <div
@@ -117,6 +158,14 @@ onMounted(() => auth.refresh());
             <router-link :to="{ name: 'skirmish', query: { side, diff, start, map } }"
               ><button type="button" class="primary">Start skirmish</button></router-link
             >
+            <router-link :to="{ name: 'skirmish', query: { side, diff, start, map, watch: 1 } }"
+              ><button
+                type="button"
+                title="Both sides played by the computer; you watch from the chosen side's chair, free to look around and select, and no order of yours is obeyed"
+              >
+                Watch the bots play
+              </button></router-link
+            >
             <router-link v-if="hasReplay" :to="{ name: 'skirmish', query: { replay: 1 } }"
               ><button type="button" title="Watch your last solo game again, every order replayed">
                 Watch last replay
@@ -130,7 +179,13 @@ onMounted(() => auth.refresh());
             Match with another player in the lobby. You each take a side and can talk to each other in chat while you
             play. Wins and losses go on the leaderboard.
           </p>
-          <router-link to="/lobby"><button type="button" class="primary">Go to the lobby</button></router-link>
+          <router-link v-if="!auth.offline" to="/lobby"
+            ><button type="button" class="primary">Go to the lobby</button></router-link
+          >
+          <p v-else class="dim">
+            You are playing offline. Online matches need an account and the game server: use Sign in at the top and
+            create one.
+          </p>
         </div>
         <div class="card">
           <h2>Two armies</h2>

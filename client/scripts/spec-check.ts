@@ -1,0 +1,1276 @@
+// Runs the game against its requirements. Each check below builds a small situation in the real simulation
+// and tests what the tickets in specs/ say must happen. A check names the requirement ids it covers.
+//
+//   npm run spec:check            every check; exit code 1 if any fails
+//   npm run spec:check -- GZ-4    only the checks that name an id starting with GZ-4
+//
+// The tickets themselves (sentence shapes, contradictions) are checked by verification/validate.ps1.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Game, DT, PACE, MOVE, IDLE } from '../src/game/sim';
+import type { GameOptions } from '../src/game/sim';
+import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD, SNOW, MUD } from '../src/game/data';
+import type { WeatherKind } from '../src/game/types';
+import type { Struct, Unit } from '../src/game/types';
+import { applyDamage, killUnit } from '../src/game/sim/combat';
+import { powerLinked } from '../src/game/sim/economy';
+import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
+import { endReport } from '../src/game/summary';
+import { recordCampaign, loadCampaign, applyCampaign, LOSS_PENALTY } from '../src/game/campaign';
+
+// ---------------------------------------------------------------- the harness
+const only = process.argv[2];
+let passed = 0;
+const failures: string[] = [];
+const covered = new Set<string>();
+
+function check(ids: string, what: string, run: () => string | void) {
+  if (only && !ids.split(/,\s*/).some(id => id.startsWith(only))) return;
+  for (const id of ids.split(/,\s*/)) covered.add(id);
+  try {
+    const note = run();
+    passed++;
+    console.log('  pass  ' + ids + ': ' + what + (note ? ' (' + note + ')' : ''));
+  } catch (e) {
+    failures.push(ids);
+    console.log('  FAIL  ' + ids + ': ' + what + '\n        ' + (e as Error).message);
+  }
+}
+function expect(ok: unknown, message: string): asserts ok {
+  if (!ok) throw new Error(message);
+}
+const near = (a: number, b: number, tolerance: number) => Math.abs(a - b) <= tolerance;
+/** equality the compiler does not narrow, for values an order has just changed */
+const is = (a: number, b: number) => a === b;
+
+/** a quiet game: no computer opponent, no Geran waves */
+const quiet = (opts: Partial<GameOptions> = {}) =>
+  new Game({ seed: 1, bots: [false, false], difficulty: 1, passive: true, noGerans: true, map: 'kharkiv', ...opts });
+/** advance the game, calling `each` after every tick */
+function run(g: Game, seconds: number, each?: () => void) {
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    g.tick(DT);
+    each?.();
+  }
+}
+const hqOf = (g: Game, team: number) => g.hq(team)!;
+const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+/** take a side's squads off the map, so that nothing eats, flies or captures by accident */
+function clearSquads(g: Game, team: number) {
+  for (const u of g.units) if (u.team === team && u.def.troop) killUnit(g, u, true);
+  g.tick(DT);
+}
+
+// ================================================================== GZ-1 rations
+console.log('GZ-1 rations and the food supply line');
+
+check('GZ-1-R16', 'a new game puts 300 rations in each larder', () => {
+  const g = quiet();
+  expect(g.food[UA] === 300 && g.food[RU] === 300, 'larders are ' + g.food.join(', '));
+});
+
+check(
+  'GZ-1-R2, GZ-1-R3, GZ-1-R21',
+  'recruiting takes 100 rations, is refused below 100, and a cancel returns them',
+  () => {
+    const g = quiet();
+    const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+    g.funds[UA] = 5000;
+    g.apply(UA, { kind: 'enqueue', facId: barracks.id, type: 'infantry' });
+    expect(
+      is(barracks.queue.length, 1) && is(g.food[UA], 200),
+      'after one squad: queue ' + barracks.queue.length + ', larder ' + g.food[UA]
+    );
+    g.apply(UA, { kind: 'cancel', facId: barracks.id, index: 0 });
+    expect(is(barracks.queue.length, 0) && is(g.food[UA], 300), 'after the cancel: larder ' + g.food[UA]);
+    g.food[UA] = 50;
+    g.apply(UA, { kind: 'enqueue', facId: barracks.id, type: 'infantry' });
+    expect(
+      is(barracks.queue.length, 0) && is(g.food[UA], 50),
+      'with 50 rations: queue ' + barracks.queue.length + ', larder ' + g.food[UA]
+    );
+  }
+);
+
+check('GZ-1-R5, GZ-1-R6', 'a squad with no rations fires at 60 percent and moves at 80 percent', () => {
+  const walked = (rations: number) => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    const u = g.spawn('infantry', UA, hq.x - 100, hq.y - 700);
+    u.rations = rations;
+    const fire = g.rationMul(u);
+    const x0 = u.x;
+    u.order = MOVE(u.x + 600, u.y);
+    run(g, 1); // one second: farther on the ground turns both squads aside
+    return { fire, gone: u.x - x0 };
+  };
+  const fed = walked(100),
+    hungry = walked(0);
+  expect(
+    fed.fire === 1 && hungry.fire === FOOD.hungryFire && hungry.fire === 0.6,
+    'fire factors ' + fed.fire + ' and ' + hungry.fire
+  );
+  const ratio = hungry.gone / fed.gone;
+  expect(near(ratio, 0.8, 0.005), 'the hungry squad covered ' + ratio.toFixed(3) + ' of the ground');
+  return 'speed ratio ' + ratio.toFixed(3);
+});
+
+check('GZ-1-R7, GZ-1-R10', 'a squad out of reach of food loses one ration every three seconds and never gains', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const u = g.spawn('infantry', UA, hq.x - 100, hq.y - 700);
+  let rose = false,
+    last = u.rations!;
+  run(g, 30, () => {
+    if (u.rations! > last + 1e-9) rose = true;
+    last = u.rations!;
+  });
+  expect(!rose, 'its rations rose');
+  expect(near(u.rations!, 90, 0.1), 'after 30 s it carries ' + u.rations!.toFixed(2));
+});
+
+check('GZ-1-R1, GZ-1-R8', 'a squad beside its headquarters refills from the larder, to 100 at most', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const u = g.spawn('infantry', UA, hq.x, hq.y - 150);
+  u.rations = 50;
+  const larder = g.food[UA];
+  let max = 0;
+  run(g, 5, () => (max = Math.max(max, u.rations!)));
+  expect(u.rations! > 99, 'after 5 s it carries ' + u.rations!.toFixed(1));
+  run(g, 20, () => (max = Math.max(max, u.rations!)));
+  expect(max <= 100 + 1e-9, 'it carried ' + max);
+  expect(g.food[UA] < larder + 25 * 1.5, 'the larder did not pay for it');
+});
+
+check('GZ-1-R9', 'a squad beside a held town with stores refills from them', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  g.capture('Lyptsi', UA);
+  const town = g.site('Lyptsi');
+  town.food = 200;
+  const u = g.spawn('infantry', UA, town.x, town.y);
+  u.rations = 50;
+  run(g, 5);
+  expect(u.rations! > 99, 'after 5 s it carries ' + u.rations!.toFixed(1));
+  expect(town.food! < 200 - 45, 'the stores hold ' + town.food!.toFixed(1));
+});
+
+check('GZ-1-R20', 'the kitchens add 1.5 rations a second', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const before = g.food[UA];
+  run(g, 10);
+  expect(near(g.food[UA] - before, 15, 0.05), 'the larder grew by ' + (g.food[UA] - before).toFixed(3));
+});
+
+check('GZ-1-R11', 'a grain truck adds 100 rations, and 150 with Logistics', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const field = g.resources.find(r => r.kind === 'wheat')!;
+  field.owner = UA;
+  field.supplyT = 0.5;
+  const jumps: number[] = [];
+  let last = g.food[UA];
+  const watch = () => {
+    const d = g.food[UA] - last;
+    if (d > 50) jumps.push(Math.round(d));
+    last = g.food[UA];
+  };
+  for (let t = 0; t < 400 && jumps.length < 1; t++) run(g, 1, watch);
+  expect(jumps[0] === 100, 'the first grain truck added ' + jumps[0]);
+  g.upgrades[UA].logistics = true;
+  for (let t = 0; t < 400 && jumps.length < 2; t++) run(g, 1, watch);
+  expect(jumps[1] === 150, 'with Logistics a grain truck added ' + jumps[1]);
+});
+
+check(
+  'GZ-1-R13, GZ-1-R14, GZ-1-R15',
+  "a supply truck carries at most 100 rations and a town's stores never pass 300",
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    g.upgrades[UA].logistics = true;
+    g.capture('Lyptsi', UA);
+    const town = g.site('Lyptsi');
+    town.food = 290;
+    let biggestLoad = 0,
+      most = 0,
+      deliveries = 0;
+    const start = g.stats.deliveries[UA];
+    run(g, 240, () => {
+      for (const u of g.units)
+        if (u.team === UA && u.cargo === 'supply') biggestLoad = Math.max(biggestLoad, u.food || 0);
+      most = Math.max(most, town.food || 0);
+      deliveries = g.stats.deliveries[UA] - start;
+    });
+    expect(deliveries >= 2, 'only ' + deliveries + ' trucks arrived');
+    expect(biggestLoad <= 100, 'a truck carried ' + biggestLoad);
+    expect(most <= 300, 'the stores reached ' + most);
+    return deliveries + ' trucks, stores at most ' + most;
+  }
+);
+
+// ================================================================== GZ-2 power
+console.log('GZ-2 the power grid');
+
+check('GZ-2-R1, GZ-2-R9', 'the power table, and no demand for nets, trenches, pylons and pumps', () => {
+  const sources: Record<string, number> = { hq: 30, powerPlant: 90, generator: 20 };
+  for (const [k, def] of Object.entries(STRUCTS))
+    expect((def.power || 0) === (sources[k] || 0), k + ' feeds ' + def.power);
+  for (const [k, def] of Object.entries(CIV_TYPES))
+    expect((def.power || 0) === (k === 'power' ? 60 : 0), 'the civilian ' + k + ' feeds ' + def.power);
+  for (const k of ['net', 'netLine', 'trench', 'pylon', 'pump'])
+    expect(!STRUCTS[k].demand, k + ' draws ' + STRUCTS[k].demand);
+});
+
+check('GZ-2-R2', 'buildings link at an edge gap of 150, pylons at 190', () => {
+  const at = (type: string, x: number) => ({ x, y: 0, r: 10, def: STRUCTS[type] }) as Struct;
+  expect(powerLinked(at('barracks', 0), at('radar', 170)), 'a gap of 150 did not link');
+  expect(!powerLinked(at('barracks', 0), at('radar', 171)), 'a gap of 151 linked');
+  expect(powerLinked(at('barracks', 0), at('pylon', 210)), 'a gap of 190 to a pylon did not link');
+  expect(!powerLinked(at('barracks', 0), at('pylon', 211)), 'a gap of 191 to a pylon linked');
+});
+
+check('GZ-2-R3, GZ-2-R4, GZ-2-R7', 'a field hospital heals only with power', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const lyptsi = g.site('Lyptsi');
+  const dark = g.build('aidPost', UA, lyptsi.x, lyptsi.y + 90);
+  const lit = g.build('aidPost', UA, hq.x + 110, hq.y - 110);
+  const a = g.spawn('infantry', UA, dark.x + 20, dark.y);
+  const b = g.spawn('infantry', UA, lit.x + 20, lit.y);
+  a.hp = b.hp = 30;
+  run(g, 10);
+  expect(dark.pow === 0, 'the far hospital runs at ' + dark.pow);
+  expect(lit.pow === 1, 'the hospital beside the headquarters runs at ' + lit.pow);
+  expect(a.hp === 30, 'the squad at the dark hospital healed to ' + a.hp.toFixed(1));
+  expect(b.hp > 40, 'the squad at the lit hospital is at ' + b.hp.toFixed(1));
+});
+
+check('GZ-2-R6', 'a factory with no power builds nothing', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const lyptsi = g.site('Lyptsi');
+  const far = g.build('barracks', UA, lyptsi.x + 40, lyptsi.y + 120);
+  const home = g.structs.find(s => s.team === UA && s.type === 'barracks' && s !== far)!;
+  far.queue.push('infantry');
+  home.queue.push('infantry');
+  const before = g.units.length;
+  run(g, 40);
+  expect(far.queue.length === 1 && far.progress === 0, 'the dark barracks got to ' + far.progress);
+  expect(home.queue.length === 0 && g.units.length > before, 'the powered barracks built nothing');
+});
+
+// ================================================================== GZ-3 batteries
+console.log('GZ-3 drone batteries and charging');
+
+check('GZ-3-R1', 'the battery table', () => {
+  const table: Record<string, [number, number]> = {
+    fpv: [70, 25],
+    fiberFpv: [60, 25],
+    mavic: [120, 20],
+    interceptor: [80, 25],
+    bomber: [160, 45],
+  };
+  for (const [k, [fly, swap]] of Object.entries(table))
+    expect(
+      UNITS[k].endurance === fly && UNITS[k].recharge === swap,
+      k + ' has ' + UNITS[k].endurance + ' and ' + UNITS[k].recharge
+    );
+});
+
+/** a squad well north of the headquarters with one FPV over it */
+function squadAndDrone() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const squad = g.spawn('infantry', UA, hq.x, hq.y - 600);
+  const drone = g.spawn('fpv', UA, hq.x + 60, hq.y - 640);
+  run(g, 1);
+  return { g, squad, drone };
+}
+
+check('GZ-3-R3', 'an airborne drone drains one second of battery a second', () => {
+  const { g, drone } = squadAndDrone();
+  const before = drone.batt!;
+  run(g, 10);
+  expect(near(before - drone.batt!, 10, 0.05), 'it lost ' + (before - drone.batt!).toFixed(2));
+});
+
+check(
+  'GZ-3-R2, GZ-3-R4, GZ-3-R5, GZ-3-R8, GZ-3-R9, GZ-4-R3, GZ-4-R6',
+  'a drone low on battery lands on its squad, swaps in half the time, and flies again full',
+  () => {
+    const { g, squad, drone } = squadAndDrone();
+    drone.batt = 10;
+    let landedAt = -1,
+      swap = 0,
+      fell = false,
+      last = 0,
+      aboard = false,
+      backAt = -1;
+    for (let i = 0; i < 40 / DT && backAt < 0; i++) {
+      g.tick(DT);
+      if (landedAt < 0 && drone.landed) {
+        landedAt = g.gameTime;
+        swap = drone.rechargeT!;
+        last = drone.batt!;
+        aboard = drone.carriedBy === squad && !drone.stowed;
+      } else if (landedAt >= 0 && drone.landed) {
+        if (drone.batt! < last - 1e-9) fell = true;
+        last = drone.batt!;
+      } else if (landedAt >= 0) backAt = g.gameTime;
+    }
+    expect(landedAt >= 0, 'it never landed');
+    expect(near(swap, 12.5, 0.05), 'the swap beside a squad started at ' + swap.toFixed(2) + ' s');
+    expect(aboard, 'it was not aboard its squad, unstowed');
+    expect(!fell, 'its battery fell on the ground');
+    expect(
+      backAt >= 0 && near(backAt - landedAt, 12.5, 0.2),
+      'it was down for ' + (backAt - landedAt).toFixed(2) + ' s'
+    );
+    expect(near(drone.batt!, 70, 0.05), 'it took off with ' + drone.batt!.toFixed(2));
+    return 'down ' + (backAt - landedAt).toFixed(1) + ' s';
+  }
+);
+
+/** a side with Full autonomy, no squads, and one FPV landed at its headquarters */
+function droneAtWorks() {
+  const g = quiet();
+  clearSquads(g, UA);
+  g.upgrades[UA].auto3 = true;
+  const hq = hqOf(g, UA);
+  const drone = g.spawn('fpv', UA, hq.x, hq.y + 30);
+  run(g, 0.5);
+  drone.batt = 10;
+  let swap = -1;
+  for (let i = 0; i < 20 / DT && swap < 0; i++) {
+    g.tick(DT);
+    if (drone.landed) swap = drone.rechargeT!;
+  }
+  return { g, drone, swap };
+}
+
+check('GZ-3-R6, GZ-3-R7', 'with no squad it lands at the headquarters and swaps in the full time', () => {
+  const { drone, swap } = droneAtWorks();
+  expect(drone.landed && !drone.carriedBy, 'it did not land at the headquarters');
+  expect(near(swap, 25, 0.05), 'the swap at the headquarters started at ' + swap.toFixed(2) + ' s');
+});
+
+// ================================================================== GZ-4 carrying
+console.log('GZ-4 squads carry drones');
+
+check(
+  'GZ-4-R1, GZ-4-R2, GZ-4-R3, GZ-4-R4, GZ-4-R5, GZ-4-R7, GZ-3-R4',
+  'stow, ride along without draining, launch',
+  () => {
+    const { g, squad, drone } = squadAndDrone();
+    g.apply(UA, { kind: 'stow', ids: [drone.id] });
+    expect(drone.stowing, 'the stow order was not taken');
+    run(g, 15);
+    expect(drone.landed && drone.carriedBy === squad && drone.stowed && !drone.stowing, 'it is not aboard and stowed');
+    g.apply(UA, { kind: 'stow', ids: [drone.id] });
+    expect(
+      drone.landed && drone.carriedBy === squad && drone.stowed && !drone.stowing,
+      'a second stow order changed a landed drone'
+    );
+    squad.order = MOVE(squad.x + 200, squad.y);
+    let fell = false,
+      last = drone.batt!;
+    run(g, 60, () => {
+      if (drone.batt! < last - 1e-9) fell = true;
+      last = drone.batt!;
+    });
+    expect(drone.landed && drone.carriedBy === squad, 'it left the squad by itself');
+    expect(dist(drone, squad) < 12, 'it is ' + dist(drone, squad).toFixed(0) + ' from its squad');
+    expect(!fell && drone.batt === 70, 'its battery is ' + drone.batt);
+    expect(squad.carrying === 1, 'the squad counts ' + squad.carrying + ' aboard');
+    g.apply(UA, { kind: 'launch', ids: [squad.id] });
+    expect(!drone.landed && !drone.carriedBy && !drone.stowed, 'it did not launch');
+    expect(drone.batt! >= 70 / 4, 'it launched with ' + drone.batt);
+  }
+);
+
+check('GZ-4-R7', 'a drone launched in the middle of its swap has at least a quarter of its flight time', () => {
+  const { g, squad, drone } = squadAndDrone();
+  drone.batt = 20;
+  g.apply(UA, { kind: 'stow', ids: [drone.id] });
+  for (let i = 0; i < 20 / DT && !drone.landed; i++) g.tick(DT);
+  expect(drone.landed && drone.rechargeT! > 10, 'it is not at the start of a swap');
+  g.apply(UA, { kind: 'launch', ids: [squad.id] });
+  expect(!drone.landed && drone.batt! >= 70 / 4 && drone.batt! <= 70, 'it launched with ' + drone.batt);
+});
+
+check('GZ-4-R8', 'a launch order leaves a drone that is not aboard a squad where it is', () => {
+  const { g, drone } = droneAtWorks();
+  expect(drone.landed, 'the drone is not landed at the headquarters');
+  g.apply(UA, { kind: 'launch', ids: [drone.id] });
+  expect(drone.landed, 'a drone landed at the headquarters was launched');
+});
+
+check('GZ-4-R10', 'a drone whose squad is destroyed is put off it, no longer stowed', () => {
+  const { g, squad, drone } = squadAndDrone();
+  g.apply(UA, { kind: 'stow', ids: [drone.id] });
+  run(g, 15);
+  expect(drone.carriedBy === squad && drone.stowed, 'it is not aboard and stowed');
+  killUnit(g, squad, true);
+  run(g, 0.5);
+  expect(!drone.dead && !drone.carriedBy && !drone.stowed, 'it is still aboard a dead squad');
+});
+
+// ================================================================== GZ-5 operators
+console.log('GZ-5 drone operators on both sides');
+
+check('GZ-5-R1, GZ-5-R2', 'operators fly 3 or 6 drones, and both sides need them until Full autonomy', () => {
+  const g = quiet();
+  for (const T of [UA, RU]) {
+    expect(g.opCap(T) === 3, 'an operator flies ' + g.opCap(T));
+    expect(g.needsOperator(UNITS.fpv, T) && g.needsOperator(UNITS.mavic, T), 'side ' + T + ' flies without operators');
+    g.upgrades[T].auto2 = true;
+    expect(g.opCap(T) === 6, 'with swarm control an operator flies ' + g.opCap(T));
+    g.upgrades[T].auto3 = true;
+    expect(!g.needsOperator(UNITS.fpv, T), 'an FPV still needs an operator under Full autonomy');
+    expect(g.needsOperator(UNITS.fiberFpv, T), 'a fiber-optic FPV needs no operator under Full autonomy');
+  }
+});
+
+check('GZ-5-R3, GZ-5-R4', 'a new drone links to a squad with a free slot, and is grounded without one', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const alone = g.spawn('fpv', UA, hq.x, hq.y - 500);
+  expect(alone.grounded && !alone.operator, 'with no squad it is not grounded');
+  const squad = g.spawn('infantry', UA, hq.x + 40, hq.y - 500);
+  const free = g.freeSlots(UA);
+  const linked = g.spawn('fpv', UA, hq.x + 60, hq.y - 520);
+  expect(!linked.grounded && linked.operator === squad, 'with a free slot it did not link');
+  run(g, 1);
+  expect(g.freeSlots(UA) < free, 'no slot was taken up');
+});
+
+check('GZ-5-R5', 'the operator table', () => {
+  const flies = Object.keys(UNITS)
+    .filter(k => UNITS[k].operator)
+    .sort()
+    .join(', ');
+  expect(flies === 'defector, infantry, merc', 'squads with operators: ' + flies);
+});
+
+// ================================================================== GZ-6 nets
+console.log('GZ-6 anti-drone nets');
+
+check('GZ-6-R2, GZ-6-R3', 'a net takes a quarter of damage from the air and all of it from the ground', () => {
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  for (const type of ['net', 'netLine']) {
+    const net = g.build(type, UA, hq.x - 300, hq.y - 300);
+    applyDamage(g, net, 100, RU, true);
+    expect(is(net.hp, 195), 'after 100 from the air a ' + type + ' has ' + net.hp);
+    applyDamage(g, net, 100, RU, false);
+    expect(is(net.hp, 95), 'after 100 from the ground a ' + type + ' has ' + net.hp);
+  }
+});
+
+check('GZ-6-R4, GZ-6-R5', 'a gun fires in the open and holds its fire under a net', () => {
+  const shells = (netted: boolean) => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    const gun = g.spawn('howitzer', UA, hq.x, hq.y - 200);
+    gun.ammo = 12;
+    if (netted) g.build('net', RU, gun.x, gun.y);
+    const target = g.build('radar', RU, gun.x, gun.y - 380);
+    g.spawn('infantry', UA, gun.x, gun.y - 250);
+    gun.order = { kind: 'bombard', x: target.x, y: target.y, target: null };
+    run(g, 15);
+    return 12 - gun.ammo;
+  };
+  const open = shells(false),
+    under = shells(true);
+  expect(open >= 1, 'in the open it fired ' + open);
+  expect(under === 0, 'under an enemy net it fired ' + under);
+  return open + ' shells in the open, none under a net';
+});
+
+// ================================================================== GZ-7 repair crews
+console.log('GZ-7 repair crews');
+
+check('GZ-7-R1, GZ-7-R2, GZ-7-R4', 'a crew drives out, mends a pylon at 30 a second, and drives home', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const pylon = g.build('pylon', UA, hq.x + 160, hq.y - 160);
+  pylon.hp = 30;
+  let sentAt = -1,
+    firstRise = -1,
+    wholeAt = -1,
+    homeAt = -1,
+    last = pylon.hp;
+  for (let i = 0; i < 120 / DT && homeAt < 0; i++) {
+    g.tick(DT);
+    const crew = g.units.some(u => u.type === 'repairTruck' && !u.dead);
+    if (sentAt < 0 && crew) sentAt = g.gameTime;
+    if (firstRise < 0 && pylon.hp > last) firstRise = g.gameTime;
+    if (wholeAt < 0 && pylon.hp >= pylon.def.hp) wholeAt = g.gameTime;
+    if (wholeAt >= 0 && !crew) homeAt = g.gameTime;
+    last = pylon.hp;
+  }
+  expect(sentAt >= 0 && sentAt <= 25, 'a crew left at ' + sentAt.toFixed(1) + ' s');
+  expect(wholeAt >= 0, 'the pylon was never mended');
+  const rate = (pylon.def.hp - 30) / (wholeAt - firstRise);
+  expect(near(rate, 30, 1.5), 'it was mended at ' + rate.toFixed(1) + ' a second');
+  expect(homeAt >= 0, 'the crew never went home');
+  return 'sent at ' + sentAt.toFixed(0) + ' s, ' + rate.toFixed(1) + ' hit points a second';
+});
+
+check('GZ-7-R3, GZ-7-R6, GZ-7-R7', 'with no crew a net stays damaged, while a barracks mends itself', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  g.repairT = [1e9, 1e9];
+  const net = g.build('net', UA, hq.x - 300, hq.y - 300);
+  const pylon = g.build('pylon', UA, hq.x + 160, hq.y - 160);
+  const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+  net.hp = 100;
+  pylon.hp = 30;
+  barracks.hp = 200;
+  run(g, 60);
+  expect(net.hp === 100 && pylon.hp === 30, 'the net has ' + net.hp + ' and the pylon ' + pylon.hp);
+  expect(barracks.hp > 200, 'the barracks has ' + barracks.hp);
+});
+
+check('GZ-7-R5', 'a repair crew has no weapon', () => {
+  expect(UNITS.repairTruck.dmg === 0 && !UNITS.repairTruck.targets, 'it does ' + UNITS.repairTruck.dmg + ' damage');
+});
+
+// ================================================================== GZ-8 durability
+console.log('GZ-8 how much a building can take');
+
+check('GZ-8-R1', 'the durability table', () => {
+  const built: Record<string, number> = {
+    hq: 2000,
+    barracks: 480,
+    droneWorks: 520,
+    armorPlant: 700,
+    artyDepot: 520,
+    radar: 340,
+    ewStation: 320,
+    net: 220,
+    netLine: 220,
+    pump: 260,
+    aidPost: 210,
+    generator: 170,
+    powerPlant: 450,
+    pylon: 120,
+    trench: 170,
+  };
+  const civilian: Record<string, number> = { apartments: 320, hospital: 270, school: 230, power: 240, market: 200 };
+  for (const [k, hp] of Object.entries(built)) expect(STRUCTS[k]?.hp === hp, k + ' has ' + STRUCTS[k]?.hp);
+  for (const [k, hp] of Object.entries(civilian))
+    expect(CIV_TYPES[k]?.hp === hp, 'the civilian ' + k + ' has ' + CIV_TYPES[k]?.hp);
+  const extra = Object.keys(STRUCTS).filter(k => !(k in built));
+  expect(extra.length === 0, 'buildings missing from the table: ' + extra.join(', '));
+});
+
+// ================================================================== GZ-9 winning
+console.log('GZ-9 winning');
+
+check('GZ-8-R2, GZ-8-R3, GZ-9-R1, GZ-9-R5', 'a destroyed headquarters ends the game for the other side', () => {
+  const g = quiet();
+  const hq = hqOf(g, RU);
+  expect(hq.hp === 2000, 'the headquarters starts at ' + hq.hp);
+  applyDamage(g, hq, 1999, UA, false);
+  expect(!g.gameOver, 'it fell with a hit point left');
+  applyDamage(g, hq, 1, UA, false);
+  expect(g.gameOver && g.winner === UA, 'game over: ' + g.gameOver + ', winner ' + g.winner);
+  const t = g.gameTime;
+  run(g, 1);
+  expect(g.gameTime === t, 'the clock moved after the game was over');
+});
+
+check(
+  'GZ-9-R2, GZ-9-R3, GZ-9-R4',
+  'holding every town for 180 seconds wins, and losing one starts the count again',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    clearSquads(g, RU);
+    const hold = (team: number) => {
+      for (const d of g.depots) {
+        d.owner = team;
+        d.cap = 0;
+        d.capTeam = -1;
+      }
+    };
+    hold(UA);
+    run(g, 100);
+    expect(near(g.holdT[UA], 100, 0.1), 'after 100 s the count is ' + g.holdT[UA].toFixed(1));
+    g.depots[0].owner = RU;
+    run(g, 1);
+    expect(g.holdT[UA] === 0, 'with a town lost the count is ' + g.holdT[UA]);
+    hold(UA);
+    run(g, 179);
+    expect(!g.gameOver, 'the game ended before 180 s');
+    run(g, 1.5);
+    expect(g.gameOver && g.winner === UA, 'game over: ' + g.gameOver + ', winner ' + g.winner);
+  }
+);
+
+// ================================================================== GZ-10 and GZ-11: a game between two computer opponents
+console.log('GZ-10 the computer opponent, GZ-11 what the page tells the player');
+
+{
+  let g: Game | null = null;
+  const unpaid: string[] = [];
+  const stows = [0, 0],
+    launches = [0, 0];
+  let bought = 0;
+  const play = () => {
+    if (g) return g;
+    g = new Game({ seed: 4, bots: [true, true], difficulty: 1, map: 'kharkiv' });
+    const squadsQueued = (team: number) =>
+      g!.structs.reduce((n, s) => n + (s.team === team && !s.dead ? s.queue.filter(t => UNITS[t].troop).length : 0), 0);
+    const aboard = new Map<number, boolean>();
+    let queued = [squadsQueued(UA), squadsQueued(RU)];
+    let larder = [g.food[UA], g.food[RU]];
+    for (let i = 0; i < 480 / DT && !g.gameOver; i++) {
+      g.tick(DT);
+      for (const T of [UA, RU]) {
+        const now = squadsQueued(T);
+        if (now > queued[T]) {
+          bought += now - queued[T];
+          const paid = larder[T] - g.food[T];
+          if (paid < 100 * (now - queued[T]) - 2)
+            unpaid.push(
+              (T === UA ? 'Ukraine' : 'Russia') + ' at ' + g.gameTime.toFixed(0) + ' s paid ' + paid.toFixed(1)
+            );
+        }
+        queued[T] = now;
+        larder[T] = g.food[T];
+      }
+      for (const u of g.units) {
+        if (u.dead || !u.def.air) continue;
+        const was = aboard.get(u.id),
+          is = !!(u.landed && u.carriedBy);
+        if (was === false && is && u.stowed) stows[u.team]++;
+        if (was === true && !is && !u.landed) launches[u.team]++;
+        aboard.set(u.id, is);
+      }
+    }
+    return g;
+  };
+
+  check('GZ-1-R4, GZ-10-R11', 'the computer opponent pays 100 rations for every squad it queues', () => {
+    play();
+    expect(bought >= 5, 'it queued only ' + bought + ' squads');
+    expect(unpaid.length === 0, unpaid.length + ' of ' + bought + ' squads were not paid for, the first: ' + unpaid[0]);
+    return bought + ' squads';
+  });
+
+  check('GZ-10-R13, GZ-10-R14', 'both computer opponents stow drones on squads and launch them', () => {
+    play();
+    expect(stows[UA] > 0 && stows[RU] > 0, 'stowed: ' + stows.join(' and '));
+    expect(launches[UA] > 0 && launches[RU] > 0, 'launched: ' + launches.join(' and '));
+    return 'stowed ' + stows.join(' and ') + ', launched ' + launches.join(' and ');
+  });
+
+  check('GZ-11-R12', 'the report names what hurt most and the best unit', () => {
+    const report = endReport(play(), UA);
+    expect(
+      report.some(l => l.startsWith('What hurt you most')),
+      'no line for what hurt most'
+    );
+    expect(
+      report.some(l => l.startsWith('Your best unit')),
+      'no line for the best unit'
+    );
+    return report.length + ' lines';
+  });
+}
+
+check('GZ-11-R7', 'a squad that takes a town has it on its record', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const town = g.site('Lyptsi');
+  const squad = g.spawn('infantry', UA, town.x, town.y);
+  run(g, 10);
+  expect(town.owner === UA, 'the town was not taken');
+  expect((squad.history || []).includes('took Lyptsi'), 'its record is ' + JSON.stringify(squad.history));
+});
+
+// ================================================================== GZ-12 campaign
+console.log('GZ-12 the campaign thread');
+
+check('GZ-12-R1, GZ-12-R2, GZ-12-R3, GZ-12-R5', 'veterans, research and a harder enemy carry to the next level', () => {
+  const store = new Map<string, string>();
+  (globalThis as { localStorage?: unknown }).localStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  const first = quiet();
+  const vet = first.units.find(u => u.team === UA && u.type === 'infantry')!;
+  vet.kills = 5;
+  vet.history = ['took Lyptsi'];
+  first.upgrades[UA].auto1 = true;
+  recordCampaign(first, UA, 'boots', false);
+  const saved = loadCampaign(UA);
+  expect(saved && saved.vets.length === 1 && saved.lastLost, 'nothing was saved');
+  const next = quiet({ difficulty: 0.5 });
+  applyCampaign(next, UA, saved);
+  const carried = next.units.find(u => u.team === UA && u.type === 'infantry' && u.kills === 5);
+  expect(
+    carried && carried.callsign === vet.callsign && carried.tours === 1,
+    'no squad carries the kills, callsign and tour'
+  );
+  expect(carried.history![0] === 'took Lyptsi', 'its record was not carried');
+  expect(next.upgrades[UA].auto1, 'the research was not carried');
+  expect(
+    near(next.difficulty, 0.5 + LOSS_PENALTY, 1e-9) && LOSS_PENALTY === 0.15,
+    'the opponent is at ' + next.difficulty
+  );
+});
+
+// ================================================================== GZ-15 snow and mud
+console.log('GZ-15 snow that settles, and mud');
+
+/** hold one kind of weather for the rest of the game */
+const weather = (g: Game, kind: WeatherKind) => {
+  g.weather = { kind, until: 1e9, next: kind, warned: true };
+};
+
+check('GZ-15-R1, GZ-15-R2', 'snow builds at 0.2 cm a second and stops at 30 cm', () => {
+  const g = quiet();
+  weather(g, 'snow');
+  run(g, 60);
+  expect(near(g.snow, 12, 0.05), 'after a minute ' + g.snow.toFixed(2) + ' cm lies');
+  run(g, 120);
+  expect(g.snow === 30 && SNOW.max === 30, 'after three minutes ' + g.snow + ' cm lies');
+});
+
+check('GZ-15-R3, GZ-15-R4, GZ-15-R5', 'snow melts by day and in rain, and not at night', () => {
+  const lies = (kind: WeatherKind, night: boolean, winter = false) => {
+    const g = quiet();
+    weather(g, kind);
+    if (night) g.dayOffset = 300;
+    g.winter = winter;
+    g.snow = 10;
+    let rose = false,
+      last = g.snow;
+    run(g, 50, () => {
+      if (g.snow > last) rose = true;
+      last = g.snow;
+    });
+    expect(!rose, 'snow was added without snowfall');
+    expect(g.isNight() === night, 'the test meant ' + (night ? 'night' : 'day'));
+    return g.snow;
+  };
+  expect(near(lies('clear', false), 8, 0.02), 'a clear day left ' + lies('clear', false).toFixed(2));
+  expect(near(lies('fog', false), 9, 0.02), 'fog by day left ' + lies('fog', false).toFixed(2));
+  expect(near(lies('rain', false), 2.5, 0.02), 'rain left ' + lies('rain', false).toFixed(2));
+  expect(lies('clear', true) === 10 && lies('fog', true) === 10, 'snow melted at night');
+  expect(near(lies('clear', false, true), 9, 0.02), 'a clear winter day left ' + lies('clear', false, true).toFixed(2));
+});
+
+check('GZ-15-R6', 'a winter game starts with 12 cm of snow', () => {
+  const g = quiet({ start: 'winter' });
+  expect(g.snow === 12, g.snow + ' cm lies');
+});
+
+check(
+  'GZ-15-R7, GZ-15-R8, GZ-15-R9, GZ-15-R10',
+  'deep snow slows boots and wheels most, roads and tracks less, aircraft not at all',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    g.snow = 30;
+    const squad = g.spawn('infantry', UA, hq.x - 100, hq.y - 700);
+    const tank = g.spawn('tank', UA, hq.x - 140, hq.y - 700);
+    const drone = g.spawn('bomber', UA, hq.x - 120, hq.y - 720);
+    squad.onRoad = tank.onRoad = false;
+    expect(near(g.snowMul(squad), 0.6, 1e-9), 'a squad off the road keeps ' + g.snowMul(squad));
+    expect(near(g.snowMul(tank), 0.8, 1e-9), 'a tank off the road keeps ' + g.snowMul(tank));
+    expect(g.snowMul(drone) === 1 && g.moveMul(drone) === 1, 'an aircraft keeps ' + g.snowMul(drone));
+    squad.onRoad = tank.onRoad = true;
+    expect(near(g.snowMul(squad), 0.86, 1e-9), 'a squad on a road keeps ' + g.snowMul(squad));
+    expect(near(g.snowMul(tank), 0.93, 1e-9), 'a tank on a road keeps ' + g.snowMul(tank));
+    g.snow = 15;
+    squad.onRoad = false;
+    expect(near(g.snowMul(squad), 0.8, 1e-9), 'at half depth a squad keeps ' + g.snowMul(squad));
+    // and the ground it really covers: one second in the open, with and without snow
+    const walked = (snow: number) => {
+      const h = quiet();
+      clearSquads(h, UA);
+      h.snow = snow;
+      const u = h.spawn('infantry', UA, hq.x - 100, hq.y - 700);
+      const x0 = u.x;
+      u.order = MOVE(u.x + 600, u.y);
+      run(h, 1);
+      return u.x - x0;
+    };
+    const ratio = walked(30) / walked(0);
+    expect(near(ratio, 0.6, 0.02), 'in 30 cm a squad covered ' + ratio.toFixed(3) + ' of the ground');
+    return 'squad covers ' + ratio.toFixed(2) + ' of the ground';
+  }
+);
+
+check(
+  'GZ-15-R11, GZ-15-R12, GZ-15-R13, GZ-15-R15, GZ-15-R16',
+  'vehicles leave tracks in snow, a side knows the ones it has seen, and they fill in or melt away',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    clearSquads(g, RU);
+    const open = dryGround(g);
+    g.snow = 10;
+    const tank = g.spawn('tank', UA, open.x, open.y);
+    const squad = g.spawn('infantry', UA, open.x, open.y - 60);
+    // other vehicles on the map leave tracks too: a track belongs to a unit if it ends where that unit has been
+    const been = new Map<Unit, { x: number; y: number }[]>([
+      [tank, []],
+      [squad, []],
+    ]);
+    const walk = (seconds: number) =>
+      run(g, seconds, () => {
+        for (const [u, pts] of been) pts.push({ x: u.x, y: u.y });
+      });
+    const of = (u: Unit) => g.tracks.filter(t => been.get(u)!.some(q => Math.hypot(q.x - t.x1, q.y - t.y1) < 1));
+    const along = (_y: number) => of(tank);
+    tank.order = MOVE(tank.x + 300, tank.y);
+    squad.order = MOVE(squad.x + 300, squad.y);
+    walk(12);
+    const made = of(tank).length;
+    expect(made >= 8, 'only ' + made + ' stretches of track behind the tank');
+    expect(of(squad).length === 0, 'a squad left ' + of(squad).length + ' stretches of track');
+    expect(
+      along(tank.y).every(t => t.seen[UA]),
+      'its own side does not know a track'
+    );
+    expect(
+      along(tank.y).every(t => !t.seen[RU]),
+      'the other side knows a track it never saw'
+    );
+    const scout = g.spawn('infantry', RU, tank.x - 150, tank.y + 40);
+    walk(2);
+    expect(
+      along(tank.y).some(t => t.seen[RU]),
+      'a unit beside the tracks did not make them known to its side'
+    );
+    killUnit(g, scout, true);
+    tank.order = IDLE();
+    weather(g, 'snow');
+    run(g, SNOW.cover / SNOW.fall + 2);
+    expect(along(tank.y).length === 0, along(tank.y).length + ' stretches survived 5 cm of fresh snow');
+    // and melting
+    weather(g, 'clear');
+    tank.order = MOVE(tank.x - 200, tank.y);
+    walk(8);
+    expect(along(tank.y).length > 0, 'no new tracks');
+    g.snow = 1.9;
+    run(g, 0.1);
+    expect(g.tracks.length === 0, 'tracks stayed after the snow had gone');
+    return made + ' stretches';
+  }
+);
+
+check('GZ-15-R18, GZ-15-R19', 'rain soaks the ground in a minute and it dries in two and a half', () => {
+  const g = quiet();
+  weather(g, 'rain');
+  run(g, 30);
+  expect(near(g.mud, 0.5, 0.01), 'after 30 s of rain the ground is ' + g.mud.toFixed(3) + ' wet');
+  run(g, 40);
+  expect(is(g.mud, 1), 'after 70 s of rain the ground is ' + g.mud + ' wet');
+  weather(g, 'clear');
+  run(g, 75);
+  expect(near(g.mud, 0.5, 0.01), 'after 75 dry seconds the ground is ' + g.mud.toFixed(3) + ' wet');
+  run(g, 80);
+  expect(is(g.mud, 0), 'after 155 dry seconds the ground is ' + g.mud + ' wet');
+});
+
+/**
+ * A point 40 from the middle of a river stretch, and the direction the river runs. It is off the roads, in the
+ * open, and far from every building: guns parked beside a base would shell it and end the game.
+ */
+function riverside(g: Game) {
+  for (const [a, b] of g.terrain.waterSegs) {
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < 60) continue;
+    const dx = (b.x - a.x) / len,
+      dy = (b.y - a.y) / len;
+    const p = { x: (a.x + b.x) / 2 - dy * 40, y: (a.y + b.y) / 2 + dx * 40 };
+    if (
+      !g.terrain.onRoadAt(p.x, p.y) &&
+      !g.terrain.inWater(p.x, p.y) &&
+      !g.terrain.nearBridge(p.x, p.y, 200) &&
+      g.terrain.coverOf(p.x, p.y) === 'open' &&
+      g.structs.every(st => Math.hypot(st.x - p.x, st.y - p.y) > 700)
+    )
+      return { ...p, dx, dy };
+  }
+  throw new Error('the map has no river bank away from a road');
+}
+
+/** a point in the open with no water within 300 */
+function dryGround(g: Game) {
+  for (let x = 300; x < 3000; x += 150)
+    for (let y = 300; y < 2400; y += 150)
+      if (!g.terrain.lowGround(x, y, 300) && !g.terrain.inWater(x, y) && g.terrain.coverOf(x, y) === 'open')
+        return { x, y };
+  throw new Error('the map has no ground far from water');
+}
+/** a point in a town that is within reach of a river, off the roads; null if the map has none */
+function townByRiver(g: Game) {
+  for (const t of g.terrain.urbanPx)
+    for (let a = 0; a < 16; a++) {
+      const x = t.x + Math.cos(a) * t.r * 0.5,
+        y = t.y + Math.sin(a) * t.r * 0.5;
+      if (
+        g.terrain.lowGround(x, y, MUD.lowR) &&
+        g.terrain.coverOf(x, y) === 'urban' &&
+        !g.terrain.onRoadAt(x, y) &&
+        !g.terrain.inWater(x, y)
+      )
+        return { x, y };
+    }
+  return null;
+}
+
+check(
+  'GZ-15-R20, GZ-15-R21, GZ-15-R22, GZ-15-R23',
+  'on soaked low ground wheels are in mud at half speed; tracks, boots and dry ground are not',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const bank = riverside(g);
+    const far = dryGround(g);
+    const street = townByRiver(g);
+    expect(g.terrain.lowGround(bank.x, bank.y, MUD.lowR), 'the river bank is not low ground');
+    expect(!g.terrain.lowGround(far.x, far.y, MUD.lowR), 'ground far from water is low ground');
+    const gun = g.spawn('howitzer', UA, bank.x, bank.y);
+    const tank = g.spawn('tank', UA, bank.x + 10, bank.y + 10);
+    const squad = g.spawn('infantry', UA, bank.x - 10, bank.y - 10);
+    const dry = g.spawn('howitzer', UA, far.x, far.y);
+    const inTown = street ? g.spawn('howitzer', UA, street.x, street.y) : null;
+    run(g, 1);
+    expect(!gun.inMud && g.mudMul(gun) === 1, 'a gun is in mud on dry ground');
+    weather(g, 'rain');
+    g.mud = 1;
+    run(g, 1);
+    expect(
+      gun.inMud && near(g.mudMul(gun), 0.5, 1e-9),
+      'the gun on the bank: in mud ' + gun.inMud + ', keeps ' + g.mudMul(gun)
+    );
+    expect(!tank.inMud && !squad.inMud, 'a tank or a squad is in mud');
+    expect(!dry.inMud && g.mudMul(dry) === 1, 'a gun far from water is in mud');
+    expect(!inTown || !inTown.inMud, 'a gun in a town by a river is in mud');
+    g.mud = 0.6;
+    expect(near(g.mudMul(gun), 0.7, 1e-9), 'at 60 percent wet the gun keeps ' + g.mudMul(gun));
+  }
+);
+
+check(
+  'GZ-15-R24, GZ-15-R25, GZ-15-R26, GZ-15-R27',
+  'wheels driving through mud bog down by chance, sit still, and drive on',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const bank = riverside(g);
+    weather(g, 'rain');
+    g.mud = 1;
+    const guns: Unit[] = [];
+    for (let i = 0; i < 20; i++)
+      guns.push(g.spawn('howitzer', UA, bank.x + bank.dx * (i - 10) * 3, bank.y + bank.dy * (i - 10) * 3));
+    let bogs = 0,
+      longest = 0,
+      shortest = 99,
+      exposed = 0,
+      movedWhileBogged = false,
+      reboggedTooSoon = false,
+      droveOn = false;
+    const was = new Map(guns.map(u => [u.id, { bog: 0, x: u.x, y: u.y, freeAt: -99, leg: 1 }]));
+    run(g, 90, () => {
+      for (const u of guns) {
+        const w = was.get(u.id)!;
+        // drive up and down a short stretch of the bank, so that each gun stays on the low ground
+        if (u.order.kind === 'idle') {
+          w.leg = -w.leg;
+          u.order = MOVE(bank.x + bank.dx * 50 * w.leg, bank.y + bank.dy * 50 * w.leg);
+        }
+        const bog = u.bogT && u.bogT > 0 ? u.bogT : 0;
+        if (bog > 0 && w.bog === 0) {
+          bogs++;
+          longest = Math.max(longest, bog);
+          shortest = Math.min(shortest, bog);
+          if (g.gameTime - w.freeAt < MUD.safe - 1) reboggedTooSoon = true;
+        } else if (bog > 0 && w.bog > 0 && Math.hypot(u.x - w.x, u.y - w.y) > 0.5) movedWhileBogged = true;
+        if (bog === 0 && w.bog > 0) w.freeAt = g.gameTime;
+        if (bog === 0 && w.freeAt > 0 && Math.hypot(u.x - w.x, u.y - w.y) > 0.01) droveOn = true;
+        // seconds in which this gun could have bogged
+        if (u.inMud && bog === 0 && !(u.bogSafeT && u.bogSafeT > 0)) exposed += DT;
+        w.bog = bog;
+        w.x = u.x;
+        w.y = u.y;
+      }
+    });
+    const expected = exposed * MUD.bogChance;
+    expect(!g.gameOver, 'the game ended during the test');
+    expect(expected >= 8, 'the guns spent only ' + exposed.toFixed(0) + ' s where they could bog');
+    expect(
+      bogs >= expected * 0.5 && bogs <= expected * 1.6,
+      bogs + ' bogs where about ' + expected.toFixed(1) + ' were expected'
+    );
+    expect(
+      shortest >= MUD.bogMin - 0.5 && longest <= MUD.bogMax,
+      'a bog lasted ' + shortest.toFixed(1) + ' to ' + longest.toFixed(1) + ' s'
+    );
+    expect(!movedWhileBogged, 'a bogged gun moved');
+    expect(!reboggedTooSoon, 'a gun bogged again within 12 s of getting out');
+    expect(droveOn, 'no gun drove on after it was dug out');
+    return bogs + ' bogs in ' + exposed.toFixed(0) + ' s of driving in mud, about ' + expected.toFixed(0) + ' expected';
+  }
+);
+
+check('GZ-15-R28', 'a bogged supply truck is not removed for standing still', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  g.capture('Lyptsi', UA);
+  let truck = null;
+  for (let i = 0; i < 20 / DT && !truck; i++) {
+    g.tick(DT);
+    truck = g.units.find(u => u.team === UA && u.cargo === 'supply' && !u.dead) || null;
+  }
+  expect(truck, 'no supply truck left for the town');
+  run(g, 3);
+  truck.bogT = 15;
+  const at = { x: truck.x, y: truck.y };
+  run(g, 14);
+  expect(!truck.dead, 'the bogged truck was removed');
+  expect(dist(truck, at) < 0.5, 'the bogged truck moved ' + dist(truck, at).toFixed(1));
+  run(g, 6);
+  expect(!truck.dead && dist(truck, at) > 20, 'the truck did not drive on after it was dug out');
+});
+
+// ================================================================== GZ-13 pace
+console.log('GZ-13 pace, watching, and playing without a server');
+
+check('GZ-13-R1, GZ-13-R2', 'five sixths of a second a second, five ticks a turn', () => {
+  expect(PACE === 5 / 6, 'the pace is ' + PACE);
+  expect(TICKS_PER_TURN === 5, 'a turn is ' + TICKS_PER_TURN + ' ticks');
+  const session = new LocalSession(quiet(), UA);
+  session.advance(0.24);
+  expect(
+    near(session.game.gameTime, 0.2, DT),
+    '0.24 s of real time gave ' + session.game.gameTime.toFixed(3) + ' s of game time'
+  );
+});
+
+// ================================================================== GZ-16 two players sharing one army
+console.log('GZ-16 two players sharing one army');
+
+/** two squads north of the headquarters, with nothing else of that side's infantry on the map */
+function twoSquads() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const a = g.spawn('infantry', UA, hq.x - 60, hq.y - 500);
+  const b = g.spawn('infantry', UA, hq.x + 60, hq.y - 500);
+  run(g, 0.5);
+  return { g, a, b, hq };
+}
+/** what a unit is doing, as a plain string: the compiler does not know an order has just changed it */
+const doing = (u: Unit): string => u.order.kind;
+const moveTo = (ids: number[], x: number, y: number) => ({ kind: 'move', ids, x, y, formation: 'ring' }) as const;
+
+check('GZ-16-R3, GZ-16-R4', 'a selection is held for its player and freed when the selection changes', () => {
+  const { g, a, b } = twoSquads();
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+  expect(a.heldBy === 0 && b.heldBy === undefined, 'after selecting the first: ' + a.heldBy + ', ' + b.heldBy);
+  g.apply(UA, { kind: 'claim', ids: [b.id] }, 0);
+  expect(a.heldBy === undefined && is(b.heldBy!, 0), 'after selecting the second: ' + a.heldBy + ', ' + b.heldBy);
+  g.apply(UA, { kind: 'claim', ids: [] }, 0);
+  expect(b.heldBy === undefined, 'an empty selection left the squad held');
+});
+
+check(
+  'GZ-16-R2, GZ-16-R5, GZ-16-R6',
+  'a held squad cannot be taken or ordered by the other player, and an order with no seat goes through',
+  () => {
+    const { g, a } = twoSquads();
+    g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+    g.apply(UA, { kind: 'claim', ids: [a.id] }, 1);
+    expect(a.heldBy === 0, 'the second player took a held squad: ' + a.heldBy);
+    g.apply(UA, moveTo([a.id], a.x, a.y - 300), 1);
+    expect(doing(a) === 'idle', 'the other player moved a held squad');
+    g.apply(UA, { kind: 'dig', ids: [a.id] }, 1);
+    expect(doing(a) === 'idle', 'the other player dug in a held squad');
+    g.apply(UA, moveTo([a.id], a.x, a.y - 300));
+    expect(doing(a) === 'move', 'an order with no seat was held back');
+    g.apply(UA, moveTo([a.id], a.x + 200, a.y), 0);
+    expect(doing(a) === 'move' && near(a.order.x, a.x + 200, 1), 'the holder could not order the squad');
+  }
+);
+
+check('GZ-16-R8', 'of two selections of one free squad in one turn, the first is the one that holds', () => {
+  const { g, a, b } = twoSquads();
+  g.apply(UA, { kind: 'claim', ids: [a.id, b.id] }, 1);
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+  expect(a.heldBy === 1 && b.heldBy === 1, 'the later selection won: ' + a.heldBy);
+});
+
+check('GZ-16-R7', 'a held factory takes no production, cancellation or rally point from the other player', () => {
+  const g = quiet();
+  const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+  g.funds[UA] = 5000;
+  const rally = { x: barracks.rally.x, y: barracks.rally.y };
+  g.apply(UA, { kind: 'claim', ids: [barracks.id] }, 0);
+  expect(barracks.heldBy === 0, 'the barracks is not held');
+  g.apply(UA, { kind: 'enqueue', facId: barracks.id, type: 'infantry' }, 1);
+  expect(is(barracks.queue.length, 0), 'the other player queued a squad');
+  g.apply(UA, { kind: 'enqueue', facId: barracks.id, type: 'infantry' }, 0);
+  expect(is(barracks.queue.length, 1), 'the holder could not queue a squad');
+  g.apply(UA, { kind: 'cancel', facId: barracks.id, index: 0 }, 1);
+  expect(is(barracks.queue.length, 1), 'the other player cancelled it');
+  g.apply(UA, { kind: 'rally', ids: [barracks.id], x: rally.x + 200, y: rally.y }, 1);
+  expect(barracks.rally.x === rally.x, 'the other player moved the rally point');
+  g.apply(UA, { kind: 'rally', ids: [barracks.id], x: rally.x + 200, y: rally.y }, 0);
+  expect(is(barracks.rally.x, rally.x + 200), 'the holder could not move the rally point');
+});
+
+check('GZ-16-R9', 'the order that frees a seat frees all it held', () => {
+  const { g, a, b } = twoSquads();
+  const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+  g.apply(UA, { kind: 'claim', ids: [a.id, barracks.id] }, 0);
+  g.apply(UA, { kind: 'claim', ids: [b.id] }, 1);
+  g.apply(UA, JSON.parse('{"kind":"release"}'), 0);
+  expect(a.heldBy === undefined && barracks.heldBy === undefined, 'something is still held for the seat that left');
+  expect(b.heldBy === 1, "the teammate's hold was freed too");
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 1);
+  expect(is(a.heldBy!, 1), 'the teammate cannot take what was freed');
+});
+
+check(
+  'GZ-16-R13, GZ-16-R15',
+  "an order marks its units with the player's seat, and its message is theirs alone",
+  () => {
+    const { g, a, b } = twoSquads();
+    g.apply(UA, moveTo([a.id], a.x, a.y - 300), 1);
+    g.apply(UA, moveTo([b.id], b.x, b.y - 300));
+    expect(a.by === 1 && b.by === undefined, 'seats on the two squads: ' + a.by + ', ' + b.by);
+    g.apply(UA, { kind: 'dig', ids: [] }, 1);
+    expect(!g.drainNotices(UA, 0).includes('Select troops first'), 'the teammate was shown the message');
+    g.apply(UA, { kind: 'dig', ids: [] }, 1);
+    expect(g.drainNotices(UA, 1).includes('Select troops first'), 'the player was not shown the message');
+    g.apply(UA, { kind: 'dig', ids: [] }, 1);
+    expect(g.drainNotices(UA).includes('Select troops first'), 'a page with no seat was not shown the message');
+  }
+);
+
+check('GZ-16-R17, GZ-16-R19', 'a player has six points of interest at most: a seventh removes the oldest', () => {
+  const { g, hq } = twoSquads();
+  for (let i = 0; i < 7; i++) g.apply(UA, { kind: 'poi', what: 'go', x: hq.x + i * 10, y: hq.y - 400 }, 0);
+  g.apply(UA, { kind: 'poi', what: 'watch', x: hq.x, y: hq.y - 600 }, 1);
+  const mine = g.pois.filter(p => p.seat === 0);
+  expect(is(mine.length, 6), mine.length + ' points for one player');
+  expect(mine[0].x === hq.x + 10, 'the oldest was not the one removed');
+  expect(
+    g.pois.some(p => p.seat === 1 && p.what === 'watch' && p.team === UA),
+    "the teammate's point is missing"
+  );
+  g.apply(UA, { kind: 'poi', what: 'go', x: hq.x, y: hq.y }, -1);
+  expect(is(g.pois.length, 7), 'an order with no seat placed a point');
+});
+
+check('GZ-16-R18, GZ-16-R21', 'a point on a squad moves with it and goes when it is destroyed', () => {
+  const { g, a } = twoSquads();
+  g.apply(UA, { kind: 'poi', what: 'defend', x: 0, y: 0, targetId: a.id }, 0);
+  const p = g.pois[0];
+  expect(p.targetId === a.id && p.x === a.x && p.y === a.y, 'the point is not on the squad');
+  g.apply(UA, moveTo([a.id], a.x, a.y - 300));
+  run(g, 4);
+  expect(dist(p, a) < 0.01 && p.y < hqOf(g, UA).y - 510, 'the point did not follow the squad');
+  killUnit(g, a, true);
+  run(g, 0.1);
+  expect(is(g.pois.length, 0), 'the point outlived the squad');
+});
+
+check('GZ-16-R20, GZ-16-R24', 'a point lasts 120 seconds, and 15 once it is taken', () => {
+  const { g, a, hq } = twoSquads();
+  g.apply(UA, { kind: 'poi', what: 'go', x: hq.x, y: hq.y - 700 }, 0);
+  g.apply(UA, { kind: 'poi', what: 'go', x: hq.x + 300, y: hq.y - 700 }, 0);
+  run(g, 100);
+  expect(is(g.pois.length, 2), 'a point went early');
+  g.apply(UA, { kind: 'poiTake', id: g.pois[0].id, ids: [a.id], formation: 'ring' }, 1);
+  run(g, 14);
+  expect(is(g.pois.length, 2), 'the taken point went early');
+  run(g, 1.5);
+  expect(is(g.pois.length, 1), 'the taken point stayed past 15 seconds');
+  run(g, 5);
+  expect(is(g.pois.length, 0), 'a point stayed past 120 seconds');
+});
+
+check('GZ-16-R22, GZ-16-R23', 'a point is carried out as an attack, an attack-move or a move, once', () => {
+  const { g, a, b } = twoSquads();
+  const enemy = g.spawn('infantry', RU, a.x, a.y - 150);
+  run(g, 0.3);
+  expect(enemy.seenBy[UA], 'the enemy squad is not in sight');
+  g.apply(UA, { kind: 'poi', what: 'attack', x: 0, y: 0, targetId: enemy.id }, 0);
+  g.apply(UA, { kind: 'poi', what: 'attack', x: a.x - 400, y: a.y }, 0);
+  g.apply(UA, { kind: 'poi', what: 'go', x: a.x + 400, y: a.y }, 0);
+  const [onEnemy, onGround, goHere] = g.pois;
+  g.apply(UA, { kind: 'poiTake', id: onEnemy.id, ids: [a.id], formation: 'ring' }, 1);
+  expect(doing(a) === 'attack' && a.order.target === enemy, 'the squad was not ordered to attack the enemy');
+  expect(onEnemy.takenBy === 1 && a.by === 1, 'the point is not marked as taken by the second player');
+  g.apply(UA, { kind: 'poiTake', id: onEnemy.id, ids: [b.id], formation: 'ring' }, 0);
+  expect(doing(b) === 'idle' && onEnemy.takenBy === 1, 'a taken point was taken again');
+  g.apply(UA, { kind: 'poiTake', id: onGround.id, ids: [b.id], formation: 'ring' }, 0);
+  expect(doing(b) === 'move' && b.order.amove === true, 'an attack on ground was not an attack-move');
+  expect(near(b.order.x, a.x - 400, 1), 'it is not going to the point');
+  g.apply(UA, { kind: 'poiTake', id: goHere.id, ids: [b.id], formation: 'ring' }, 0);
+  expect(doing(b) === 'move' && !b.order.amove && near(b.order.x, a.x + 400, 1), 'go here was not a plain move');
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 1);
+  g.apply(UA, { kind: 'poi', what: 'go', x: a.x, y: a.y - 400 }, 1);
+  const last = g.pois[g.pois.length - 1];
+  g.apply(UA, { kind: 'poiTake', id: last.id, ids: [a.id], formation: 'ring' }, 0);
+  expect(last.takenBy === undefined, 'a point was taken with a squad the other player holds');
+});
+
+check('GZ-16-R25', 'either player of the side clears a point, and the other side cannot', () => {
+  const { g, hq } = twoSquads();
+  g.apply(UA, { kind: 'poi', what: 'build', x: hq.x, y: hq.y - 300 }, 0);
+  const id = g.pois[0].id;
+  g.apply(RU, { kind: 'poiClear', id }, 2);
+  expect(is(g.pois.length, 1), 'the other side cleared it');
+  g.apply(UA, { kind: 'poiClear', id }, 1);
+  expect(is(g.pois.length, 0), 'the teammate could not clear it');
+});
+
+// ---------------------------------------------------------------- the result
+const here = dirname(fileURLToPath(import.meta.url));
+const specs = join(here, '..', '..', 'specs');
+let total = 0;
+for (const f of readdirSync(specs))
+  if (/^GZ-\d+-.*\.md$/.test(f))
+    total += (readFileSync(join(specs, f), 'utf8').match(/^- \*\*GZ-\d+-R\d+\*\*/gm) || []).length;
+console.log();
+console.log(
+  passed +
+    ' checks passed, ' +
+    failures.length +
+    ' failed; ' +
+    covered.size +
+    ' of ' +
+    total +
+    ' requirements have a check.'
+);
+if (failures.length) {
+  console.log('RESULT: FAILED. ' + failures.join('; '));
+  process.exit(1);
+}
+console.log('RESULT: PASSED.');

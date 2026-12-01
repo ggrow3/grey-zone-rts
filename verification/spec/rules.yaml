@@ -1,0 +1,45 @@
+# Rule tables: facts copied from the tables in the tickets, one row each.
+
+# GZ-2 power table
+- {id: TABLE-power-headquarters, source: GZ-2 power table, condition: building == Headquarters, response: powerOutput == 30}
+- {id: TABLE-power-substation, source: GZ-2 power table, condition: building == Substation, response: powerOutput == 60}
+- {id: TABLE-power-plant, source: GZ-2 power table, condition: building == PowerPlant, response: powerOutput == 90}
+- {id: TABLE-power-generator, source: GZ-2 power table, condition: building == GeneratorSet, response: powerOutput == 20}
+- {id: TABLE-power-others, source: GZ-2 power table, condition: "not (building == Headquarters or building == Substation or building == PowerPlant or building == GeneratorSet)", response: powerOutput == 0}
+
+# GZ-3 battery table
+- {id: TABLE-battery-fpv, source: GZ-3 battery table, condition: drone == Fpv, response: flightSeconds == 70 and swapSeconds == 25}
+- {id: TABLE-battery-fiber, source: GZ-3 battery table, condition: drone == FiberFpv, response: flightSeconds == 60 and swapSeconds == 25}
+- {id: TABLE-battery-mavic, source: GZ-3 battery table, condition: drone == Mavic, response: flightSeconds == 120 and swapSeconds == 20}
+- {id: TABLE-battery-interceptor, source: GZ-3 battery table, condition: drone == Interceptor, response: flightSeconds == 80 and swapSeconds == 25}
+- {id: TABLE-battery-bomber, source: GZ-3 battery table, condition: drone == HeavyBomber, response: flightSeconds == 160 and swapSeconds == 45}
+
+# GZ-5 operator table
+- {id: TABLE-operators-infantry, source: GZ-5 operator table, condition: squadKind == Infantry, response: fliesDrones}
+- {id: TABLE-operators-mercenary, source: GZ-5 operator table, condition: squadKind == Mercenary, response: fliesDrones}
+- {id: TABLE-operators-volunteer, source: GZ-5 operator table, condition: squadKind == ForeignVolunteer, response: fliesDrones}
+- {id: TABLE-operators-north-korean, source: GZ-5 operator table, condition: squadKind == NorthKorean, response: not fliesDrones}
+- {id: TABLE-operators-fire-group, source: GZ-5 operator table, condition: squadKind == FireGroup, response: not fliesDrones}
+- {id: TABLE-operators-motorcycle, source: GZ-5 operator table, condition: squadKind == Motorcycle, response: not fliesDrones}
+
+# GZ-8 durability table
+- {id: TABLE-health-headquarters, source: GZ-8 durability table, condition: building == Headquarters, response: maxHealth == 2000}
+- {id: TABLE-health-barracks, source: GZ-8 durability table, condition: building == Barracks, response: maxHealth == 480}
+- {id: TABLE-health-drone-works, source: GZ-8 durability table, condition: building == DroneWorks, response: maxHealth == 520}
+- {id: TABLE-health-armor-plant, source: GZ-8 durability table, condition: building == ArmorPlant, response: maxHealth == 700}
+- {id: TABLE-health-artillery-depot, source: GZ-8 durability table, condition: building == ArtilleryDepot, response: maxHealth == 520}
+- {id: TABLE-health-radar-post, source: GZ-8 durability table, condition: building == RadarPost, response: maxHealth == 340}
+- {id: TABLE-health-ew-station, source: GZ-8 durability table, condition: building == EwStation, response: maxHealth == 320}
+- {id: TABLE-health-net, source: GZ-8 durability table, condition: building == Net, response: maxHealth == 220}
+- {id: TABLE-health-net-tunnel, source: GZ-8 durability table, condition: building == NetTunnel, response: maxHealth == 220}
+- {id: TABLE-health-pumping-station, source: GZ-8 durability table, condition: building == PumpingStation, response: maxHealth == 260}
+- {id: TABLE-health-field-hospital, source: GZ-8 durability table, condition: building == FieldHospital, response: maxHealth == 210}
+- {id: TABLE-health-generator-set, source: GZ-8 durability table, condition: building == GeneratorSet, response: maxHealth == 170}
+- {id: TABLE-health-power-plant, source: GZ-8 durability table, condition: building == PowerPlant, response: maxHealth == 450}
+- {id: TABLE-health-pylon, source: GZ-8 durability table, condition: building == Pylon, response: maxHealth == 120}
+- {id: TABLE-health-trench, source: GZ-8 durability table, condition: building == Trench, response: maxHealth == 170}
+- {id: TABLE-health-apartments, source: GZ-8 durability table, condition: building == Apartments, response: maxHealth == 320}
+- {id: TABLE-health-hospital, source: GZ-8 durability table, condition: building == Hospital, response: maxHealth == 270}
+- {id: TABLE-health-school, source: GZ-8 durability table, condition: building == School, response: maxHealth == 230}
+- {id: TABLE-health-substation, source: GZ-8 durability table, condition: building == Substation, response: maxHealth == 240}
+- {id: TABLE-health-market, source: GZ-8 durability table, condition: building == Market, response: maxHealth == 200}

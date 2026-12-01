@@ -33,12 +33,17 @@ public sealed record LeaderboardEntry(string Username, int Wins, int Losses, int
 
 // ---- SignalR (server -> client) ----
 
-public sealed record LobbyStateDto(List<string> Online, int Queue, List<GameLogEntry> RecentGames);
+/// <param name="Queues">How many players wait in the queue of each mode, by mode.</param>
+public sealed record LobbyStateDto(List<string> Online, int Queue, List<GameLogEntry> RecentGames, Dictionary<string, int> Queues);
 public sealed record LobbyChatDto(string From, string Text, string At);
-public sealed record QueueStatusDto(bool InQueue, int Position);
+/// <param name="Waiting">Players waiting in the queue of this mode.</param>
+/// <param name="Needed">Players a match of this mode needs.</param>
+public sealed record QueueStatusDto(bool InQueue, int Position, string Mode, int Waiting, int Needed);
 
-public sealed record MatchPlayerDto(string Username, int Team);
-public sealed record CommandDto(int Team, string Payload);
+/// <param name="Seat">The player's place in the match, the same number their orders carry.</param>
+public sealed record MatchPlayerDto(string Username, int Team, int Seat);
+/// <param name="Seat">The place in the match of the player who gave the order.</param>
+public sealed record CommandDto(int Team, int Seat, string Payload);
 public sealed record TurnDto(int Turn, List<CommandDto> Commands);
 
 public sealed record MatchInfo(
@@ -48,10 +53,17 @@ public sealed record MatchInfo(
     List<MatchPlayerDto> Players,
     int Turn,
     List<TurnDto> History,
-    bool Running);
+    bool Running,
+    string Mode,
+    int BotTeam,
+    double Difficulty);
 
-public sealed record MatchChatDto(string From, int Team, string Text, string At);
-public sealed record OpponentConnectionDto(bool Connected, int GraceSeconds);
+public sealed record MatchChatDto(string From, int Team, string Text, string At, bool TeamOnly);
+public sealed record PlayerConnectionDto(string Username, bool Connected, int GraceSeconds);
+public sealed record PlayerLeftDto(string Username, int Team, string Reason);
+
+/// <summary>One voice handshake message relayed from another player of the match.</summary>
+public sealed record SignalDto(string From, string Payload);
 public sealed record DesyncDto(int Turn);
 public sealed record MatchEndedDto(int WinnerTeam, string Reason, string? WinnerUsername);
 public sealed record ErrorDto(string Message);

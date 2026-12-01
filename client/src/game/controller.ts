@@ -1,13 +1,27 @@
 // Player input: camera, selection, hotkeys, and turning clicks into simulation commands.
-import { UNITS, STRUCTS, HOTKEYS, drawR, MODE_SET_OF, MODE_SETS } from './data';
+import { UNITS, STRUCTS, HOTKEYS, drawR, MODE_SET_OF, MODE_SETS, POI_KINDS } from './data';
 import type { FormationType } from './data';
 import { W, H } from './map';
 import { clamp, dist } from './dmath';
 import type { Game } from './sim';
-import type { Entity, Unit, Struct, Command } from './types';
-import type { View } from './render';
-import { parallaxOf } from './render';
+import type { Entity, Unit, Struct, Command, Poi, PoiKind } from './types';
+import type { View, Mate } from './render';
+import { parallaxOf, holderOf } from './render';
 import type { Session } from './session';
+
+/** what the marker wheel is opened on: a spot, or a thing there, or a marker already on the map */
+export interface PoiPick {
+  /** where on the stage to show the wheel */
+  sx: number;
+  sy: number;
+  x: number;
+  y: number;
+  targetId?: number;
+  /** the order that fits what was clicked */
+  suggest: PoiKind;
+  /** an existing marker under the click: the wheel offers to clear it */
+  poi?: Poi;
+}
 
 export class Controller {
   view: View;
@@ -17,6 +31,8 @@ export class Controller {
   cmdTab: 'build' | 'procure' | 'market' = 'build';
   /** next left click on the map picks the strike point (glide bomb) or the enemy building (missile) */
   strikeMode: 'kab' | 'iskander' | null = null;
+  /** watching two bots: selection and camera work, orders are dropped */
+  spectator = false;
   /** next left click is an attack-move destination (Q) */
   get amoveMode(): boolean {
     return this.view.amoveMode;
@@ -25,6 +41,10 @@ export class Controller {
     this.view.amoveMode = v;
   }
   private idleIdx = 0;
+  /** the selection last told to the simulation (null: nothing told yet), and when */
+  private claimSig: string | null = null;
+  private claimAt = 0;
+  private poiIdx = 0;
   private pan: { mx: number; my: number; cx: number; cy: number } | null = null;
   /** stick input goes out once a turn while piloting; the zoom to restore when the sticks are handed back */
   private steerT = 0;
@@ -32,6 +52,8 @@ export class Controller {
   onMessage: (text: string) => void = () => {};
   onSelectionChange: () => void = () => {};
   onToggle: (panel: 'tech' | 'manual' | 'pause' | 'legend' | 'audio' | 'log' | 'speed') => void = () => {};
+  /** Alt+click: the page shows the marker wheel for this pick */
+  onPoiWheel: (pick: PoiPick) => void = () => {};
 
   constructor(
     public session: Session,
@@ -39,6 +61,8 @@ export class Controller {
   ) {
     this.view = {
       team,
+      seat: -1,
+      mates: [],
       cam: { x: 0, y: 0, z: 1 },
       vw: 800,
       vh: 600,
@@ -67,11 +91,90 @@ export class Controller {
   get selection(): Entity[] {
     return this.view.selection;
   }
+  /** what a teammate holds never enters the selection; told only when nothing else was picked */
   set selection(v: Entity[]) {
-    this.view.selection = v;
+    const free = v.filter(e => !holderOf(this.view, e));
+    if (!free.length && v.length) this.onMessage(this.heldText(v));
+    this.view.selection = free;
     this.onSelectionChange();
   }
+
+  // ---- two players on one side
+  /** an online match with a teammate: this player's seat and the others of the side */
+  setSeats(seat: number, mates: Mate[]) {
+    this.view.seat = seat;
+    this.view.mates = mates;
+  }
+  /** there is another player on this side */
+  get shared(): boolean {
+    return this.view.mates.length > 0;
+  }
+  private heldText(list: Entity[]): string {
+    const held = list.filter(e => holderOf(this.view, e)),
+      who = holderOf(this.view, held[0])!.name;
+    if (held.length === 1) {
+      const e = held[0];
+      return who + ' has that ' + (e.isUnit ? e.def.label[e.team] : e.def.label) + ' selected';
+    }
+    return who + ' has those ' + held.length + ' selected';
+  }
+  /** tell the simulation what is selected, so it is held for this player; at most once a turn */
+  private syncClaim() {
+    if (!this.shared || this.spectator) return;
+    const sig = this.view.selection.map(e => e.id).join(',');
+    if (sig === this.claimSig) return;
+    const now = performance.now();
+    if (now - this.claimAt < 100) return;
+    this.claimSig = sig;
+    this.claimAt = now;
+    this.submit({ kind: 'claim', ids: this.ids(this.view.selection) });
+  }
+  /** this side's point of interest under a map point, if any */
+  poiAt(x: number, y: number): Poi | null {
+    const r = Math.max(16, 16 / this.view.cam.z);
+    let best: Poi | null = null,
+      bd = r;
+    for (const p of this.game.pois)
+      if (p.team === this.team) {
+        const d = dist(p, { x, y });
+        if (d <= bd) {
+          bd = d;
+          best = p;
+        }
+      }
+    return best;
+  }
+  /** Alt+click: work out what was clicked and ask the page for the marker wheel */
+  openPoiWheel(x: number, y: number, sx: number, sy: number) {
+    if (!this.shared) return this.onMessage('Markers are for a teammate: there is no one else on your side');
+    if (this.spectator || this.view.pilot) return;
+    const poi = this.poiAt(x, y);
+    if (poi) return this.onPoiWheel({ sx, sy, x: poi.x, y: poi.y, suggest: poi.what, poi });
+    const enemy = this.findEnemyAt(x, y);
+    if (enemy) return this.onPoiWheel({ sx, sy, x: enemy.x, y: enemy.y, targetId: enemy.id, suggest: 'attack' });
+    const own = this.game.structs.find(s => s.team === this.team && !s.dead && dist(s, { x, y }) <= s.r);
+    if (own) return this.onPoiWheel({ sx, sy, x: own.x, y: own.y, targetId: own.id, suggest: 'defend' });
+    this.onPoiWheel({ sx, sy, x, y, suggest: 'go' });
+  }
+  setPoi(what: PoiKind, x: number, y: number, targetId?: number) {
+    this.submit({ kind: 'poi', what, x, y, targetId });
+  }
+  clearPoi(id: number) {
+    this.submit({ kind: 'poiClear', id });
+  }
+  /** /: the camera goes to the teammate's newest marker, then the one before, and round again */
+  jumpToPoi() {
+    const mine = this.game.pois.filter(p => p.team === this.team);
+    const theirs = mine.filter(p => p.seat !== this.view.seat);
+    const list = (theirs.length ? theirs : mine).slice().reverse();
+    if (!list.length) return this.onMessage('No markers on the map (Alt+click places one for your teammate)');
+    const p = list[this.poiIdx++ % list.length];
+    this.centerOn(p.x, p.y);
+    const who = p.seat === this.view.seat ? 'You' : this.view.mates.find(m => m.seat === p.seat)?.name || 'Teammate';
+    this.onMessage(who + ': ' + POI_KINDS.find(k => k.key === p.what)!.label);
+  }
   submit(cmd: Command) {
+    if (this.spectator) return;
     this.session.submit(cmd);
   }
   ids(list: Entity[]): number[] {
@@ -138,8 +241,12 @@ export class Controller {
   /** drop dead entities from the selection and groups; called every frame */
   prune() {
     const before = this.view.selection.length;
-    this.view.selection = this.view.selection.filter(e => !e.dead);
+    // a teammate who selected the same thing in the same instant and was first keeps it
+    const lost = this.view.selection.filter(e => !e.dead && holderOf(this.view, e));
+    if (lost.length) this.onMessage(this.heldText(lost));
+    this.view.selection = this.view.selection.filter(e => !e.dead && !holderOf(this.view, e));
     if (this.view.selection.length !== before) this.onSelectionChange();
+    this.syncClaim();
     for (const k in this.groups) this.groups[k] = this.groups[k].filter(u => !u.dead);
     const v = this.view;
     if (v.pilot && (v.pilot.dead || v.pilot.grounded || v.pilot.landed))
@@ -286,9 +393,13 @@ export class Controller {
   }
 
   // ---- mouse
-  mouseDown(px: number, py: number, button: number, shift: boolean) {
+  mouseDown(px: number, py: number, button: number, shift: boolean, alt = false) {
     const w = this.toWorld(px, py);
     if (button === 0) {
+      if (alt && !this.view.pilot) {
+        this.openPoiWheel(w.x, w.y, px, py);
+        return;
+      }
       if (this.view.pilot) {
         this.pilotClick(w.x, w.y);
         return;
@@ -384,8 +495,15 @@ export class Controller {
         }
       }
     const picked = g.units.filter(
-      u => u.team === PL && !u.dead && !u.def.auto && onScreen(u) && (hit ? u.type === hit.type : u.def.air)
+      u =>
+        u.team === PL &&
+        !u.dead &&
+        !u.def.auto &&
+        onScreen(u) &&
+        (hit ? u.type === hit.type : u.def.air) &&
+        !holderOf(this.view, u)
     );
+    if (!picked.length && hit) return this.onMessage(this.heldText([hit]));
     if (!picked.length) return this.onMessage('No drones on screen');
     this.selection = g.expandSwarms(picked);
     this.view.drag = null;
@@ -460,6 +578,8 @@ export class Controller {
       else this.onSelectionChange();
       return;
     }
+    // a click on something the teammate holds says so and leaves the selection as it was
+    if (holderOf(this.view, best)) return this.onMessage(this.heldText([best]));
     let sel = this.view.selection;
     if (shift) {
       const i = sel.indexOf(best);
@@ -513,6 +633,12 @@ export class Controller {
   issueCommand(x: number, y: number, ctrl: boolean, shift = false) {
     const units = this.selUnits();
     if (ctrl && units.some(e => e.def.indirect)) return this.bombardAt(x, y);
+    // a right-click on a marker nobody has taken sends the selection to carry it out
+    const poi = !shift && units.length ? this.poiAt(x, y) : null;
+    if (poi && poi.takenBy === undefined) {
+      this.submit({ kind: 'poiTake', id: poi.id, ids: this.ids(units), formation: this.formationType });
+      return;
+    }
     if (shift && units.length) {
       this.submit({ kind: 'move', ids: this.ids(units), x, y, formation: this.formationType, queue: true });
       return;
@@ -592,7 +718,8 @@ export class Controller {
         !u.landed &&
         !u.grounded &&
         !u.ambushed &&
-        !u.shaken
+        !u.shaken &&
+        !holderOf(this.view, u)
     );
     if (!idle.length) return this.onMessage(air ? 'No idle drones' : 'No idle squads');
     const u = idle[this.idleIdx++ % idle.length];
@@ -667,6 +794,19 @@ export class Controller {
   deepStrike() {
     this.submit({ kind: 'deep' });
   }
+  /** I: carried drones (or the squads carrying them) launch; otherwise the selected battery drones fly to their squads */
+  stowOrLaunch() {
+    const sel = this.selUnits();
+    const g = this.game;
+    const carrying = sel
+      .filter(u => u.landed && u.carriedBy)
+      .concat(sel.filter(s => s.def.troop && g.units.some(o => !o.dead && o.carriedBy === s)));
+    if (carrying.length) return this.submit({ kind: 'launch', ids: this.ids(carrying) });
+    const drones = sel.filter(u => u.def.air && u.def.endurance && !u.landed);
+    if (!drones.length)
+      return this.onMessage('Select airborne battery drones to stow, or a squad carrying drones to launch them');
+    this.submit({ kind: 'stow', ids: this.ids(drones) });
+  }
   setOps(delta: 1 | -1) {
     const squads = this.selUnits().filter(u => u.def.operator);
     if (!squads.length) return this.onMessage('Select an infantry squad first');
@@ -694,6 +834,9 @@ export class Controller {
     else if (e.code === 'Backspace') {
       this.jumpToAlert();
       return true;
+    } else if (e.code === 'Slash') {
+      this.jumpToPoi();
+      return true;
     } else if (e.code === 'BracketRight') this.onToggle('speed');
     else if (e.code === 'Home') {
       this.submit({ kind: 'recall' });
@@ -715,6 +858,7 @@ export class Controller {
     else if (e.code === 'KeyL') this.onToggle('legend');
     else if (e.code === 'KeyN') this.onToggle('audio');
     else if (e.code === 'KeyO') this.setOps(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyI') this.stowOrLaunch();
     else if (e.code === 'KeyK') this.onToggle('log');
     else if (e.code === 'KeyE' && !this.selFactories().length) {
       if (this.selUnits().some(x => x.def.troop)) this.digIn();

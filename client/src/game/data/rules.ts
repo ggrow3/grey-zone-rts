@@ -7,6 +7,8 @@ export const AUTO_LARGE = [1, 1, 2, 4];
 /** drone operators a squad can hold, and drones each operator flies (doubled by Drone swarm control) */
 export const OPS_MAX = 4;
 export const DRONES_PER_OP = 3;
+/** a battery drone that lands beside an infantry squad swaps its battery in this fraction of the time the works takes */
+export const SQUAD_SWAP = 0.5;
 /** squad callsigns, handed out in order per side; a lost squad is named in the log */
 export const CALLSIGNS: [string[], string[]] = [
   [
@@ -103,6 +105,57 @@ export const NET_LINE = {
   count: 5,
   spacing: 150,
   snap: 70,
+  /** the share of a drone's damage a net or net tunnel takes: steel cable shrugs off warheads, shells and tank rounds bring it down */
+  droneDamage: 0.25,
+};
+/** snow on the ground, in centimetres: how it builds, melts, slows what moves, and holds tracks */
+export const SNOW = {
+  /** the deepest it lies, and how much falls a second while it snows (so two and a half minutes to the limit) */
+  max: 30,
+  fall: 0.2,
+  /** what melts a second on a clear day, and in rain; fog melts half the clear rate, night nothing, winter halves all */
+  melt: 0.04,
+  meltRain: 0.15,
+  /** what lies on the ground when a winter game starts */
+  winterStart: 12,
+  /** the depth at which both sides are told it lies deep */
+  deep: 10,
+  /** the share of its speed a unit loses off the roads at full depth */
+  slow: 0.4,
+  /** how much of that loss applies on a road, and to a tracked vehicle */
+  roadShare: 0.35,
+  trackedShare: 0.5,
+  /** the depth that holds a vehicle's track, the distance between track points, and the fresh snow that fills one in */
+  trackMin: 2,
+  trackStep: 16,
+  cover: 5,
+  maxTracks: 2500,
+};
+/** mud: rain soaks the low ground by the rivers, and wheels that leave the road there slow down and may bog */
+export const MUD = {
+  /** seconds of rain that soak the ground through, and seconds without rain that dry it out */
+  soak: 60,
+  dry: 150,
+  /** how wet (0 to 1) the ground must be before it is mud */
+  soft: 0.3,
+  /** how near a river or a reservoir counts as low ground */
+  lowR: 90,
+  /** the share of its speed a wheeled vehicle loses in mud when the ground is soaked through */
+  slow: 0.5,
+  /** the chance each second, on soaked ground, that a wheeled vehicle driving through mud bogs down */
+  bogChance: 0.04,
+  /** how long a bogged vehicle sits, and how long after that it cannot bog again */
+  bogMin: 8,
+  bogMax: 20,
+  safe: 12,
+  /** seconds between checks of where each vehicle stands */
+  every: 0.5,
+};
+/** repair crews: a truck from the headquarters mends damaged nets and pylons; nothing else does */
+export const REPAIR = {
+  /** seconds between crews leaving, and how much a crew mends a second while parked at the break */
+  period: 25,
+  rate: 30,
 };
 /** factory hotkeys, in the order of the building's `produces` list */
 export const HOTKEYS = ['Z', 'X', 'C', 'V', 'B', 'H', 'J', 'U', 'I'];
@@ -254,10 +307,27 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
   },
   winter: {
     label: 'Winter start',
-    desc: 'Snow from the first second: quadcopters grounded, mud off the roads, and more snow to come',
+    desc: 'Snow from the first second and 12 cm already lying: quadcopters grounded, slow going off the roads, tracks in the snow, and more to come',
   },
   rush: {
     label: 'Russia attacks first',
     desc: 'The Belgorod group is already moving: an assault in the first minute and a fatter Russian purse',
   },
 };
+
+// ---- two players sharing one side
+/** points of interest: how many each player may have out, and how long one stays (seconds), untaken and taken */
+export const POI = {
+  perSeat: 6,
+  life: 120,
+  takenLife: 15,
+  /** the most ids one selection may hold */
+  claimMax: 400,
+};
+export const POI_KINDS: { key: 'attack' | 'defend' | 'go' | 'build' | 'watch'; label: string }[] = [
+  { key: 'attack', label: 'Attack' },
+  { key: 'defend', label: 'Defend' },
+  { key: 'go', label: 'Go here' },
+  { key: 'build', label: 'Build here' },
+  { key: 'watch', label: 'Watch' },
+];

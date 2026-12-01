@@ -26,6 +26,7 @@ import {
 import { W, H, H_LAND } from '../map';
 import { hyp, dist, clamp, datan2 } from '../dmath';
 import type { Unit, Struct, Entity, Swarm, Command } from '../types';
+import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './sharing';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
 import { scheduleStrike, spawnShaheds } from './strikes';
@@ -73,25 +74,48 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return launchMissile(g, team, cmd);
     case 'recall':
       return recallDrones(g, team);
+    case 'stow':
+      return stowDrones(g, team, cmd);
+    case 'launch':
+      return launchDrones(g, team, cmd);
     case 'mode':
       return setMode(g, team, cmd);
     case 'steer':
       return steerDrone(g, team, cmd);
     case 'wave':
       return launchWave(g, team);
+    case 'claim':
+      return claim(g, team, cmd.ids);
+    case 'release':
+      return releaseSeat(g, g.seat);
+    case 'poi':
+      return setPoi(g, team, cmd.what, cmd.x, cmd.y, cmd.targetId);
+    case 'poiClear':
+      return clearPoi(g, team, cmd.id);
+    case 'poiTake':
+      return takePoi(g, team, cmd);
   }
 }
 
 // ---------------------------------------------------------------- shared helpers
 
-/** the caller's own controllable units among these ids (never trucks or civilian cars) */
+/**
+ * the caller's own controllable units among these ids (never trucks or civilian cars), less any that the other
+ * player of the side holds
+ */
 export function ownUnits(g: Game, team: number, ids: number[]): Unit[] {
   const out: Unit[] = [];
   for (const id of ids) {
     const e = g.find(id);
-    if (e && e.isUnit && e.team === team && !e.def.auto) out.push(e);
+    if (e && e.isUnit && e.team === team && !e.def.auto && !heldByOther(g, e)) out.push(e);
   }
   return out;
+}
+
+/** remember which player of the side gave these units the order they now carry, so the teammate can be shown it */
+function stamp(g: Game, list: Unit[]) {
+  if (g.seat < 0) return;
+  for (const u of list) u.by = g.seat;
 }
 
 /** an enemy the caller can currently see, else null */
@@ -130,6 +154,7 @@ function moveUnits(g: Game, team: number, cmd: Cmd<'move'>) {
     );
   const selUnits = sel.filter(e => !e.shaken && !e.grounded);
   if (!selUnits.length) return;
+  stamp(g, selUnits);
   if (cmd.queue) return queueWaypoint(g, team, selUnits, cmd);
 
   for (const u of selUnits) u.waypoints = undefined;
@@ -215,6 +240,7 @@ function attackTarget(g: Game, team: number, cmd: Cmd<'attack'>) {
   const enemy = findEnemy(g, team, cmd.targetId);
   if (!enemy) return;
   const selUnits = ownUnits(g, team, cmd.ids).filter(e => !e.shaken && !e.grounded);
+  stamp(g, selUnits);
   for (const u of selUnits) u.waypoints = undefined;
   leaveHullDown(
     g,
@@ -258,6 +284,30 @@ function attackTarget(g: Game, team: number, cmd: Cmd<'attack'>) {
   g.effects.push({ kind: 'mark', x: enemy.x, y: enemy.y, t: 0, dur: 0.5, red: true, team });
 }
 
+/**
+ * a player sends units to a point of interest: an attack on a target in sight is an attack order, an attack on
+ * ground is an attack-move, anything else is a move. The point is then marked as taken by that player.
+ */
+function takePoi(g: Game, team: number, cmd: Cmd<'poiTake'>) {
+  const p = g.pois.find(q => q.id === cmd.id && q.team === team);
+  if (!p || p.takenBy !== undefined) return;
+  if (!ownUnits(g, team, cmd.ids).length) return;
+  const on = poiTarget(g, team, p.targetId);
+  if (p.what === 'attack' && on && on.team !== team)
+    attackTarget(g, team, { kind: 'attack', ids: cmd.ids, targetId: on.id });
+  else
+    moveUnits(g, team, {
+      kind: 'move',
+      ids: cmd.ids,
+      x: p.x,
+      y: p.y,
+      formation: cmd.formation,
+      attackMove: p.what === 'attack',
+    });
+  if (g.seat >= 0) p.takenBy = g.seat;
+  p.takenAt = g.gameTime;
+}
+
 // ---------------------------------------------------------------- fire missions, trenches, drone strikes
 
 /** artillery fires on a map point, seen or unseen */
@@ -279,6 +329,7 @@ function bombardArea(g: Game, team: number, cmd: Cmd<'bombard'>) {
         (close > 1 ? 's are' : ' is') +
         ' inside the beaten zone. Shells do not know whose troops are under them'
     );
+  stamp(g, arty);
   for (const u of arty) {
     u.order = { kind: 'bombard', x: cmd.x, y: cmd.y, target: null };
     u.target = null;
@@ -314,6 +365,7 @@ function digIn(g: Game, team: number, cmd: Cmd<'dig'>) {
 function strikeNearest(g: Game, team: number, cmd: Cmd<'strike'>) {
   const sel = ownUnits(g, team, cmd.ids).filter(e => e.def.kamikaze && !e.grounded);
   if (!sel.length) return g.notify(team, 'Select airborne kamikaze drones first');
+  stamp(g, sel);
   let n = 0;
   const done = new Set<Swarm>();
   for (const u of sel) {
@@ -342,7 +394,47 @@ function strikeNearest(g: Game, team: number, cmd: Cmd<'strike'>) {
 
 function setSwarmFormation(g: Game, team: number, cmd: Cmd<'swarmFormation'>) {
   const sw = g.swarms.find(s => s.id === cmd.swarmId && s.team === team && !s.dead);
-  if (sw) sw.formation = cmd.formation;
+  if (sw && !sw.members.some(m => heldByOther(g, m))) sw.formation = cmd.formation;
+}
+
+/** Stow: the drones fly to their squads and ride along, batteries full and not draining */
+function stowDrones(g: Game, team: number, cmd: Cmd<'stow'>) {
+  let n = 0;
+  for (const id of cmd.ids) {
+    const u = g.find(id);
+    if (!u || !u.isUnit || u.team !== team || u.dead || !u.def.air || !u.def.endurance || u.landed) continue;
+    if (heldByOther(g, u)) continue;
+    if (!g.landingSpot(u)) continue;
+    u.stowing = true;
+    u.ambushed = false;
+    u.target = null;
+    if (u.order.kind === 'attack') u.order = IDLE();
+    n++;
+  }
+  g.notify(team, n ? plural(n, 'drone') + ' flying to the squads to be carried' : 'No airborne battery drone selected');
+}
+
+/** Launch: carried drones take off where their squads stand */
+function launchDrones(g: Game, team: number, cmd: Cmd<'launch'>) {
+  let n = 0;
+  const ids = new Set(cmd.ids);
+  for (const u of g.units) {
+    // only a drone aboard a squad launches: one landed at the works finishes its swap there
+    if (u.dead || u.team !== team || !u.landed || !u.carriedBy) continue;
+    if (!ids.has(u.id) && !ids.has(u.carriedBy.id)) continue;
+    if (heldByOther(g, u) || (!ids.has(u.id) && heldByOther(g, u.carriedBy))) continue;
+    const d = u.def;
+    // launch with what has been charged so far, a quarter at the least
+    const charged = d.recharge ? 1 - Math.max(0, u.rechargeT || 0) / d.recharge : 1;
+    u.batt = d.endurance! * Math.max(0.25, charged);
+    u.landed = false;
+    u.stowed = false;
+    u.stowing = false;
+    u.carriedBy = null;
+    u.grace = 0;
+    n++;
+  }
+  g.notify(team, n ? plural(n, 'drone') + ' launched' : 'No carried drone to launch');
 }
 
 /** Home: every airborne battery drone flies home for fresh batteries */
@@ -356,7 +448,8 @@ function recallDrones(g: Game, team: number) {
       !u.def.endurance ||
       u.landed ||
       u.grounded ||
-      (u.def.kamikaze && u.target)
+      (u.def.kamikaze && u.target) ||
+      heldByOther(g, u)
     )
       continue;
     u.batt = Math.min(u.batt === undefined ? u.def.endurance : u.batt, u.def.endurance * 0.24);
@@ -401,6 +494,8 @@ function setMode(g: Game, team: number, cmd: Cmd<'mode'>) {
 function steerDrone(g: Game, team: number, cmd: Cmd<'steer'>) {
   const u = g.find(cmd.id);
   if (!u || !u.isUnit || u.team !== team || !u.def.air || u.def.auto || u.grounded || u.landed) return;
+  if (heldByOther(g, u)) return;
+  if (g.seat >= 0) u.by = g.seat;
   u.pilotT = PILOT.hold;
   u.ambushed = false;
   u.waypoints = undefined;
@@ -455,7 +550,7 @@ function setRally(g: Game, team: number, cmd: Cmd<'rally'>) {
   let n = 0;
   for (const id of cmd.ids) {
     const e = g.find(id);
-    if (e && e.isStruct && e.team === team && e.def.produces) {
+    if (e && e.isStruct && e.team === team && e.def.produces && !heldByOther(g, e)) {
       e.rally = { x: cmd.x, y: cmd.y };
       n++;
     }
@@ -502,6 +597,7 @@ export function layNetLine(g: Game, team: number, x: number, y: number): number 
 function enqueueAt(g: Game, team: number, cmd: Cmd<'enqueue'>) {
   const fac = g.find(cmd.facId);
   if (!fac || !fac.isStruct || fac.team !== team || !fac.def.produces || !fac.def.produces.includes(cmd.type)) return;
+  if (heldByOther(g, fac)) return;
   return enqueue(g, team, fac, cmd.type);
 }
 
@@ -562,7 +658,7 @@ export function enqueue(g: Game, team: number, fac: Struct, type: string) {
 
 function cancelQueued(g: Game, team: number, cmd: Cmd<'cancel'>) {
   const fac = g.find(cmd.facId);
-  if (!fac || !fac.isStruct || fac.team !== team) return;
+  if (!fac || !fac.isStruct || fac.team !== team || heldByOther(g, fac)) return;
   const type = fac.queue[cmd.index];
   if (!type) return;
   fac.queue.splice(cmd.index, 1);

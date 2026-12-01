@@ -1,0 +1,539 @@
+# One record per formalised requirement. text must be the ticket sentence, word for word.
+# status: draft until a person has checked the logic against the sentence. Only a person sets approved.
+
+- id: GZ-1-R1
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall let a squad carry at most 100 rations."
+  response: "rations <= 100"
+
+- id: GZ-1-R2
+  pattern: event
+  status: draft
+  text: "When a player gives an otherwise valid order to recruit a squad while the larder holds at least 100 rations, the game shall accept the order and take 100 rations from the larder."
+  when: {command: RecruitSquad}
+  condition: "recruitAllowed and larder >= 100"
+  response: "recruitResult == RecruitAccepted and larder_next == larder - 100"
+  not_formalised: "the checks that make an order otherwise valid"
+
+- id: GZ-1-R3
+  pattern: unwanted
+  status: draft
+  text: "If a player gives an otherwise valid order to recruit a squad while the larder holds fewer than 100 rations, then the game shall refuse the order as \"no rations\" and leave the larder unchanged."
+  when: {command: RecruitSquad}
+  condition: "recruitAllowed and larder < 100"
+  response: "recruitResult == NoRations and larder_next == larder"
+
+- id: GZ-1-R5
+  pattern: state
+  status: draft
+  text: "While a squad has no rations, the game shall fire its weapons at 60 percent and move it at 80 percent of normal."
+  condition: "rations == 0"
+  response: "hungerFirePercent == 60 and hungerSpeedPercent == 80"
+
+- id: GZ-1-R6
+  pattern: state
+  status: draft
+  text: "While a squad has rations, the game shall apply no hunger penalty to its fire or its speed."
+  condition: "rations > 0"
+  response: "hungerFirePercent == 100 and hungerSpeedPercent == 100"
+
+- id: GZ-1-R8
+  pattern: state
+  status: draft
+  text: "While a squad stands within 300 of its headquarters and the larder is not empty, the game shall refill its rations from the larder at up to 25 a second and shall not let them fall."
+  when: {command: Tick}
+  condition: "nearHq and larder > 0"
+  response: "rations_next >= rations"
+  not_formalised: "the rate of 25 a second, and the larder falling by what the squad takes"
+
+- id: GZ-1-R9
+  pattern: state
+  status: draft
+  text: "While a squad stands within 120 of the ring of a town its side holds and that town has stores, the game shall refill its rations from those stores at up to 25 a second and shall not let them fall."
+  when: {command: Tick}
+  condition: "nearTown and townStores > 0"
+  response: "rations_next >= rations"
+  not_formalised: "the rate of 25 a second, and the stores falling by what the squad takes"
+
+- id: GZ-1-R10
+  pattern: state
+  status: draft
+  text: "While a squad stands within reach of neither a larder that has rations nor a held town that has stores, the game shall never raise its rations."
+  when: {command: Tick}
+  condition: "not (nearHq and larder > 0) and not (nearTown and townStores > 0)"
+  response: "rations_next <= rations"
+
+- id: GZ-1-R11
+  pattern: event
+  status: draft
+  text: "When a grain truck reaches its headquarters, the game shall add 100 rations to the larder, and 150 if the side has researched Logistics."
+  when: {command: GrainTruckArrives}
+  response: "larder_next == larder + ite(logistics, 150, 100)"
+
+- id: GZ-1-R13
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall load a supply truck that leaves for a town with at most 100 rations from the larder."
+  response: "truckRations <= 100"
+  not_formalised: "that the rations come out of the larder"
+
+- id: GZ-1-R14
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall hold at most 300 rations in a town's stores."
+  response: "townStores <= 300"
+
+- id: GZ-1-R15
+  pattern: event
+  status: draft
+  text: "When a supply truck reaches its town, the game shall add its rations to the town's stores up to the limit of 300, counting half as much again if the side has researched Logistics."
+  when: {command: SupplyTruckArrives}
+  response: "townStores_next == min(300, townStores + ite(logistics, truckRations * 3 div 2, truckRations))"
+
+- id: GZ-2-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall link two buildings of one side into one grid when the gap between their edges is at most 150, or at most 190 when either is a pylon."
+  response: "(linked => gapBetween <= ite(eitherIsPylon, 190, 150)) and (gapBetween <= ite(eitherIsPylon, 190, 150) => linked)"
+  not_formalised: "that grids also join through a chain of linked buildings"
+
+- id: GZ-2-R3
+  pattern: state
+  status: draft
+  text: "While a grid has no supply, the game shall run every building on it at no power."
+  condition: "gridSupply == 0"
+  response: "powerPercent == 0"
+
+- id: GZ-2-R4
+  pattern: state
+  status: draft
+  text: "While a grid's supply covers its demand, the game shall run every building on it at full power."
+  condition: "gridSupply > 0 and gridSupply >= gridDemand"
+  response: "powerPercent == 100"
+
+- id: GZ-2-R5
+  pattern: state
+  status: draft
+  text: "While a grid's supply is above zero and below its demand, the game shall run every building on it at the share of supply to demand."
+  condition: "gridSupply > 0 and gridSupply < gridDemand"
+  response: "powerPercent < 100"
+  not_formalised: "the exact share: supply divided by demand"
+
+- id: GZ-2-R6
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall advance a factory's production in proportion to its power."
+  response: "productionPercent == powerPercent"
+
+- id: GZ-2-R7
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall heal squads at a field hospital in proportion to its power."
+  response: "hospitalHealPercent == powerPercent"
+  not_formalised: "the other things healing depends on: rations and medevac research"
+
+- id: GZ-2-R8
+  pattern: state
+  status: draft
+  text: "While an EW station has less than half power, the game shall not jam with it."
+  condition: "powerPercent < 50"
+  response: "not jamming"
+
+- id: GZ-3-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall never hold more charge in a drone's battery than its flight time."
+  response: "battery <= flightSeconds"
+
+- id: GZ-3-R3
+  pattern: state
+  status: draft
+  text: "While a battery drone is airborne and not diving on a target, the game shall drain its battery."
+  when: {command: Tick}
+  condition: "dronePlace == Airborne and not diving and battery > 0"
+  response: "battery_next < battery"
+  not_formalised: "how fast: one second of charge a second in clear weather"
+
+- id: GZ-3-R4
+  pattern: state
+  status: draft
+  text: "While a drone is on the ground or aboard a squad, the game shall not drain its battery."
+  when: {command: Tick}
+  condition: "dronePlace != Airborne"
+  response: "battery_next >= battery"
+
+- id: GZ-3-R5
+  pattern: state
+  status: draft
+  text: "While an airborne drone that is not diving has less than a quarter of its flight time left, the game shall fly it to a place where it can land."
+  condition: "dronePlace == Airborne and not diving and battery * 4 < flightSeconds"
+  response: "headingToLand"
+
+- id: GZ-3-R7
+  pattern: event
+  status: draft
+  text: "When a drone lands at a headquarters or a drone works, the game shall swap its battery in the full swap time."
+  when: {command: DroneLandsAtWorks}
+  response: "swapTenths == swapSeconds * 10"
+
+- id: GZ-3-R8
+  pattern: event
+  status: draft
+  text: "When a drone lands beside an infantry squad, the game shall swap its battery in half the swap time."
+  when: {command: DroneLandsOnSquad}
+  response: "swapTenths == swapSeconds * 5"
+
+- id: GZ-3-R9
+  pattern: event
+  status: draft
+  text: "When a battery swap ends, the game shall fill the battery."
+  when: {command: SwapEnds}
+  response: "battery_next == flightSeconds"
+
+- id: GZ-4-R1
+  pattern: event
+  status: draft
+  text: "When a player orders an airborne battery drone to stow and it has a place to land, the game shall accept the order and fly the drone there."
+  when: {command: StowDrone}
+  condition: "dronePlace == Airborne and canLand"
+  response: "droneOrderResult == DroneOrderAccepted and stowing_next"
+  not_formalised: "the flight to the landing place"
+
+- id: GZ-4-R2
+  pattern: unwanted
+  status: draft
+  text: "If a player orders a drone to stow that is not airborne or has no place to land, then the game shall ignore the order for that drone and leave it as it is."
+  when: {command: StowDrone}
+  condition: "dronePlace != Airborne or not canLand"
+  response: "droneOrderResult == NothingToStow and dronePlace_next == dronePlace and (stowed_next => stowed) and (stowed => stowed_next) and (stowing_next => stowing) and (stowing => stowing_next)"
+
+- id: GZ-4-R3
+  pattern: event
+  status: draft
+  text: "When an airborne drone lands beside an infantry squad, the game shall put it aboard that squad, and shall mark it stowed only if it was ordered to stow."
+  when: {command: DroneLandsOnSquad}
+  condition: "dronePlace == Airborne"
+  response: "dronePlace_next == OnSquad and (stowed_next => stowing) and (stowing => stowed_next) and not stowing_next"
+
+- id: GZ-4-R5
+  pattern: state
+  status: draft
+  text: "While a stowed drone is aboard a squad, the game shall keep it aboard as time passes and when its battery swap ends."
+  condition: "dronePlace == OnSquad and stowed and (command == Tick or command == SwapEnds)"
+  response: "dronePlace_next == OnSquad"
+
+- id: GZ-4-R6
+  pattern: event
+  status: draft
+  text: "When the battery swap ends for a drone that is aboard a squad and not stowed, the game shall put it back in the air, unless snow is keeping small quads on the ground."
+  when: {command: SwapEnds}
+  condition: "dronePlace == OnSquad and not stowed and not snowGrounded"
+  response: "dronePlace_next == Airborne"
+
+- id: GZ-4-R7
+  pattern: event
+  status: draft
+  text: "When a player orders the drones aboard a squad to launch, the game shall accept the order and put each of them in the air, not stowed, with at least a quarter of its flight time."
+  when: {command: LaunchDrones}
+  condition: "dronePlace == OnSquad"
+  response: "droneOrderResult == DroneOrderAccepted and dronePlace_next == Airborne and not stowed_next and battery_next * 4 >= flightSeconds"
+
+- id: GZ-4-R8
+  pattern: unwanted
+  status: draft
+  text: "If a player orders a launch for a drone that is not aboard a squad, then the game shall say there is no carried drone to launch and leave the drone where it is."
+  when: {command: LaunchDrones}
+  condition: "dronePlace != OnSquad"
+  response: "droneOrderResult == NothingToLaunch and dronePlace_next == dronePlace"
+
+- id: GZ-4-R9
+  pattern: state
+  status: draft
+  text: "While a drone is aboard a squad, the game shall keep guns, jammers and nets from acting on it."
+  condition: "dronePlace == OnSquad"
+  response: "not exposed"
+
+- id: GZ-4-R10
+  pattern: unwanted
+  status: draft
+  text: "If the squad that carries a drone is destroyed, then the game shall put the drone off the squad where it fell, no longer stowed, to fly again once its battery swap has ended."
+  when: {command: CarrierDestroyed}
+  condition: "dronePlace == OnSquad"
+  response: "dronePlace_next != OnSquad and not stowed_next"
+  not_formalised: "that it flies again once its swap has ended"
+
+- id: GZ-5-R1
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall let each operator in a squad fly 3 drones, and 6 once the side has researched Drone swarm control."
+  response: "dronesPerOperator == ite(swarmControl, 6, 3)"
+
+- id: GZ-5-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall require an operator for every operated drone of either side until that side has researched Full autonomy, and for a fiber-optic drone always."
+  response: "(needsOperator => (drone == FiberFpv or not fullAutonomy)) and ((drone == FiberFpv or not fullAutonomy) => needsOperator)"
+  not_formalised: "which units count as operated drones"
+
+- id: GZ-5-R3
+  pattern: event
+  status: draft
+  text: "When a drone that needs an operator leaves the works and a squad has a free slot, the game shall link it to that squad and take up the slot."
+  when: {command: DroneBuilt}
+  condition: "needsOperator and freeSlots > 0"
+  response: "not grounded_next and freeSlots_next == freeSlots - 1"
+
+- id: GZ-5-R4
+  pattern: unwanted
+  status: draft
+  text: "If a drone that needs an operator leaves the works and no squad has a free slot, then the game shall keep it grounded at the works until one has."
+  when: {command: DroneBuilt}
+  condition: "needsOperator and freeSlots == 0"
+  response: "grounded_next and freeSlots_next == freeSlots"
+  not_formalised: "that it flies once a slot is free"
+
+- id: GZ-6-R1
+  pattern: event
+  status: draft
+  text: "When a drone that nets can catch flies within 95 of an enemy net, the game shall catch and destroy it 85 times in 100."
+  when: {command: DroneEntersNet}
+  response: "catchChancePercent == 85"
+  not_formalised: "which drones nets can catch, and the radius of 95"
+
+- id: GZ-6-R2
+  pattern: event
+  status: draft
+  text: "When a weapon from the air hits a net or a net tunnel, the game shall take one quarter of the damage from it."
+  when: {command: AirHitsBuilding}
+  condition: "(building == Net or building == NetTunnel)"
+  response: "health_next == max(0, health - hitDamage div 4)"
+
+- id: GZ-6-R3
+  pattern: event
+  status: draft
+  text: "When a weapon from the ground hits a net or a net tunnel, the game shall take the full damage from it."
+  when: {command: GroundHitsBuilding}
+  condition: "(building == Net or building == NetTunnel)"
+  response: "health_next == max(0, health - hitDamage)"
+
+- id: GZ-6-R4
+  pattern: unwanted
+  status: draft
+  text: "If a howitzer or rocket launcher is ordered to fire while it stands under a built net of either side, then the game shall hold its fire."
+  when: {command: FireOrder}
+  condition: "underNet"
+  response: "fireResult == HeldUnderNet and shellsFired == 0"
+
+- id: GZ-6-R5
+  pattern: event
+  status: draft
+  text: "When a howitzer or rocket launcher that has shells, stands under no net and has its target in range is ordered to fire, the game shall fire."
+  when: {command: FireOrder}
+  condition: "not underNet and hasShells and targetInRange"
+  response: "fireResult == Fired and shellsFired >= 1"
+
+- id: GZ-7-R2
+  pattern: state
+  status: draft
+  text: "While a repair crew is parked within reach of a damaged net or pylon, the game shall mend it by 30 hit points a second, up to its full hit points."
+  when: {command: Tick}
+  condition: "crewWorking and (building == Net or building == NetTunnel or building == Pylon)"
+  response: "health_next == min(maxHealth, health + 30)"
+
+- id: GZ-7-R3
+  pattern: state
+  status: draft
+  text: "While no repair crew is working on a net or a pylon, the game shall never raise its hit points."
+  when: {command: Tick}
+  condition: "not crewWorking and (building == Net or building == NetTunnel or building == Pylon)"
+  response: "health_next <= health"
+
+- id: GZ-8-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall never hold more hit points in a building than its value in the durability table."
+  response: "health <= maxHealth"
+
+- id: GZ-9-R1
+  pattern: event
+  status: draft
+  text: "When a side's headquarters is destroyed, the game shall end and name the other side the winner."
+  when: {command: HeadquartersDestroyed}
+  response: "gameOver_next"
+  not_formalised: "which side is named the winner"
+
+- id: GZ-9-R2
+  pattern: state
+  status: draft
+  text: "While one side holds every town, the game shall count the seconds it has done so."
+  when: {command: Tick}
+  condition: "holdsEveryTown and holdSeconds < 179"
+  response: "holdSeconds_next == holdSeconds + 1"
+
+- id: GZ-9-R3
+  pattern: state
+  status: draft
+  text: "While no side holds every town, the game shall keep that count at zero."
+  when: {command: Tick}
+  condition: "not holdsEveryTown"
+  response: "holdSeconds_next == 0"
+
+- id: GZ-9-R4
+  pattern: event
+  status: draft
+  text: "When that count reaches 180 seconds, the game shall end and name the side that holds the towns the winner."
+  when: {command: Tick}
+  condition: "holdsEveryTown and holdSeconds >= 179"
+  response: "gameOver_next"
+  not_formalised: "which side is named the winner"
+
+- id: GZ-15-R1
+  pattern: state
+  status: draft
+  text: "While it snows, the game shall add 0.2 cm of snow to the ground each second, up to 30 cm."
+  when: {command: Tick}
+  condition: "snowing"
+  response: "snowMm_next == min(300, snowMm + 2)"
+
+- id: GZ-15-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall never hold more than 30 cm of snow on the ground."
+  response: "snowMm <= 300"
+
+- id: GZ-15-R3
+  pattern: state
+  status: draft
+  text: "While it does not snow, the game shall never add snow to the ground."
+  when: {command: Tick}
+  condition: "not snowing"
+  response: "snowMm_next <= snowMm"
+
+- id: GZ-15-R4
+  pattern: state
+  status: draft
+  text: "While it is night and it neither snows nor rains, the game shall melt no snow."
+  when: {command: Tick}
+  condition: "night and not snowing and not raining"
+  response: "snowMm_next == snowMm"
+
+- id: GZ-15-R7
+  pattern: state
+  status: draft
+  text: "While a squad or a wheeled vehicle is off the roads, the game shall take 40 percent of its speed at 30 cm of snow, and in proportion at less."
+  condition: "not flying and not tracked and not onRoad"
+  response: "snowSpeedPercent == 100 - (40 * snowMm) div 300"
+
+- id: GZ-15-R8
+  pattern: state
+  status: draft
+  text: "While a squad or a wheeled vehicle is on a road, the game shall take 14 percent of its speed at 30 cm of snow, and in proportion at less."
+  condition: "not flying and not tracked and onRoad"
+  response: "snowSpeedPercent == 100 - (14 * snowMm) div 300"
+
+- id: GZ-15-R18
+  pattern: state
+  status: draft
+  text: "While it rains, the game shall soak the ground through in 60 seconds."
+  when: {command: Tick}
+  condition: "raining"
+  response: "groundWet_next == min(600, groundWet + 10)"
+
+- id: GZ-15-R19
+  pattern: state
+  status: draft
+  text: "While it does not rain, the game shall dry the ground out in 150 seconds."
+  when: {command: Tick}
+  condition: "not raining"
+  response: "groundWet_next == max(0, groundWet - 4)"
+
+- id: GZ-15-R21
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall count a vehicle as in mud when it is wheeled, off the road, outside a town, on low ground and the ground is at least 30 percent wet, and at no other time."
+  response: "(inMud => (wheeled and not onRoad and not inTown and lowGround and groundWet >= 180)) and ((wheeled and not onRoad and not inTown and lowGround and groundWet >= 180) => inMud)"
+  not_formalised: "that the place a vehicle stands is looked at twice a second"
+
+- id: GZ-15-R22
+  pattern: state
+  status: draft
+  text: "While a vehicle is in mud, the game shall take half of its speed when the ground is soaked through, and in proportion when it is less wet."
+  condition: "inMud"
+  response: "mudSpeedPercent == 100 - (50 * groundWet) div 600"
+
+- id: GZ-15-R23
+  pattern: state
+  status: draft
+  text: "While a vehicle is not in mud, the game shall take none of its speed for mud."
+  condition: "not inMud"
+  response: "mudSpeedPercent == 100"
+
+- id: GZ-15-R24
+  pattern: state
+  status: draft
+  text: "While a vehicle drives in mud, the game shall give it each second a chance of bogging down of 4 in 100 when the ground is soaked through, and in proportion when it is less wet."
+  condition: "inMud and driving and bogSeconds == 0 and not bogImmune"
+  response: "bogChancePerMille == (40 * groundWet) div 600"
+
+- id: GZ-15-R25
+  pattern: event
+  status: draft
+  text: "When a vehicle bogs down, the game shall hold it for 8 to 20 seconds and tell its side where it is."
+  when: {command: VehicleBogs}
+  response: "bogSeconds_next >= 8 and bogSeconds_next <= 20"
+  not_formalised: "the message to its side"
+
+- id: GZ-15-R26
+  pattern: state
+  status: draft
+  text: "While a vehicle is bogged down, the game shall not move it."
+  when: {command: Tick}
+  condition: "bogSeconds > 0"
+  response: "not vehicleMoves and bogSeconds_next == bogSeconds - 1"
+
+- id: GZ-15-R27
+  pattern: state
+  status: draft
+  text: "While a vehicle has been out of a bog for less than 12 seconds, the game shall not bog it again."
+  condition: "bogImmune"
+  response: "bogChancePerMille == 0"
+
+- id: GZ-16-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall carry out an order that carries no seat whatever any player holds."
+  response: "(command == OrderIt and seat == -1 and orderAllowed) => orderResult == OrderCarriedOut"
+  not_formalised: "the checks that make an order otherwise valid"
+
+- id: GZ-16-R3
+  pattern: event
+  status: draft
+  text: "When a player selects units or buildings of their side that no other player holds, the game shall hold them for that player."
+  when: {command: SelectIt}
+  condition: "seat >= 0 and (holder == -1 or holder == seat)"
+  response: "holder_next == seat"
+
+- id: GZ-16-R5
+  pattern: unwanted
+  status: draft
+  text: "If a player selects a unit or building that another player holds, then the game shall leave it held by the other player."
+  when: {command: SelectIt}
+  condition: "seat >= 0 and holder != -1 and holder != seat"
+  response: "holder_next == holder"
+
+- id: GZ-16-R6
+  pattern: unwanted
+  status: draft
+  text: "If a player gives an order to a unit that another player holds, then the game shall ignore the order for that unit."
+  when: {command: OrderIt}
+  condition: "seat >= 0 and holder != -1 and holder != seat"
+  response: "orderResult == OrderIgnored and holder_next == holder"
+
+- id: GZ-16-R7
+  pattern: unwanted
+  status: draft
+  text: "If a player orders production, a cancellation or a rally point at a building that another player holds, then the game shall ignore the order."
+  when: {command: OrderIt}
+  condition: "seat >= 0 and holder != -1 and holder != seat"
+  response: "orderResult == OrderIgnored"

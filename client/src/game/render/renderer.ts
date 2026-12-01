@@ -2,7 +2,21 @@
 // `render()` is the list of passes in the order they are painted; each pass is a method below.
 // Everything here is visual only: it reads the game and never changes it (except handing scorch
 // marks to the terrain painter).
-import { UA, RU, TEAMS, UNITS, STRUCTS, BUILD_RADIUS, TOWN_BUILD_RADIUS, drawR, PILOT, POWER } from '../data';
+import {
+  UA,
+  RU,
+  TEAMS,
+  UNITS,
+  STRUCTS,
+  BUILD_RADIUS,
+  TOWN_BUILD_RADIUS,
+  drawR,
+  PILOT,
+  POWER,
+  SNOW,
+  MUD,
+  MATE_COLOR,
+} from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
 import { clamp } from '../dmath';
@@ -14,7 +28,8 @@ import { hpBar } from './shapes';
 import { drawUnit, drawModeTag } from './units';
 import { drawStruct, drawDepot, drawResource } from './structures';
 import { drawEffects, drawProjectiles } from './effects';
-import { drawIncoming, drawPilotHud } from './hud';
+import { drawIncoming, drawPilotHud, drawHover } from './hud';
+import { drawRoute, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -88,7 +103,9 @@ export class Renderer {
     ctx.save();
     ctx.scale(cam.z, cam.z);
     ctx.translate(-cam.x, -cam.y);
+    drawMates(ctx, g, v);
     this.drawSelection(ctx, g, v, now);
+    drawPois(ctx, g, v);
     this.drawCursorModes(ctx, v, now);
     this.drawUnitMarks(ctx, g, v);
     this.drawRadii(ctx, g, v);
@@ -98,6 +115,7 @@ export class Renderer {
     // screen space
     drawIncoming(ctx, g, v, now);
     if (v.pilot) drawPilotHud(ctx, g, v, now);
+    else drawHover(ctx, g, v);
     this.drawScaleBar(ctx, g, v, cam);
     if (v.drag) this.drawDragBox(ctx, v, cam);
   }
@@ -115,6 +133,8 @@ export class Renderer {
       ctx.setLineDash([]);
       drawPipelines(ctx, g.map);
     }
+    this.drawMud(ctx, g);
+    this.drawSnow(ctx, g, v);
     for (const rs of g.resources) drawResource(ctx, rs, this.localFx);
     for (const d of g.depots) drawDepot(ctx, d);
     // the grids: own lines in yellow, the enemy's in red, drawn under the buildings
@@ -186,8 +206,8 @@ export class Renderer {
     for (const u of g.units) if (!u.def.air && (u.seenBy[PL] || u.team === PL)) drawUnit(ctx, u, now, v);
     drawProjectiles(ctx, g.projectiles);
     // low aircraft first, then the high ones on top: a layered sky
-    for (const u of g.units) if (u.def.air && u.seenBy[PL] && altOf(u) < 2) drawUnit(ctx, u, now, v);
-    for (const u of g.units) if (u.def.air && u.seenBy[PL] && altOf(u) === 2) drawUnit(ctx, u, now, v);
+    for (const u of g.units) if (u.def.air && u.seenBy[PL] && !u.carriedBy && altOf(u) < 2) drawUnit(ctx, u, now, v);
+    for (const u of g.units) if (u.def.air && u.seenBy[PL] && !u.carriedBy && altOf(u) === 2) drawUnit(ctx, u, now, v);
     drawEffects(ctx, g.effects, PL, g);
     drawEffects(ctx, this.localFx, PL);
   }
@@ -239,35 +259,7 @@ export class Renderer {
     }
     for (const e of v.selection) {
       if (!e.isUnit || e.dead) continue;
-      if (e.path && e.path.length && e.order.kind === 'move') {
-        ctx.strokeStyle = 'rgba(232,228,212,0.45)';
-        ctx.setLineDash([6, 6]);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(e.x, e.y);
-        for (const w of e.path) ctx.lineTo(w.x, w.y);
-        ctx.lineTo(e.order.x, e.order.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      if (e.waypoints && e.waypoints.length) {
-        ctx.strokeStyle = 'rgba(255,214,10,0.55)';
-        ctx.setLineDash([4, 6]);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        const start = e.order.kind === 'move' ? e.order : e;
-        ctx.moveTo(start.x, start.y);
-        for (const w of e.waypoints) ctx.lineTo(w.x, w.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(255,214,10,0.8)';
-        e.waypoints.forEach((w, i) => {
-          ctx.fillRect(w.x - 3, w.y - 3, 6, 6);
-          ctx.font = '600 9px "Barlow Condensed", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(String(i + 1), w.x, w.y - 6);
-        });
-      }
+      drawRoute(ctx, e, OWN_ROUTE);
       if (e.def.operated && e.operator && !e.operator.dead) {
         ctx.strokeStyle = 'rgba(159,214,232,0.5)';
         ctx.setLineDash([3, 6]);
@@ -655,6 +647,72 @@ export class Renderer {
     }
   }
 
+  /** wet low ground: a brown band along the rivers and shores while rain has turned it to mud */
+  private drawMud(ctx: Ctx, g: Game) {
+    if (g.mud < MUD.soft) return;
+    const t = g.terrain;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(92,70,44,' + (0.3 * g.mud).toFixed(3) + ')';
+    ctx.lineWidth = MUD.lowR * 2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (const [a, b] of t.waterSegs) {
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    for (const poly of t.waterPolys) {
+      ctx.moveTo(poly[0].x, poly[0].y);
+      for (let i = 1; i < poly.length; i++) ctx.lineTo(poly[i].x, poly[i].y);
+      ctx.closePath();
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  /** snow lying on the ground, whiter the deeper it is, and the vehicle tracks in it that the player's side has seen */
+  private drawSnow(ctx: Ctx, g: Game, v: View) {
+    if (g.snow <= 0.2) return;
+    ctx.fillStyle = 'rgba(236,241,246,' + (0.66 * Math.min(1, g.snow / 18)).toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
+    if (!g.tracks.length) return;
+    const { cam, vw, vh } = v,
+      PL = v.team;
+    const x0 = cam.x - 20,
+      y0 = cam.y - 20,
+      x1 = cam.x + vw / cam.z + 20,
+      y1 = cam.y + vh / cam.z + 20;
+    // four strengths of line, so that a thousand ruts are four strokes: a track fades as fresh snow fills it
+    const paths = [new Path2D(), new Path2D(), new Path2D(), new Path2D()];
+    for (const t of g.tracks) {
+      if (!t.seen[PL]) continue;
+      if (
+        Math.max(t.x0, t.x1) < x0 ||
+        Math.min(t.x0, t.x1) > x1 ||
+        Math.max(t.y0, t.y1) < y0 ||
+        Math.min(t.y0, t.y1) > y1
+      )
+        continue;
+      const fresh = 1 - (g.snowFallen - t.at) / SNOW.cover;
+      const p = paths[Math.max(0, Math.min(3, Math.floor(fresh * 4)))];
+      const dx = t.x1 - t.x0,
+        dy = t.y1 - t.y0,
+        len = Math.hypot(dx, dy) || 1,
+        nx = (-dy / len) * t.gauge,
+        ny = (dx / len) * t.gauge;
+      p.moveTo(t.x0 + nx, t.y0 + ny);
+      p.lineTo(t.x1 + nx, t.y1 + ny);
+      p.moveTo(t.x0 - nx, t.y0 - ny);
+      p.lineTo(t.x1 - nx, t.y1 - ny);
+    }
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = 'round';
+    paths.forEach((p, i) => {
+      ctx.strokeStyle = 'rgba(74,72,64,' + (0.2 + 0.18 * i).toFixed(2) + ')';
+      ctx.stroke(p);
+    });
+  }
+
   /** fog of war: the land goes dark except inside the player's vision circles */
   private drawFog(ctx: Ctx, g: Game, v: View) {
     const { cam, vw, vh, dpr } = v,
@@ -710,7 +768,9 @@ export class Renderer {
     }
     for (const u of g.units)
       if (u.seenBy[PL] || u.team === PL) {
-        mmctx.fillStyle = u.team === UA ? '#9cc4ff' : u.team < 0 ? '#e8e2cc' : '#ff7a7a';
+        // what the teammate has selected shows in their colour
+        const mates = v.seat >= 0 && u.team === PL && u.heldBy !== undefined && u.heldBy !== v.seat;
+        mmctx.fillStyle = mates ? MATE_COLOR : u.team === UA ? '#9cc4ff' : u.team < 0 ? '#e8e2cc' : '#ff7a7a';
         mmctx.fillRect(u.x * sx - 1, u.y * sy - 1, 2, 2);
       }
     const f = this.mmFogCtx;
@@ -771,6 +831,7 @@ export class Renderer {
       mmctx.arc(a.x * sx, a.y * sy, 4 + pulse * 3 + k * 4, 0, Math.PI * 2);
       mmctx.stroke();
     }
+    drawPoisMinimap(mmctx, g, v, sx, sy);
     mmctx.strokeStyle = '#fff';
     mmctx.lineWidth = 1;
     mmctx.strokeRect(v.cam.x * sx + 0.5, v.cam.y * sy + 0.5, (v.vw / v.cam.z) * sx, (v.vh / v.cam.z) * sy);

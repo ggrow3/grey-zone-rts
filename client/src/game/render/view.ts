@@ -1,4 +1,5 @@
 // The camera and everything the renderer needs to know about the player's view, plus screen/world conversions.
+import { MATE_COLOR } from '../data';
 import type { Unit, Entity } from '../types';
 import type { Marker } from '../levels';
 
@@ -8,8 +9,18 @@ export interface Cam {
   z: number;
 }
 
+/** the other player of the local side: who they are and the colour their things are drawn in */
+export interface Mate {
+  seat: number;
+  name: string;
+  color: string;
+}
+
 export interface View {
   team: number;
+  /** the local player's seat in an online match (-1 otherwise), and the other players of the same side */
+  seat: number;
+  mates: Mate[];
   cam: Cam;
   vw: number;
   vh: number;
@@ -41,6 +52,12 @@ export function parallaxOf(u: Unit, v: View): { x: number; y: number } {
     cx = v.cam.x + v.vw / (2 * v.cam.z),
     cy = v.cam.y + v.vh / (2 * v.cam.z);
   return { x: u.x + (u.x - cx) * k, y: u.y + (u.y - cy) * k };
+}
+
+/** the teammate who holds this unit or building, so the local player cannot select it; null when it is free */
+export function holderOf(v: View, e: Entity): Mate | null {
+  if (v.seat < 0 || e.heldBy === undefined || e.heldBy === v.seat) return null;
+  return v.mates.find(m => m.seat === e.heldBy) || { seat: e.heldBy, name: 'Your teammate', color: MATE_COLOR };
 }
 
 export function toWorld(v: View, mx: number, my: number) {

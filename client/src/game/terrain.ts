@@ -248,6 +248,20 @@ export class Terrain {
     path.reverse();
     return { path, len: total };
   }
+  /** low ground: within `r` of a river or of the shore of a reservoir, where rain turns the soil to mud */
+  lowGround(x: number, y: number, r: number): boolean {
+    const p = { x, y };
+    const cx = Math.floor(x / ROAD_CELL),
+      cy = Math.floor(y / ROAD_CELL);
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++) {
+        const list = this.waterGrid.get(cellKey(cx + dx, cy + dy));
+        if (list) for (const seg of list) if (distToSeg(p, seg[0], seg[1]) <= r) return true;
+      }
+    for (const poly of this.waterPolys)
+      for (let i = 0; i < poly.length; i++) if (distToSeg(p, poly[i], poly[(i + 1) % poly.length]) <= r) return true;
+    return false;
+  }
   inWater(x: number, y: number): boolean {
     return this.waterPolys.some(pg => pointInPoly(x, y, pg));
   }

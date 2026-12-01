@@ -1,0 +1,119 @@
+# Every name the logic may use is declared here, once.
+# state: true   -> the value is remembered between steps; it also has an "afterwards" form with the suffix _next.
+# output: true  -> a result the game gives; it may be used in a response, not in a condition.
+# derived: true -> a value the rules decide, not something that arrives from outside.
+# One step is one second of game time (command Tick) or one event.
+types:
+  Command: [Tick, RecruitSquad, GrainTruckArrives, SupplyTruckArrives, DroneBuilt, StowDrone, LaunchDrones,
+            DroneLandsOnSquad, DroneLandsAtWorks, SwapEnds, CarrierDestroyed, DroneEntersNet, AirHitsBuilding,
+            GroundHitsBuilding, FireOrder, HeadquartersDestroyed, VehicleBogs, SelectIt, OrderIt]
+  RecruitResult: [RecruitAccepted, NoRations]
+  DroneOrderResult: [DroneOrderAccepted, NothingToStow, NothingToLaunch]
+  FireResult: [Fired, HeldUnderNet]
+  OrderResult: [OrderCarriedOut, OrderIgnored]
+  Place: [Airborne, OnGround, OnSquad]
+  Drone: [Fpv, FiberFpv, Mavic, Interceptor, HeavyBomber]
+  SquadKind: [Infantry, Mercenary, ForeignVolunteer, NorthKorean, FireGroup, Motorcycle]
+  Building: [Headquarters, Barracks, DroneWorks, ArmorPlant, ArtilleryDepot, RadarPost, EwStation, Net, NetTunnel,
+             PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, Trench, Apartments, Hospital, School,
+             Substation, Market]
+
+symbols:
+  # the step being looked at
+  - {name: command, type: Command, meaning: "the order, event or second of time being handled"}
+
+  # GZ-1 rations
+  - {name: larder, type: Int, state: true, min: 0, meaning: "the rations in the side's headquarters larder"}
+  - {name: rations, type: Int, state: true, min: 0, meaning: "the rations the squad in question carries"}
+  - {name: townStores, type: Int, state: true, min: 0, meaning: "the rations stocked in the town in question"}
+  - {name: truckRations, type: Int, derived: true, min: 0, meaning: "the rations loaded on the supply truck in question"}
+  - {name: recruitAllowed, type: Bool, meaning: "the order to recruit passes every check other than rations (funds, personnel, queue room, side)"}
+  - {name: logistics, type: Bool, meaning: "the side has researched Logistics"}
+  - {name: nearHq, type: Bool, meaning: "the squad stands within 300 of its headquarters"}
+  - {name: nearTown, type: Bool, meaning: "the squad stands within 120 of the ring of a town its side holds"}
+  - {name: recruitResult, type: RecruitResult, output: true, meaning: "the answer to an order to recruit a squad"}
+  - {name: hungerFirePercent, type: Int, output: true, meaning: "the share of its normal fire the squad has because of hunger"}
+  - {name: hungerSpeedPercent, type: Int, output: true, meaning: "the share of its normal speed the squad has because of hunger"}
+
+  # GZ-2 power, GZ-8 durability: the building in question
+  - {name: building, type: Building, meaning: "the kind of the building in question"}
+  - {name: powerOutput, type: Int, derived: true, min: 0, meaning: "the power the building feeds into its grid"}
+  - {name: maxHealth, type: Int, derived: true, min: 0, meaning: "the hit points of the building when whole"}
+  - {name: health, type: Int, state: true, min: 0, meaning: "the hit points the building has now"}
+  - {name: gridSupply, type: Int, min: 0, meaning: "the power fed into the grid the building stands on"}
+  - {name: gridDemand, type: Int, min: 0, meaning: "the power the buildings on that grid draw"}
+  - {name: powerPercent, type: Int, derived: true, min: 0, max: 100, meaning: "the share of full power the building runs at"}
+  - {name: productionPercent, type: Int, output: true, meaning: "the share of full speed a factory builds at"}
+  - {name: hospitalHealPercent, type: Int, output: true, meaning: "the share of full healing a field hospital gives"}
+  - {name: jamming, type: Bool, output: true, meaning: "the EW station is jamming"}
+  - {name: gapBetween, type: Int, meaning: "the distance between the edges of two buildings of one side"}
+  - {name: eitherIsPylon, type: Bool, meaning: "one of the two buildings is a pylon"}
+  - {name: linked, type: Bool, derived: true, meaning: "the two buildings are on one grid through each other"}
+
+  # GZ-3 batteries, GZ-4 carrying: the drone in question
+  - {name: drone, type: Drone, meaning: "the kind of the drone in question"}
+  - {name: flightSeconds, type: Int, derived: true, min: 0, meaning: "the seconds the drone flies on a full battery"}
+  - {name: swapSeconds, type: Int, derived: true, min: 0, meaning: "the seconds a battery swap takes at the works"}
+  - {name: battery, type: Int, state: true, min: 0, meaning: "the seconds of flight left in the drone's battery"}
+  - {name: dronePlace, type: Place, state: true, meaning: "where the drone is: in the air, on the ground, or aboard a squad"}
+  - {name: diving, type: Bool, meaning: "the drone is diving on a target or waiting in ambush"}
+  - {name: headingToLand, type: Bool, output: true, meaning: "the game is flying the drone to a landing place"}
+  - {name: swapTenths, type: Int, output: true, meaning: "the length of the battery swap that starts, in tenths of a second"}
+  - {name: stowing, type: Bool, state: true, meaning: "the drone has been ordered to stow and has not landed yet"}
+  - {name: stowed, type: Bool, state: true, meaning: "the drone is to stay aboard until launched"}
+  - {name: canLand, type: Bool, meaning: "the drone's side has a squad or building it can land on"}
+  - {name: snowGrounded, type: Bool, meaning: "snow is keeping this drone on the ground"}
+  - {name: droneOrderResult, type: DroneOrderResult, output: true, meaning: "the answer to an order to stow or launch"}
+  - {name: exposed, type: Bool, output: true, meaning: "guns, jammers and nets can act on the drone"}
+
+  # GZ-5 operators
+  - {name: swarmControl, type: Bool, meaning: "the side has researched Drone swarm control"}
+  - {name: fullAutonomy, type: Bool, meaning: "the side has researched Full autonomy"}
+  - {name: dronesPerOperator, type: Int, derived: true, meaning: "the drones one operator flies"}
+  - {name: needsOperator, type: Bool, derived: true, meaning: "the drone must be linked to a squad to fly"}
+  - {name: freeSlots, type: Int, state: true, min: 0, meaning: "the free operator slots on squads that can take the drone"}
+  - {name: grounded, type: Bool, state: true, meaning: "the drone sits at the works for want of an operator"}
+  - {name: squadKind, type: SquadKind, meaning: "the kind of the squad in question"}
+  - {name: fliesDrones, type: Bool, derived: true, meaning: "squads of this kind carry operators"}
+
+  # GZ-6 nets and guns, GZ-7 repair
+  - {name: hitDamage, type: Int, min: 0, meaning: "the damage of the hit after the weapon's own multiplier against buildings"}
+  - {name: catchChancePercent, type: Int, output: true, meaning: "the chance in a hundred that the net catches the drone"}
+  - {name: underNet, type: Bool, meaning: "the gun stands within the radius of a built net of either side"}
+  - {name: hasShells, type: Bool, meaning: "the gun has shells"}
+  - {name: targetInRange, type: Bool, meaning: "the gun's target is within its range and beyond its minimum range"}
+  - {name: shellsFired, type: Int, output: true, min: 0, meaning: "the shells the gun fires in answer to the order"}
+  - {name: fireResult, type: FireResult, output: true, meaning: "the answer to an order to fire"}
+  - {name: crewWorking, type: Bool, meaning: "a repair crew is parked within reach of the building"}
+
+  # GZ-9 winning
+  - {name: holdsEveryTown, type: Bool, meaning: "one side holds every town"}
+  - {name: holdSeconds, type: Int, state: true, min: 0, meaning: "the seconds that side has held every town"}
+  - {name: gameOver, type: Bool, state: true, meaning: "the game has ended"}
+
+  # GZ-15 snow and mud: the weather, and the ground unit in question
+  - {name: snowing, type: Bool, meaning: "it is snowing"}
+  - {name: raining, type: Bool, meaning: "it is raining"}
+  - {name: night, type: Bool, meaning: "it is night"}
+  - {name: snowMm, type: Int, state: true, min: 0, meaning: "the snow lying on the ground, in millimetres"}
+  - {name: flying, type: Bool, meaning: "the unit is an aircraft"}
+  - {name: tracked, type: Bool, meaning: "the unit runs on tracks"}
+  - {name: wheeled, type: Bool, meaning: "the unit is a ground vehicle on wheels: not tracked, not a squad, not a civilian car"}
+  - {name: onRoad, type: Bool, meaning: "the unit is on a road"}
+  - {name: snowSpeedPercent, type: Int, output: true, meaning: "the share of its speed the unit keeps in the snow"}
+  - {name: groundWet, type: Int, state: true, min: 0, max: 600, meaning: "how wet the ground is, from 0 dry to 600 soaked through"}
+  - {name: inTown, type: Bool, meaning: "the vehicle stands on the built-up ground of a town"}
+  - {name: lowGround, type: Bool, meaning: "the vehicle stands within 90 of a river or of the shore of a reservoir"}
+  - {name: inMud, type: Bool, derived: true, meaning: "the vehicle is in mud"}
+  - {name: mudSpeedPercent, type: Int, output: true, meaning: "the share of its speed the vehicle keeps in the mud"}
+  - {name: driving, type: Bool, meaning: "the vehicle is trying to move"}
+  - {name: bogSeconds, type: Int, state: true, min: 0, meaning: "the seconds the vehicle will stay bogged down"}
+  - {name: bogImmune, type: Bool, meaning: "the vehicle came out of a bog less than 12 seconds ago"}
+  - {name: bogChancePerMille, type: Int, output: true, meaning: "the chance in a thousand that the vehicle bogs down this second"}
+  - {name: vehicleMoves, type: Bool, output: true, meaning: "the game moves the vehicle this second"}
+
+  # GZ-16 two players sharing one army: the unit or building in question, and the order being handled
+  - {name: seat, type: Int, min: -1, meaning: "the seat on the order being handled, or -1 when it carries none"}
+  - {name: holder, type: Int, state: true, min: -1, meaning: "the seat that holds the unit or building in question, or -1 when nobody does"}
+  - {name: orderAllowed, type: Bool, meaning: "the order passes every check other than who holds the unit or building"}
+  - {name: orderResult, type: OrderResult, output: true, meaning: "whether the game carried out the order for the unit or building in question"}

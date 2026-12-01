@@ -98,8 +98,20 @@ const CONTROLS: [string, string][] = [
     'Backspace',
     'jump to the latest thing that happened to your side: a unit lost, a building under attack, a town taken. The minimap pings them in red',
   ],
+  [
+    'Alt + click',
+    'with a teammate on your side: leave them a marker on the map, the minimap, an enemy or a building, and pick the order (Attack, Defend, Go here, Build here, Watch). Alt+click a marker to clear it',
+  ],
+  [
+    '/',
+    "jump to your teammate's newest marker; press again for the one before. Right-click a marker with units selected to send them to carry it out",
+  ],
   [']', 'solo games: simulation speed 1x, 2x, 3x'],
   ['Home', 'recall every battery drone for fresh batteries: do it before the snow'],
+  [
+    'I',
+    'stow the selected drones on their squads (they ride along, batteries full, out of reach), or launch the drones a selected squad carries',
+  ],
   ['Shift-click a product', 'queue five'],
   ['Click a type in a mixed selection', 'keep only that type'],
   ['F', 'selected kamikaze drones dive at the nearest target they can see; a swarm spreads its dives'],
@@ -252,10 +264,11 @@ const CONTROLS: [string, string][] = [
         </p>
         <h4>Operators</h4>
         <p>
-          Ukrainian drones are flown by infantry squads. A squad starts with one operator and can take up to four (press
-          O with the squad selected; each one is a person from your pool). Every operator flies three drones, six after
-          Drone swarm control, so a squad of four flies a dozen. Drones link to the nearest squad with a free slot
-          within 900 and must stay inside its control range.
+          Drones on both sides are flown by infantry squads (for Russia its regular infantry and mercenaries; North
+          Koreans do not fly). A squad starts with one operator and can take up to four (press O with the squad
+          selected; each one is a person from your pool). Every operator flies three drones, six after Drone swarm
+          control, so a squad of four flies a dozen. Drones link to the nearest squad with a free slot within 900 and
+          must stay inside its control range.
         </p>
         <h4>Flying a drone yourself</h4>
         <p>
@@ -325,12 +338,20 @@ const CONTROLS: [string, string][] = [
         <h4>Weather and night</h4>
         <p>
           Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Rain: batteries
-          drain half again as fast, drones dodge 10% less, and anything off the roads slows to 80% in the mud. Fog:
-          everything sees less than half as far, drones hunt half as far, and the computer never launches Gerans into
-          it. Snow: quadcopters are grounded until it stops, fixed wings drain twice as fast, and the fields are mud.
-          Night comes three minutes of every eight: ground units see 60%, drones 85% (Thermal cameras remove that),
-          radar posts see farther, and the Russian side moves. Bad weather and darkness are when the enemy attacks; keep
-          the infantry dug in and the fire groups awake.
+          drain half again as fast, drones dodge 10% less, and anything off the roads slows to 80%. Rain also soaks the
+          ground: after about 20 seconds the low ground within 90 of a river or a reservoir (shown as a brown band) is
+          mud. A wheeled vehicle that leaves the road there loses up to half its speed, and every second it drives
+          through it has up to a 4% chance of bogging down for 8 to 20 seconds; trucks are the usual victims. Tracked
+          vehicles, squads, anything on a road and anything inside a town are spared, and the ground takes two and a
+          half minutes to dry. Fog: everything sees less than half as far, drones hunt half as far, and the computer
+          never launches Gerans into it. Snow: quadcopters are grounded until it stops, fixed wings drain twice as fast,
+          and it settles. Snow on the ground builds at 12 cm a minute up to 30 cm and melts slowly afterwards (not at
+          all at night, fast in rain). At full depth a squad or a wheeled vehicle off the roads loses 40% of its speed,
+          on a road 14%, and tracked vehicles half of that. Vehicles leave tracks in snow 2 cm deep or more; you see a
+          track once one of your units has had eyes on it, so a Mavic over a snowfield reads where the enemy drove,
+          until 5 cm of fresh snow fills it in. Night comes three minutes of every eight: ground units see 60%, drones
+          85% (Thermal cameras remove that), radar posts see farther, and the Russian side moves. Bad weather and
+          darkness are when the enemy attacks; keep the infantry dug in and the fire groups awake.
         </p>
         <h4>Score</h4>
         <p>

@@ -69,6 +69,12 @@ export interface Unit {
   lastHitBy?: number;
   /** confirmed kills (veterancy) */
   kills?: number;
+  /** a gun that cannot fire because a net hangs over it (warned once until it moves out) */
+  netBlocked?: boolean;
+  /** the unit's record: towns taken, notable kills, carried between levels of a campaign */
+  history?: string[];
+  /** levels this squad has fought before this one (campaign) */
+  tours?: number;
   /** drone operators in a squad (1 to OPS_MAX); each extra one is a person from the pool */
   ops?: number;
   /** rounds left for artillery; ammoTruckId tracks the truck already on its way */
@@ -87,6 +93,21 @@ export interface Unit {
   diveAt?: Pt | null;
   /** an FPV sitting on the ground in ambush, motors off */
   ambushed?: boolean;
+  /** this wheeled vehicle is off the road on low ground that rain has turned to mud */
+  inMud?: boolean;
+  /** seconds it stays bogged down, and seconds until it can bog again */
+  bogT?: number;
+  bogSafeT?: number;
+  /** where this vehicle last left a track point in the snow */
+  trackX?: number;
+  trackY?: number;
+  /** a landed drone riding on this squad: it moves with it and its battery does not drain */
+  carriedBy?: Unit | null;
+  /** told to stow: flies to its squad and stays aboard after the battery swap until launched */
+  stowing?: boolean;
+  stowed?: boolean;
+  /** drones riding on this squad right now (counted each tick) */
+  carrying?: number;
   /** the spot a guarding interceptor returns to */
   post?: Pt | null;
   /** shoot-and-scoot: a fire mission was just completed; the point the gun is moving to before it fires again */
@@ -96,6 +117,10 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** the seat of the player who has this unit selected: that player's teammate cannot select or order it */
+  heldBy?: number;
+  /** the seat of the player who gave the order it is carrying out (set only in matches with seats) */
+  by?: number;
 }
 
 export interface Struct {
@@ -125,6 +150,8 @@ export interface Struct {
   pow?: number;
   grid?: number;
   unpoweredWarned?: boolean;
+  /** the seat of the player who has this building selected: that player's teammate cannot build from it */
+  heldBy?: number;
 }
 
 export type Entity = Unit | Struct;
@@ -227,6 +254,24 @@ export interface Alert {
   at: number;
   text: string;
 }
+/** what a player asks their teammate to do at a point of interest */
+export type PoiKind = 'attack' | 'defend' | 'go' | 'build' | 'watch';
+/** a point of interest one player of a side has put on the map for the other */
+export interface Poi {
+  id: number;
+  team: number;
+  /** the seat of the player who placed it */
+  seat: number;
+  what: PoiKind;
+  x: number;
+  y: number;
+  /** the unit or building it is fixed to, if it was placed on one */
+  targetId?: number;
+  at: number;
+  /** the seat of the player who sent units to it, and when */
+  takenBy?: number;
+  takenAt?: number;
+}
 /** an enemy column on its way: the warned side sees an arrow from where it set out toward where it is going */
 export interface Incoming {
   team: number;
@@ -295,17 +340,53 @@ export interface Bot {
   warnAt?: Pt;
   /** purchases paused while it saves for a road net */
   saving?: boolean;
+  /** the personality rolled for this game (see rollTraits in bot.ts) */
+  traits?: BotTraits;
+  /** stowing idle attack drones on the squads and launching them at the front */
+  carryT?: number;
+}
+
+/** what makes one game's bot differ from the next: rolled from the seeded generator on its first turn */
+export interface BotTraits {
+  /** multiplies the force it wants before a sortie: under 1 attacks early and often, over 1 masses up */
+  patience: number;
+  /** chance it goes for the nearest objective rather than one of the next two */
+  focus: number;
+  /** per-unit multipliers on the shopping list: a drone-heavy, armor-heavy, or infantry-heavy commander */
+  taste: Record<string, number>;
+  /** multiplies the pauses between raids, strikes, and research: under 1 is a busier commander */
+  tempo: number;
+  /** how far from the exact spot its columns stop */
+  scatter: number;
+  /** the arm it leans on this game: guns, air, armor, infantry, or electronic warfare */
+  doctrine: 'guns' | 'air' | 'armor' | 'infantry' | 'ew';
 }
 
 export interface Notice {
   team: number;
   text: string;
   at: number;
+  /** the seat whose order caused it, when it answers one player's order: the teammate is not shown it */
+  seat?: number;
 }
 export interface Scorch {
   x: number;
   y: number;
   r: number;
+}
+
+/** one stretch of a vehicle's track in the snow */
+export interface Track {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** the total snowfall when it was made: fresh snow since then fills it in */
+  at: number;
+  /** half the distance between the two ruts */
+  gauge: number;
+  /** which sides have had eyes on it */
+  seen: [boolean, boolean];
 }
 
 /** everything a player can ask the simulation to do; ids refer to units/structs owned by the issuing team */
@@ -337,7 +418,20 @@ export type Command =
   | { kind: 'iskander'; targetId: number }
   /** every airborne battery drone flies home for fresh batteries (Home) */
   | { kind: 'recall' }
+  /** battery drones fly to their squads and ride along until launched */
+  | { kind: 'stow'; ids: number[] }
+  /** carried drones take off: the ids are drones, or the squads carrying them */
+  | { kind: 'launch'; ids: number[] }
   /** switch the posture of units that have that mode */
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
-  | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean };
+  | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** what this player has selected: these are held for them, everything else they held is freed */
+  | { kind: 'claim'; ids: number[] }
+  /** frees everything this player holds (the server sends it for a player who has left) */
+  | { kind: 'release' }
+  /** put a point of interest on the map for the teammate, on the ground or on a unit or building */
+  | { kind: 'poi'; what: PoiKind; x: number; y: number; targetId?: number }
+  | { kind: 'poiClear'; id: number }
+  /** send these units to carry out a point of interest */
+  | { kind: 'poiTake'; id: number; ids: number[]; formation: FormationType };
