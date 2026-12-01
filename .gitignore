@@ -19,3 +19,6 @@ npm-debug.log*
 *.zip
 .DS_Store
 Thumbs.db
+
+# Written by verification/validate.ps1
+/verification/out/

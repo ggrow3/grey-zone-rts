@@ -508,6 +508,8 @@ export class Game {
       heat: 0,
       overheated: false,
     };
+    // a building that draws power has none until its grid has been worked out, at most half a second later
+    if (def.demand) s.pow = 0;
     this.byId.set(s.id, s);
     return s;
   }

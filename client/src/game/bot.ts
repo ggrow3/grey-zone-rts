@@ -581,6 +581,8 @@ function botSpend(g: Game, bot: Bot) {
     }
     if (g.funds[T] < def.cost) break;
     g.funds[T] -= def.cost;
+    // the same pack of rations a player's squad draws from the larder
+    if (def.troop) g.food[T] -= FOOD.rations;
     fac.queue.push(bot.pending);
     bot.pending = weightedPick(g, table);
   }

@@ -370,8 +370,9 @@ function launchDrones(g: Game, team: number, cmd: Cmd<'launch'>) {
   let n = 0;
   const ids = new Set(cmd.ids);
   for (const u of g.units) {
-    if (u.dead || u.team !== team || !u.landed) continue;
-    if (!ids.has(u.id) && !(u.carriedBy && ids.has(u.carriedBy.id))) continue;
+    // only a drone aboard a squad launches: one landed at the works finishes its swap there
+    if (u.dead || u.team !== team || !u.landed || !u.carriedBy) continue;
+    if (!ids.has(u.id) && !ids.has(u.carriedBy.id)) continue;
     const d = u.def;
     // launch with what has been charged so far, a quarter at the least
     const charged = d.recharge ? 1 - Math.max(0, u.rechargeT || 0) / d.recharge : 1;

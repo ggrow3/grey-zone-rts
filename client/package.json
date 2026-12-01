@@ -7,10 +7,11 @@
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
-    "check": "vue-tsc -b && tsx scripts/validate.ts && tsx scripts/sim-check.ts",
+    "check": "vue-tsc -b && tsx scripts/validate.ts && tsx scripts/sim-check.ts && tsx scripts/spec-check.ts",
     "validate": "tsx scripts/validate.ts",
     "sim:check": "tsx scripts/sim-check.ts",
     "sim:play": "tsx scripts/sim-play.ts",
+    "spec:check": "tsx scripts/spec-check.ts",
     "format": "prettier --write \"src/**/*.{ts,vue,css}\" \"scripts/**/*.ts\""
   },
   "dependencies": {

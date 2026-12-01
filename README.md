@@ -45,6 +45,14 @@ Open http://localhost:5173, create an account, and play. Accounts live in a loca
 
 No .NET, or only interested in the solo game? Run the client alone (`cd client && npm run dev`) and press **Play offline** on the sign-in page: the levels and skirmishes run entirely in the browser; only the lobby and the game log need the server.
 
+## Requirements
+
+The game's requirements are written in EARS, one ticket per subject, in [specs/](specs/README.md). Three checks run against them:
+
+- `verificationalidate.ps1` runs the EARS tools (a separate repository, found through `EARS_HOME`, a folder named `ears` beside this one, or `C:\DEV\ears`): sentence shapes, then contradictions with the Z3 solver.
+- `npm run spec:check` in `client/` runs the game against the requirements: each check builds a situation in the real simulation and names the requirement ids it covers.
+- `verification\serve.ps1` opens the EARS page on these tickets, where a person reviews and approves the logic records.
+
 ## Where things are, and how to change them
 
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): the layout of the code and how the simulation, the frame, and the server fit together.

@@ -1,0 +1,67 @@
+# Requirements
+
+The game's requirements, written in EARS (Easy Approach to Requirements Syntax), one Markdown file per ticket.
+
+| Ticket | Subject | Requirements | With logic | With a check in the game |
+|---|---|---|---|---|
+| [GZ-1](GZ-1-rations-and-food-supply.md) | Rations and the food supply line | 21 | 12 | 17 |
+| [GZ-2](GZ-2-power-grid.md) | The power grid | 12 | 7 | 7 |
+| [GZ-3](GZ-3-drone-batteries.md) | Drone batteries and charging | 12 | 7 | 9 |
+| [GZ-4](GZ-4-squads-carry-drones.md) | Squads carry drones | 12 | 9 | 9 |
+| [GZ-5](GZ-5-drone-operators.md) | Drone operators on both sides | 7 | 4 | 5 |
+| [GZ-6](GZ-6-anti-drone-nets.md) | Anti-drone nets | 8 | 5 | 4 |
+| [GZ-7](GZ-7-repair-crews.md) | Repair crews | 7 | 2 | 7 |
+| [GZ-8](GZ-8-building-durability.md) | How much a building can take | 3 | 1 | 3 |
+| [GZ-9](GZ-9-winning.md) | Winning | 6 | 4 | 5 |
+| [GZ-10](GZ-10-computer-opponent.md) | The computer opponent | 14 | 0 | 3 |
+| [GZ-11](GZ-11-player-information.md) | What the page tells the player | 14 | 0 | 2 |
+| [GZ-12](GZ-12-campaign.md) | The campaign thread | 9 | 0 | 4 |
+| [GZ-13](GZ-13-pace-watching-and-offline-play.md) | Pace, watching, and playing without a server | 11 | 0 | 2 |
+
+## How a requirement is written
+
+A requirement is one line:
+
+    - **GZ-1-R3** (Unwanted behaviour) If ..., then the game shall ...
+
+The label is one of Ubiquitous, Event-driven, State-driven, Optional feature, Unwanted behaviour, and the sentence
+must have that pattern's shape. A new requirement takes the next free number in its ticket. An id is never
+renumbered or used again.
+
+## Three checks
+
+| Check | Question | Command |
+|---|---|---|
+| Sentence shapes | Is every sentence a well-formed EARS sentence? | `verification\validate.ps1 -LintOnly` |
+| Contradictions | Can the requirements that have logic all hold at once, in every situation? | `verification\validate.ps1` |
+| The game | Does the simulation do what the requirements say? | `npm run spec:check` in `client/` |
+
+The first two use the EARS tools, a separate repository. They are looked for in the folder named by the
+environment variable `EARS_HOME`, then in a folder named `ears` beside this repository, then in `C:\DEV\ears`.
+`verification\serve.ps1` starts their page on these tickets at http://127.0.0.1:5174/.
+
+The third is `client/scripts/spec-check.ts`. Each check builds a small situation in the real simulation and names
+the requirement ids it covers. `npm run check` runs it with the other checks.
+
+## The logic
+
+The tools do not read meaning out of English. A requirement the solver should check has its logic written by hand:
+
+- `verification/spec/vocabulary.yaml`: the names the logic may use.
+- `verification/spec/requirements.yaml`: one record for each requirement that has logic. Its `text` is the ticket
+  sentence, word for word; reword a sentence and its record must be updated.
+- `verification/spec/rules.yaml`: the rows of the tables in the tickets (power, batteries, operators, durability).
+- `verification/spec/exclusions.yaml`: empty.
+
+Every record is a draft. Setting a record to `approved` is a person's decision, made on the page's Review tab. A
+pass with drafts included is provisional, and the report says so.
+
+Requirements about the page, the computer opponent, the campaign and sessions have no logic. They are checked for
+sentence shape only, and some by a check in the game.
+
+## What a pass covers
+
+- The solver covers only the requirements that have records, and only what each record says. The part of a
+  sentence left in English is written in the record's `not_formalised` field.
+- A check in the game covers one situation, not every situation.
+- A requirement with neither is covered by reading it and by playing.

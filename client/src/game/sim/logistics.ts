@@ -345,7 +345,7 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
   if (u.cargo === 'repair') {
     // the crew: drive to the break, park, mend it, then the next one, then home
     let target = dest as Struct | null;
-    if (!target || target.dead || target.hp >= target.def.hp - 0.5) {
+    if (!target || target.dead || target.hp >= target.def.hp) {
       target = needsRepair(g, u.team);
       u.dest = target;
       if (!target) {
@@ -465,7 +465,7 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
   if (dist(u, dest) < 40) {
     g.funds[u.team] += TRUCK_LOAD * g.teamMul(u.team) * g.logiMul(u.team);
     const rations = Math.round((u.food || 0) * g.logiMul(u.team));
-    (dest as Site).food = ((dest as Site).food || 0) + rations;
+    (dest as Site).food = Math.min(FOOD.townCap, ((dest as Site).food || 0) + rations);
     g.stats.deliveries[u.team]++;
     g.effects.push({ kind: 'mark', x: u.x, y: u.y, t: 0, dur: 0.6, green: true });
     g.effects.push({
