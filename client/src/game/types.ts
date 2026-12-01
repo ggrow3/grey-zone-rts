@@ -117,6 +117,10 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** the seat of the player who has this unit selected: that player's teammate cannot select or order it */
+  heldBy?: number;
+  /** the seat of the player who gave the order it is carrying out (set only in matches with seats) */
+  by?: number;
 }
 
 export interface Struct {
@@ -146,6 +150,8 @@ export interface Struct {
   pow?: number;
   grid?: number;
   unpoweredWarned?: boolean;
+  /** the seat of the player who has this building selected: that player's teammate cannot build from it */
+  heldBy?: number;
 }
 
 export type Entity = Unit | Struct;
@@ -248,6 +254,24 @@ export interface Alert {
   at: number;
   text: string;
 }
+/** what a player asks their teammate to do at a point of interest */
+export type PoiKind = 'attack' | 'defend' | 'go' | 'build' | 'watch';
+/** a point of interest one player of a side has put on the map for the other */
+export interface Poi {
+  id: number;
+  team: number;
+  /** the seat of the player who placed it */
+  seat: number;
+  what: PoiKind;
+  x: number;
+  y: number;
+  /** the unit or building it is fixed to, if it was placed on one */
+  targetId?: number;
+  at: number;
+  /** the seat of the player who sent units to it, and when */
+  takenBy?: number;
+  takenAt?: number;
+}
 /** an enemy column on its way: the warned side sees an arrow from where it set out toward where it is going */
 export interface Incoming {
   team: number;
@@ -342,6 +366,8 @@ export interface Notice {
   team: number;
   text: string;
   at: number;
+  /** the seat whose order caused it, when it answers one player's order: the teammate is not shown it */
+  seat?: number;
 }
 export interface Scorch {
   x: number;
@@ -399,4 +425,13 @@ export type Command =
   /** switch the posture of units that have that mode */
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
-  | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean };
+  | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** what this player has selected: these are held for them, everything else they held is freed */
+  | { kind: 'claim'; ids: number[] }
+  /** frees everything this player holds (the server sends it for a player who has left) */
+  | { kind: 'release' }
+  /** put a point of interest on the map for the teammate, on the ground or on a unit or building */
+  | { kind: 'poi'; what: PoiKind; x: number; y: number; targetId?: number }
+  | { kind: 'poiClear'; id: number }
+  /** send these units to carry out a point of interest */
+  | { kind: 'poiTake'; id: number; ids: number[]; formation: FormationType };

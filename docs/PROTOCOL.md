@@ -50,7 +50,7 @@ One connection per client handles both lobby and match traffic.
 | `JoinQueueFor` | `(mode: "1v1"\|"2v2"\|"coop", sidePref: 0\|1\|-1, difficulty: number)` | | -1 = any side. Each mode has its own queue. `1v1`: the two longest-waiting players who do not insist on the same side. `coop`: the two longest-waiting players who do not insist on different sides; both get the same side and the computer plays the other at the difficulty the longer-waiting player asked for. `2v2`: the four longest-waiting players of whom at most two insist on one side; those who asked for a side get it. Sides nobody asked for are drawn at random. |
 | `LeaveQueue` | `()` | | |
 | `JoinMatch` | `(matchId: string)` | `MatchInfo` | Adds connection to group `match:{id}`. When every player still in the match has joined, the turn clock starts (or resumes). On reconnect returns the full turn history so the client can re-simulate. |
-| `SendCommand` | `(matchId: string, payload: string)` | | payload is an opaque JSON string; the server tags it with the sender's team and queues it for the next turn |
+| `SendCommand` | `(matchId: string, payload: string)` | | payload is an opaque JSON string; the server tags it with the sender's team and seat and queues it for the next turn |
 | `SendMatchChat` | `(matchId: string, text: string)` | | broadcast `MatchChat` to the match group |
 | `SendTeamChat` | `(matchId: string, text: string)` | | `MatchChat` with `teamOnly: true`, sent only to the players on the sender's side |
 | `SendSignal` | `(matchId: string, toUsername: string, payload: string)` | | voice chat: relays one WebRTC handshake message (at most 16,000 characters) to another player of the match as `Signal`. The server does not read it. |
@@ -66,7 +66,7 @@ One connection per client handles both lobby and match traffic.
 | `LobbyChat` | `{ from: string, text: string, at: string }` (also `from: "system"` for join/leave notices) |
 | `QueueStatus` | `{ inQueue: boolean, position: number, mode: string, waiting: number, needed: number }` position and waiting count within that mode's queue; needed is the players a match of the mode takes |
 | `MatchFound` | `MatchInfo` |
-| `Turn` | `{ turn: number, commands: [{ team: 0\|1, payload: string }] }` one per 100 ms while the match runs |
+| `Turn` | `{ turn: number, commands: [{ team: 0\|1, seat: number, payload: string }] }` one per 100 ms while the match runs |
 | `MatchChat` | `{ from: string, team: 0\|1, text: string, at: string, teamOnly: boolean }` |
 | `PlayerConnection` | `{ username: string, connected: boolean, graceSeconds: number }` another player dropped (the clock stops) or came back |
 | `PlayerLeft` | `{ username: string, team: 0\|1, reason: "forfeit"\|"disconnect" }` a player with a teammate left for good; the match goes on |
@@ -78,7 +78,7 @@ One connection per client handles both lobby and match traffic.
 ```
 MatchInfo {
   matchId: string, seed: number (int32), yourTeam: 0|1,
-  players: [{ username, team }],
+  players: [{ username, team, seat }], // seat: the player's place in the match, 0 to 3
   turn: number,                       // last completed turn (0 before start)
   history: [{ turn, commands }] ,     // all turns so far (empty on a fresh match)
   running: boolean,
@@ -88,8 +88,12 @@ MatchInfo {
 }
 ```
 
-Players on the same side share one army: its funds, buildings and units. A command carries only the side, so
-either player may order anything. The computer side of a `coop` match is not played by the server: every client
+Players on the same side share one army: its funds, buildings and units. A command carries the side and the seat
+of the player who gave it. The simulation uses the seat to keep the two players of a side out of each other's way
+(specs/GZ-16): a `claim` command tells it what a player has selected, which it then holds for that seat, and it
+ignores another seat's orders for anything held. When a player leaves a match that goes on, the server itself adds
+one command for that seat, `{"kind":"release"}`, which frees what they held; it is the only command the server
+writes. Points of interest (`poi`, `poiClear`, `poiTake`) are ordinary commands too. The computer side of a `coop` match is not played by the server: every client
 runs the same computer opponent inside its simulation, from the match seed, so all screens agree.
 
 ### Match lifecycle (server)

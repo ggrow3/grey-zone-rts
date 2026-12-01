@@ -33,7 +33,7 @@ and to talk to them while we do, so that the game is something we play together.
 ### One army for a side
 
 - **GZ-14-R9** (Ubiquitous) The game shall give the players of one side one army: the same funds, buildings and units.
-- **GZ-14-R10** (Event-driven) When either player of a side gives an order, the game shall carry it out for that side.
+- **GZ-14-R10** (Event-driven) When either player of a side gives an order, the game shall carry it out for that side, except for a unit or building that the other player holds (GZ-16).
 - **GZ-14-R11** (Ubiquitous) Every player's simulation shall play the computer side itself from the match seed, so that all screens agree.
 - **GZ-14-R12** (Event-driven) When two players report different state checksums for the same turn, the server shall tell every player of the match.
 
@@ -105,4 +105,5 @@ Checked by hand with the server and several browser tabs on one machine, each ta
 - Voice uses public STUN servers and no relay. Two players who are both behind strict firewalls may get "no route".
 - A microphone needs the page to be served over HTTPS or from localhost.
 - These requirements have no logic records: they are checked for sentence shape only.
+- How the two players of a side keep out of each other's way (holds, markers) is GZ-16.
 - There is no automated test for the server's matchmaking yet. The acceptance criteria above were run by hand.

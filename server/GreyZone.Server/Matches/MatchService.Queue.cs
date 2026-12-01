@@ -188,7 +188,11 @@ public sealed partial class MatchService
             BotTeam = botTeam,
             Difficulty = difficulty,
             Players = seats
-                .Select(s => new MatchPlayer(s.Entry.UserId, s.Entry.Username, s.Team) { ConnectionId = s.Entry.ConnectionId })
+                .Select((s, seat) => new MatchPlayer(s.Entry.UserId, s.Entry.Username, s.Team)
+                {
+                    ConnectionId = s.Entry.ConnectionId,
+                    Seat = seat,
+                })
                 .ToArray(),
         };
 

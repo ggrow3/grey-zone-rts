@@ -6,10 +6,11 @@
 types:
   Command: [Tick, RecruitSquad, GrainTruckArrives, SupplyTruckArrives, DroneBuilt, StowDrone, LaunchDrones,
             DroneLandsOnSquad, DroneLandsAtWorks, SwapEnds, CarrierDestroyed, DroneEntersNet, AirHitsBuilding,
-            GroundHitsBuilding, FireOrder, HeadquartersDestroyed, VehicleBogs]
+            GroundHitsBuilding, FireOrder, HeadquartersDestroyed, VehicleBogs, SelectIt, OrderIt]
   RecruitResult: [RecruitAccepted, NoRations]
   DroneOrderResult: [DroneOrderAccepted, NothingToStow, NothingToLaunch]
   FireResult: [Fired, HeldUnderNet]
+  OrderResult: [OrderCarriedOut, OrderIgnored]
   Place: [Airborne, OnGround, OnSquad]
   Drone: [Fpv, FiberFpv, Mavic, Interceptor, HeavyBomber]
   SquadKind: [Infantry, Mercenary, ForeignVolunteer, NorthKorean, FireGroup, Motorcycle]
@@ -110,3 +111,9 @@ symbols:
   - {name: bogImmune, type: Bool, meaning: "the vehicle came out of a bog less than 12 seconds ago"}
   - {name: bogChancePerMille, type: Int, output: true, meaning: "the chance in a thousand that the vehicle bogs down this second"}
   - {name: vehicleMoves, type: Bool, output: true, meaning: "the game moves the vehicle this second"}
+
+  # GZ-16 two players sharing one army: the unit or building in question, and the order being handled
+  - {name: seat, type: Int, min: -1, meaning: "the seat on the order being handled, or -1 when it carries none"}
+  - {name: holder, type: Int, state: true, min: -1, meaning: "the seat that holds the unit or building in question, or -1 when nobody does"}
+  - {name: orderAllowed, type: Bool, meaning: "the order passes every check other than who holds the unit or building"}
+  - {name: orderResult, type: OrderResult, output: true, meaning: "whether the game carried out the order for the unit or building in question"}

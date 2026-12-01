@@ -7,14 +7,17 @@ import { Game } from '../game/sim';
 import { LocalSession, NetSession, ReplaySession } from '../game/session';
 import type { Session, TurnDto } from '../game/session';
 import { Controller } from '../game/controller';
+import type { PoiPick } from '../game/controller';
+import type { PoiKind } from '../game/types';
 import { Renderer } from '../game/render';
+import type { Mate } from '../game/render';
 import { TerrainCanvas } from '../game/terrainCanvas';
 import type { BasemapMode } from '../game/terrainCanvas';
 import { AudioDirector } from '../game/audio';
 import { levelById } from '../game/levels';
 import type { Level } from '../game/levels';
-import { UA, TEAMS } from '../game/data';
-import { MM_W, MM_H } from '../game/map';
+import { UA, TEAMS, MATE_COLOR, POI_KINDS } from '../game/data';
+import { W, H, MM_W, MM_H } from '../game/map';
 import { loadReplay, saveReplay } from '../game/replay';
 import { endScreenStats, scoreGraph, endReport } from '../game/summary';
 import { advise } from '../game/advisor';
@@ -33,6 +36,7 @@ import TechPanel from '../components/game/TechPanel.vue';
 import ManualPanel from '../components/game/ManualPanel.vue';
 import ObjectivesPanel from '../components/game/ObjectivesPanel.vue';
 import ChatPanel from '../components/game/ChatPanel.vue';
+import PoiWheel from '../components/game/PoiWheel.vue';
 import LegendPanel from '../components/game/LegendPanel.vue';
 import BattleLog from '../components/game/BattleLog.vue';
 import Cutscene from '../components/game/Cutscene.vue';
@@ -94,6 +98,14 @@ const netStatus = ref('');
 const allies = ref<string[]>([]);
 const foes = ref<string[]>([]);
 const voice = shallowRef<Voice | null>(null);
+/** this player's seat in the match and the other players of the same side, who share the army */
+let mySeat = -1;
+const mates = ref<Mate[]>([]);
+/** the marker wheel, open on what was Alt+clicked */
+const poiPick = shallowRef<PoiPick | null>(null);
+const stageSize = ref({ w: 800, h: 600 });
+/** markers already announced to this player */
+let poiSeen = 0;
 const chatTitle = computed(() =>
   allies.value.length
     ? 'With ' +
@@ -272,6 +284,8 @@ async function setupMatch() {
     if (!away.size) netStatus.value = '';
     allies.value = allies.value.filter(n => n !== p.username);
     foes.value = foes.value.filter(n => n !== p.username);
+    mates.value = mates.value.filter(m => m.name !== p.username);
+    ctl.value?.setSeats(mySeat, mates.value);
     voice.value?.drop(p.username);
     const why = p.reason === 'forfeit' ? ' left the match' : ' did not come back';
     msg(p.username + why);
@@ -305,6 +319,10 @@ async function setupMatch() {
   allies.value = others.filter(p => p.team === info.yourTeam).map(p => p.username);
   foes.value = others.filter(p => p.team !== info.yourTeam).map(p => p.username);
   opponent.value = foes.value.join(' and ') || 'the computer';
+  mySeat = info.players.find(p => p.username === auth.username)?.seat ?? -1;
+  mates.value = others
+    .filter(p => p.team === info.yourTeam)
+    .map(p => ({ seat: p.seat, name: p.username, color: MATE_COLOR }));
   // the computer side, if there is one, is simulated on every player's machine from the same seed
   game = markRaw(
     new Game({ seed: info.seed, bots: [botTeam === 0, botTeam === 1], difficulty: botTeam >= 0 ? info.difficulty : 1 })
@@ -337,6 +355,16 @@ async function setupMatch() {
       '. Destroy their headquarters. Open your microphone above to talk.',
     at: new Date().toISOString(),
   });
+  if (mates.value.length)
+    chat.value.push({
+      from: 'system',
+      text:
+        'What ' +
+        mates.value.map(m => m.name).join(' or ') +
+        ' has selected is ringed in violet and is theirs until they let go; their orders show in violet too. ' +
+        'Alt+click the map to leave them a marker; / jumps to theirs; right-click a marker to send your selection.',
+      at: new Date().toISOString(),
+    });
 }
 
 // ================================================================== the canvas and input
@@ -354,6 +382,10 @@ function attach() {
     hudTick.value++;
   };
   controller.onToggle = onToggle;
+  controller.setSeats(mySeat, mates.value);
+  controller.onPoiWheel = pick => {
+    poiPick.value = pick;
+  };
   ctl.value = controller;
   // window.gz: poke at the running game from the browser console during development
   if (import.meta.env.DEV)
@@ -375,6 +407,7 @@ function attach() {
     c.width = Math.floor(vw * dpr);
     c.height = Math.floor(vh * dpr);
     controller.resize(vw, vh, dpr);
+    stageSize.value = { w: vw, h: vh };
   };
   resize();
   const ro = new ResizeObserver(resize);
@@ -408,8 +441,9 @@ function attach() {
     audio.unlock();
     if (result.value) return;
     const p = pos(e);
-    controller.mouseDown(p.x, p.y, e.button, e.shiftKey);
-    if (e.button === 1) e.preventDefault();
+    poiPick.value = null;
+    controller.mouseDown(p.x, p.y, e.button, e.shiftKey, e.altKey);
+    if (e.button === 1 || e.altKey) e.preventDefault();
   });
   on(c, 'mousemove', e => {
     const p = pos(e);
@@ -440,8 +474,18 @@ function attach() {
   on(window, 'mouseup', e => controller.mouseUp(e.button));
   on(mm, 'mousedown', e => {
     if (result.value) return;
-    const r = mm.getBoundingClientRect();
-    controller.minimapDown((e.clientX - r.left) / MM_W, (e.clientY - r.top) / MM_H, e.button);
+    const r = mm.getBoundingClientRect(),
+      fx = (e.clientX - r.left) / MM_W,
+      fy = (e.clientY - r.top) / MM_H;
+    poiPick.value = null;
+    if (e.altKey && e.button === 0) {
+      // a marker from the minimap: the wheel opens beside the click, inside the stage
+      const sr = st.getBoundingClientRect();
+      controller.openPoiWheel(fx * W, fy * H, e.clientX - sr.left, e.clientY - sr.top);
+      e.preventDefault();
+      return;
+    }
+    controller.minimapDown(fx, fy, e.button);
   });
   on(mm, 'contextmenu', e => e.preventDefault());
   on(window, 'keydown', e => {
@@ -449,6 +493,11 @@ function attach() {
     if (cut.value) {
       if (e.code === 'Escape' || e.code === 'Enter') endCutscene();
       else if (e.code === 'Space') nextCutLine();
+      e.preventDefault();
+      return;
+    }
+    // Alt is held for a marker click: left alone, the browser would move the keyboard to its own menu
+    if (e.key === 'Alt') {
       e.preventDefault();
       return;
     }
@@ -463,10 +512,21 @@ function attach() {
       if (e.code === 'Escape') (t as HTMLElement).blur();
       return;
     }
+    if (poiPick.value) {
+      // the wheel is open: 1 to 5 choose, anything else closes it
+      const n = /^Digit[1-5]$/.test(e.code) ? Number(e.code.slice(5)) : 0;
+      if (n && !poiPick.value.poi) choosePoi(POI_KINDS[n - 1].key);
+      else poiPick.value = null;
+      e.preventDefault();
+      return;
+    }
     if (result.value) return;
     if (controller.keyDown(e)) e.preventDefault();
   });
-  on(window, 'keyup', e => controller.keyUp(e));
+  on(window, 'keyup', e => {
+    if (e.key === 'Alt') e.preventDefault();
+    controller.keyUp(e);
+  });
   // a closed tab still gets logged as abandoned: keepalive lets the request outlive the page
   const onHide = () => {
     if (isNet.value || finished || !gameLogId || game.gameOver || auth.offline) return;
@@ -533,7 +593,8 @@ function frame(now: number) {
   audio.scan(game, controller.view, now);
   controller.handleCamera(elapsed);
   controller.prune();
-  for (const n of game.drainNotices(team.value)) msg(n);
+  for (const n of game.drainNotices(team.value, mySeat)) msg(n);
+  announcePois();
   if (advisorOn.value && !result.value && !paused.value && !cut.value && !props.watch) {
     advisorT -= elapsed;
     if (advisorT <= 0) {
@@ -764,6 +825,34 @@ function finishSolo(res: 'won' | 'lost' | 'abandoned') {
     }, 1500);
 }
 
+// ================================================================== markers for the teammate
+function choosePoi(what: PoiKind) {
+  const p = poiPick.value;
+  poiPick.value = null;
+  if (p) ctl.value?.setPoi(what, p.x, p.y, p.targetId);
+}
+function clearPoi() {
+  const p = poiPick.value;
+  poiPick.value = null;
+  if (p?.poi) ctl.value?.clearPoi(p.poi.id);
+}
+/** a toast and a blip for each marker the teammate has placed since the last frame */
+function announcePois() {
+  if (!game.pois.length || game.poiN <= poiSeen) {
+    poiSeen = Math.max(poiSeen, game.poiN);
+    return;
+  }
+  for (const p of game.pois) {
+    if (p.id <= poiSeen || p.team !== team.value || p.seat === mySeat) continue;
+    // not for markers replayed while catching up after a reload
+    if (game.gameTime - p.at > 3) continue;
+    const who = mates.value.find(m => m.seat === p.seat)?.name || 'Your teammate';
+    msg(who + ': ' + POI_KINDS.find(k => k.key === p.what)!.label + ' (press / to look)');
+    audio.blip();
+  }
+  poiSeen = game.poiN;
+}
+
 function sendChat(text: string, teamOnly: boolean) {
   hub.send(teamOnly ? 'SendTeamChat' : 'SendMatchChat', props.matchId, text);
 }
@@ -853,6 +942,16 @@ function continuePlaying() {
         <BattleLog v-else :game="game" :team="team" :tick="hudTick" feed />
         <TechPanel v-if="showTech && ctl" :ctl="ctl" :tick="hudTick" @close="showTech = false" />
         <ManualPanel v-if="showManual" :map="game.map" @close="showManual = false" />
+        <PoiWheel
+          v-if="poiPick"
+          :pick="poiPick"
+          :mate="mates.map(m => m.name).join(' and ') || 'your teammate'"
+          :width="stageSize.w"
+          :height="stageSize.h"
+          @choose="choosePoi"
+          @clear="clearPoi"
+          @close="poiPick = null"
+        />
         <ChatPanel
           v-if="isNet"
           ref="chatPanel"

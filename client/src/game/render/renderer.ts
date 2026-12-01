@@ -15,6 +15,7 @@ import {
   POWER,
   SNOW,
   MUD,
+  MATE_COLOR,
 } from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
@@ -28,6 +29,7 @@ import { drawUnit, drawModeTag } from './units';
 import { drawStruct, drawDepot, drawResource } from './structures';
 import { drawEffects, drawProjectiles } from './effects';
 import { drawIncoming, drawPilotHud, drawHover } from './hud';
+import { drawRoute, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -101,7 +103,9 @@ export class Renderer {
     ctx.save();
     ctx.scale(cam.z, cam.z);
     ctx.translate(-cam.x, -cam.y);
+    drawMates(ctx, g, v);
     this.drawSelection(ctx, g, v, now);
+    drawPois(ctx, g, v);
     this.drawCursorModes(ctx, v, now);
     this.drawUnitMarks(ctx, g, v);
     this.drawRadii(ctx, g, v);
@@ -255,35 +259,7 @@ export class Renderer {
     }
     for (const e of v.selection) {
       if (!e.isUnit || e.dead) continue;
-      if (e.path && e.path.length && e.order.kind === 'move') {
-        ctx.strokeStyle = 'rgba(232,228,212,0.45)';
-        ctx.setLineDash([6, 6]);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(e.x, e.y);
-        for (const w of e.path) ctx.lineTo(w.x, w.y);
-        ctx.lineTo(e.order.x, e.order.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      if (e.waypoints && e.waypoints.length) {
-        ctx.strokeStyle = 'rgba(255,214,10,0.55)';
-        ctx.setLineDash([4, 6]);
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        const start = e.order.kind === 'move' ? e.order : e;
-        ctx.moveTo(start.x, start.y);
-        for (const w of e.waypoints) ctx.lineTo(w.x, w.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.fillStyle = 'rgba(255,214,10,0.8)';
-        e.waypoints.forEach((w, i) => {
-          ctx.fillRect(w.x - 3, w.y - 3, 6, 6);
-          ctx.font = '600 9px "Barlow Condensed", sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillText(String(i + 1), w.x, w.y - 6);
-        });
-      }
+      drawRoute(ctx, e, OWN_ROUTE);
       if (e.def.operated && e.operator && !e.operator.dead) {
         ctx.strokeStyle = 'rgba(159,214,232,0.5)';
         ctx.setLineDash([3, 6]);
@@ -792,7 +768,9 @@ export class Renderer {
     }
     for (const u of g.units)
       if (u.seenBy[PL] || u.team === PL) {
-        mmctx.fillStyle = u.team === UA ? '#9cc4ff' : u.team < 0 ? '#e8e2cc' : '#ff7a7a';
+        // what the teammate has selected shows in their colour
+        const mates = v.seat >= 0 && u.team === PL && u.heldBy !== undefined && u.heldBy !== v.seat;
+        mmctx.fillStyle = mates ? MATE_COLOR : u.team === UA ? '#9cc4ff' : u.team < 0 ? '#e8e2cc' : '#ff7a7a';
         mmctx.fillRect(u.x * sx - 1, u.y * sy - 1, 2, 2);
       }
     const f = this.mmFogCtx;
@@ -853,6 +831,7 @@ export class Renderer {
       mmctx.arc(a.x * sx, a.y * sy, 4 + pulse * 3 + k * 4, 0, Math.PI * 2);
       mmctx.stroke();
     }
+    drawPoisMinimap(mmctx, g, v, sx, sy);
     mmctx.strokeStyle = '#fff';
     mmctx.lineWidth = 1;
     mmctx.strokeRect(v.cam.x * sx + 0.5, v.cam.y * sy + 0.5, (v.vw / v.cam.z) * sx, (v.vh / v.cam.z) * sy);

@@ -314,3 +314,20 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
     desc: 'The Belgorod group is already moving: an assault in the first minute and a fatter Russian purse',
   },
 };
+
+// ---- two players sharing one side
+/** points of interest: how many each player may have out, and how long one stays (seconds), untaken and taken */
+export const POI = {
+  perSeat: 6,
+  life: 120,
+  takenLife: 15,
+  /** the most ids one selection may hold */
+  claimMax: 400,
+};
+export const POI_KINDS: { key: 'attack' | 'defend' | 'go' | 'build' | 'watch'; label: string }[] = [
+  { key: 'attack', label: 'Attack' },
+  { key: 'defend', label: 'Defend' },
+  { key: 'go', label: 'Go here' },
+  { key: 'build', label: 'Build here' },
+  { key: 'watch', label: 'Watch' },
+];

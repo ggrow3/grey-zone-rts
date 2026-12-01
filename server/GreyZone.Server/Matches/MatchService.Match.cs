@@ -12,6 +12,12 @@ public sealed partial class MatchService
     /// <summary>The largest voice handshake message relayed between two players (an SDP description is a few kilobytes).</summary>
     private const int MaxSignalLength = 16000;
 
+    /// <summary>
+    /// The order the server adds for a player who has left while a teammate plays on: it frees the units and
+    /// buildings that player held, so the teammate can use them. The only order the server ever writes itself.
+    /// </summary>
+    private const string ReleasePayload = "{\"kind\":\"release\"}";
+
     private Match? Find(string matchId)
     {
         lock (_lock)
@@ -148,7 +154,7 @@ public sealed partial class MatchService
                 return;
             }
 
-            match.Pending.Add(new CommandDto(player.Team, payload));
+            match.Pending.Add(new CommandDto(player.Team, player.Seat, payload));
         }
     }
 
@@ -346,6 +352,7 @@ public sealed partial class MatchService
                 player.Left = true;
                 player.Connected = false;
                 CancelGrace(player);
+                match.Pending.Add(new CommandDto(player.Team, player.Seat, ReleasePayload));
                 if (match.EveryoneHere)
                 {
                     if (match.State == MatchState.Paused)

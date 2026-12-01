@@ -64,6 +64,7 @@ systems in order:
 | `combat.ts` | fire, projectiles, damage, kills, veterancy, destroyed buildings |
 | `strikes.ts` | glide bombs, missiles, deep strikes, Geran waves |
 | `commands.ts` | one handler per player command |
+| `sharing.ts` | two players on one side: what each holds, and their points of interest (specs/GZ-16) |
 | `setup.ts` | the opening position |
 
 `orders.ts`, `entity.ts`, and `constants.ts` are small leaves (order constructors, rank and matchup helpers,

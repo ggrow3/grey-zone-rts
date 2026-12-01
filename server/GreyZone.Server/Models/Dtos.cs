@@ -40,8 +40,10 @@ public sealed record LobbyChatDto(string From, string Text, string At);
 /// <param name="Needed">Players a match of this mode needs.</param>
 public sealed record QueueStatusDto(bool InQueue, int Position, string Mode, int Waiting, int Needed);
 
-public sealed record MatchPlayerDto(string Username, int Team);
-public sealed record CommandDto(int Team, string Payload);
+/// <param name="Seat">The player's place in the match, the same number their orders carry.</param>
+public sealed record MatchPlayerDto(string Username, int Team, int Seat);
+/// <param name="Seat">The place in the match of the player who gave the order.</param>
+public sealed record CommandDto(int Team, int Seat, string Payload);
 public sealed record TurnDto(int Turn, List<CommandDto> Commands);
 
 public sealed record MatchInfo(

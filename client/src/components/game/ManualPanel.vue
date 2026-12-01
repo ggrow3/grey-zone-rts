@@ -98,6 +98,14 @@ const CONTROLS: [string, string][] = [
     'Backspace',
     'jump to the latest thing that happened to your side: a unit lost, a building under attack, a town taken. The minimap pings them in red',
   ],
+  [
+    'Alt + click',
+    'with a teammate on your side: leave them a marker on the map, the minimap, an enemy or a building, and pick the order (Attack, Defend, Go here, Build here, Watch). Alt+click a marker to clear it',
+  ],
+  [
+    '/',
+    "jump to your teammate's newest marker; press again for the one before. Right-click a marker with units selected to send them to carry it out",
+  ],
   [']', 'solo games: simulation speed 1x, 2x, 3x'],
   ['Home', 'recall every battery drone for fresh batteries: do it before the snow'],
   [

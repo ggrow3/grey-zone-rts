@@ -1071,6 +1071,186 @@ check('GZ-13-R1, GZ-13-R2', 'five sixths of a second a second, five ticks a turn
   );
 });
 
+// ================================================================== GZ-16 two players sharing one army
+console.log('GZ-16 two players sharing one army');
+
+/** two squads north of the headquarters, with nothing else of that side's infantry on the map */
+function twoSquads() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const a = g.spawn('infantry', UA, hq.x - 60, hq.y - 500);
+  const b = g.spawn('infantry', UA, hq.x + 60, hq.y - 500);
+  run(g, 0.5);
+  return { g, a, b, hq };
+}
+/** what a unit is doing, as a plain string: the compiler does not know an order has just changed it */
+const doing = (u: Unit): string => u.order.kind;
+const moveTo = (ids: number[], x: number, y: number) => ({ kind: 'move', ids, x, y, formation: 'ring' }) as const;
+
+check('GZ-16-R3, GZ-16-R4', 'a selection is held for its player and freed when the selection changes', () => {
+  const { g, a, b } = twoSquads();
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+  expect(a.heldBy === 0 && b.heldBy === undefined, 'after selecting the first: ' + a.heldBy + ', ' + b.heldBy);
+  g.apply(UA, { kind: 'claim', ids: [b.id] }, 0);
+  expect(a.heldBy === undefined && is(b.heldBy!, 0), 'after selecting the second: ' + a.heldBy + ', ' + b.heldBy);
+  g.apply(UA, { kind: 'claim', ids: [] }, 0);
+  expect(b.heldBy === undefined, 'an empty selection left the squad held');
+});
+
+check(
+  'GZ-16-R2, GZ-16-R5, GZ-16-R6',
+  'a held squad cannot be taken or ordered by the other player, and an order with no seat goes through',
+  () => {
+    const { g, a } = twoSquads();
+    g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+    g.apply(UA, { kind: 'claim', ids: [a.id] }, 1);
+    expect(a.heldBy === 0, 'the second player took a held squad: ' + a.heldBy);
+    g.apply(UA, moveTo([a.id], a.x, a.y - 300), 1);
+    expect(doing(a) === 'idle', 'the other player moved a held squad');
+    g.apply(UA, { kind: 'dig', ids: [a.id] }, 1);
+    expect(doing(a) === 'idle', 'the other player dug in a held squad');
+    g.apply(UA, moveTo([a.id], a.x, a.y - 300));
+    expect(doing(a) === 'move', 'an order with no seat was held back');
+    g.apply(UA, moveTo([a.id], a.x + 200, a.y), 0);
+    expect(doing(a) === 'move' && near(a.order.x, a.x + 200, 1), 'the holder could not order the squad');
+  }
+);
+
+check('GZ-16-R8', 'of two selections of one free squad in one turn, the first is the one that holds', () => {
+  const { g, a, b } = twoSquads();
+  g.apply(UA, { kind: 'claim', ids: [a.id, b.id] }, 1);
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+  expect(a.heldBy === 1 && b.heldBy === 1, 'the later selection won: ' + a.heldBy);
+});
+
+check('GZ-16-R7', 'a held factory takes no production, cancellation or rally point from the other player', () => {
+  const g = quiet();
+  const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+  g.funds[UA] = 5000;
+  const rally = { x: barracks.rally.x, y: barracks.rally.y };
+  g.apply(UA, { kind: 'claim', ids: [barracks.id] }, 0);
+  expect(barracks.heldBy === 0, 'the barracks is not held');
+  g.apply(UA, { kind: 'enqueue', facId: barracks.id, type: 'infantry' }, 1);
+  expect(is(barracks.queue.length, 0), 'the other player queued a squad');
+  g.apply(UA, { kind: 'enqueue', facId: barracks.id, type: 'infantry' }, 0);
+  expect(is(barracks.queue.length, 1), 'the holder could not queue a squad');
+  g.apply(UA, { kind: 'cancel', facId: barracks.id, index: 0 }, 1);
+  expect(is(barracks.queue.length, 1), 'the other player cancelled it');
+  g.apply(UA, { kind: 'rally', ids: [barracks.id], x: rally.x + 200, y: rally.y }, 1);
+  expect(barracks.rally.x === rally.x, 'the other player moved the rally point');
+  g.apply(UA, { kind: 'rally', ids: [barracks.id], x: rally.x + 200, y: rally.y }, 0);
+  expect(is(barracks.rally.x, rally.x + 200), 'the holder could not move the rally point');
+});
+
+check('GZ-16-R9', 'the order that frees a seat frees all it held', () => {
+  const { g, a, b } = twoSquads();
+  const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+  g.apply(UA, { kind: 'claim', ids: [a.id, barracks.id] }, 0);
+  g.apply(UA, { kind: 'claim', ids: [b.id] }, 1);
+  g.apply(UA, JSON.parse('{"kind":"release"}'), 0);
+  expect(a.heldBy === undefined && barracks.heldBy === undefined, 'something is still held for the seat that left');
+  expect(b.heldBy === 1, "the teammate's hold was freed too");
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 1);
+  expect(is(a.heldBy!, 1), 'the teammate cannot take what was freed');
+});
+
+check(
+  'GZ-16-R13, GZ-16-R15',
+  "an order marks its units with the player's seat, and its message is theirs alone",
+  () => {
+    const { g, a, b } = twoSquads();
+    g.apply(UA, moveTo([a.id], a.x, a.y - 300), 1);
+    g.apply(UA, moveTo([b.id], b.x, b.y - 300));
+    expect(a.by === 1 && b.by === undefined, 'seats on the two squads: ' + a.by + ', ' + b.by);
+    g.apply(UA, { kind: 'dig', ids: [] }, 1);
+    expect(!g.drainNotices(UA, 0).includes('Select troops first'), 'the teammate was shown the message');
+    g.apply(UA, { kind: 'dig', ids: [] }, 1);
+    expect(g.drainNotices(UA, 1).includes('Select troops first'), 'the player was not shown the message');
+    g.apply(UA, { kind: 'dig', ids: [] }, 1);
+    expect(g.drainNotices(UA).includes('Select troops first'), 'a page with no seat was not shown the message');
+  }
+);
+
+check('GZ-16-R17, GZ-16-R19', 'a player has six points of interest at most: a seventh removes the oldest', () => {
+  const { g, hq } = twoSquads();
+  for (let i = 0; i < 7; i++) g.apply(UA, { kind: 'poi', what: 'go', x: hq.x + i * 10, y: hq.y - 400 }, 0);
+  g.apply(UA, { kind: 'poi', what: 'watch', x: hq.x, y: hq.y - 600 }, 1);
+  const mine = g.pois.filter(p => p.seat === 0);
+  expect(is(mine.length, 6), mine.length + ' points for one player');
+  expect(mine[0].x === hq.x + 10, 'the oldest was not the one removed');
+  expect(
+    g.pois.some(p => p.seat === 1 && p.what === 'watch' && p.team === UA),
+    "the teammate's point is missing"
+  );
+  g.apply(UA, { kind: 'poi', what: 'go', x: hq.x, y: hq.y }, -1);
+  expect(is(g.pois.length, 7), 'an order with no seat placed a point');
+});
+
+check('GZ-16-R18, GZ-16-R21', 'a point on a squad moves with it and goes when it is destroyed', () => {
+  const { g, a } = twoSquads();
+  g.apply(UA, { kind: 'poi', what: 'defend', x: 0, y: 0, targetId: a.id }, 0);
+  const p = g.pois[0];
+  expect(p.targetId === a.id && p.x === a.x && p.y === a.y, 'the point is not on the squad');
+  g.apply(UA, moveTo([a.id], a.x, a.y - 300));
+  run(g, 4);
+  expect(dist(p, a) < 0.01 && p.y < hqOf(g, UA).y - 510, 'the point did not follow the squad');
+  killUnit(g, a, true);
+  run(g, 0.1);
+  expect(is(g.pois.length, 0), 'the point outlived the squad');
+});
+
+check('GZ-16-R20, GZ-16-R24', 'a point lasts 120 seconds, and 15 once it is taken', () => {
+  const { g, a, hq } = twoSquads();
+  g.apply(UA, { kind: 'poi', what: 'go', x: hq.x, y: hq.y - 700 }, 0);
+  g.apply(UA, { kind: 'poi', what: 'go', x: hq.x + 300, y: hq.y - 700 }, 0);
+  run(g, 100);
+  expect(is(g.pois.length, 2), 'a point went early');
+  g.apply(UA, { kind: 'poiTake', id: g.pois[0].id, ids: [a.id], formation: 'ring' }, 1);
+  run(g, 14);
+  expect(is(g.pois.length, 2), 'the taken point went early');
+  run(g, 1.5);
+  expect(is(g.pois.length, 1), 'the taken point stayed past 15 seconds');
+  run(g, 5);
+  expect(is(g.pois.length, 0), 'a point stayed past 120 seconds');
+});
+
+check('GZ-16-R22, GZ-16-R23', 'a point is carried out as an attack, an attack-move or a move, once', () => {
+  const { g, a, b } = twoSquads();
+  const enemy = g.spawn('infantry', RU, a.x, a.y - 150);
+  run(g, 0.3);
+  expect(enemy.seenBy[UA], 'the enemy squad is not in sight');
+  g.apply(UA, { kind: 'poi', what: 'attack', x: 0, y: 0, targetId: enemy.id }, 0);
+  g.apply(UA, { kind: 'poi', what: 'attack', x: a.x - 400, y: a.y }, 0);
+  g.apply(UA, { kind: 'poi', what: 'go', x: a.x + 400, y: a.y }, 0);
+  const [onEnemy, onGround, goHere] = g.pois;
+  g.apply(UA, { kind: 'poiTake', id: onEnemy.id, ids: [a.id], formation: 'ring' }, 1);
+  expect(doing(a) === 'attack' && a.order.target === enemy, 'the squad was not ordered to attack the enemy');
+  expect(onEnemy.takenBy === 1 && a.by === 1, 'the point is not marked as taken by the second player');
+  g.apply(UA, { kind: 'poiTake', id: onEnemy.id, ids: [b.id], formation: 'ring' }, 0);
+  expect(doing(b) === 'idle' && onEnemy.takenBy === 1, 'a taken point was taken again');
+  g.apply(UA, { kind: 'poiTake', id: onGround.id, ids: [b.id], formation: 'ring' }, 0);
+  expect(doing(b) === 'move' && b.order.amove === true, 'an attack on ground was not an attack-move');
+  expect(near(b.order.x, a.x - 400, 1), 'it is not going to the point');
+  g.apply(UA, { kind: 'poiTake', id: goHere.id, ids: [b.id], formation: 'ring' }, 0);
+  expect(doing(b) === 'move' && !b.order.amove && near(b.order.x, a.x + 400, 1), 'go here was not a plain move');
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 1);
+  g.apply(UA, { kind: 'poi', what: 'go', x: a.x, y: a.y - 400 }, 1);
+  const last = g.pois[g.pois.length - 1];
+  g.apply(UA, { kind: 'poiTake', id: last.id, ids: [a.id], formation: 'ring' }, 0);
+  expect(last.takenBy === undefined, 'a point was taken with a squad the other player holds');
+});
+
+check('GZ-16-R25', 'either player of the side clears a point, and the other side cannot', () => {
+  const { g, hq } = twoSquads();
+  g.apply(UA, { kind: 'poi', what: 'build', x: hq.x, y: hq.y - 300 }, 0);
+  const id = g.pois[0].id;
+  g.apply(RU, { kind: 'poiClear', id }, 2);
+  expect(is(g.pois.length, 1), 'the other side cleared it');
+  g.apply(UA, { kind: 'poiClear', id }, 1);
+  expect(is(g.pois.length, 0), 'the teammate could not clear it');
+});
+
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));
 const specs = join(here, '..', '..', 'specs');

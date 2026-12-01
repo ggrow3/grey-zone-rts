@@ -19,3 +19,6 @@ export const TEAMS = [
     hud: '#c1121f',
   },
 ];
+
+/** how the other player of your own side is drawn: their selection ring, name, routes and markers */
+export const MATE_COLOR = '#e08bff';

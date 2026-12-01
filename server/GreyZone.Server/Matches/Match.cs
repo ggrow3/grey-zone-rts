@@ -34,6 +34,12 @@ public sealed class MatchPlayer(string userId, string username, int team)
     public string Username { get; } = username;
     public int Team { get; } = team;
 
+    /// <summary>
+    /// This player's place in the match (the index in <see cref="Match.Players"/>). Every order carries it, so the
+    /// game can tell the two players of one side apart.
+    /// </summary>
+    public int Seat { get; init; }
+
     /// <summary>Most recent connection for this player (the one that received MatchFound or last called JoinMatch).</summary>
     public string? ConnectionId { get; set; }
 
@@ -106,7 +112,7 @@ public sealed class Match
         Id,
         Seed,
         yourTeam,
-        Players.Select(p => new MatchPlayerDto(p.Username, p.Team)).ToList(),
+        Players.Select(p => new MatchPlayerDto(p.Username, p.Team, p.Seat)).ToList(),
         Turn,
         History.ToList(),
         State == MatchState.Running,

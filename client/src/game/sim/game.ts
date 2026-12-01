@@ -66,11 +66,13 @@ import type {
   Mission,
   Command,
   Track,
+  Poi,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
 import { IDLE } from './orders';
 import { applyCommand } from './commands';
+import { updatePois } from './sharing';
 import { setup } from './setup';
 import { updateWeather } from './weather';
 import { computeVision, updateKillZone } from './vision';
@@ -286,6 +288,11 @@ export class Game {
   incoming: Incoming[] = [];
   /** one-line toasts, drained by the view every frame */
   notices: Notice[] = [];
+  /** the seat of the player whose order is being applied right now; -1 at every other moment and for the bot */
+  seat = -1;
+  /** points of interest the players of a side have left for each other */
+  pois: Poi[] = [];
+  poiN = 0;
   /** ids registered by a level scenario so objectives can find what it placed */
   tags: Record<string, number> = {};
   private callsignN = [0, 0];
@@ -330,8 +337,17 @@ export class Game {
 
   // ================================================================== advancing the game
   /** a player command; the server orders these into turns online, LocalSession applies them at once */
-  apply(team: number, cmd: Command) {
-    applyCommand(this, team, cmd);
+  /**
+   * `seat` says which player of the side gave it, in a match where the server numbers the players; without one
+   * (solo, the bot, replays, level scripts) nothing a teammate holds is in the way.
+   */
+  apply(team: number, cmd: Command, seat = -1) {
+    this.seat = seat;
+    try {
+      applyCommand(this, team, cmd);
+    } finally {
+      this.seat = -1;
+    }
   }
 
   /** one simulation step of `dt` seconds (DT = 1/60); the systems run in this order every tick */
@@ -396,6 +412,7 @@ export class Game {
     if (this.missileT > 0) this.missileT -= dt;
     if (this.deepT > 0) this.deepT -= dt;
     updateStrikes(this);
+    if (this.pois.length) updatePois(this);
     this.cleanup();
     for (const b of this.bots) if (b) updateBot(this, b, dt);
   }
@@ -649,12 +666,17 @@ export class Game {
     this.alerts.push({ team, x, y, at: this.gameTime, text });
     if (this.alerts.length > 30) this.alerts.shift();
   }
-  /** a toast for one side (or -1 for both) */
+  /** a toast for one side (or -1 for both); one that answers a player's order is for that player alone */
   notify(team: number, text: string) {
-    this.notices.push({ team, text, at: this.gameTime });
+    const n: Notice = { team, text, at: this.gameTime };
+    if (this.seat >= 0) n.seat = this.seat;
+    this.notices.push(n);
   }
-  drainNotices(team: number): string[] {
-    const out = this.notices.filter(n => n.team === team || n.team < 0).map(n => n.text);
+  /** the toasts waiting for a side, less those that answer its other player's orders when `seat` is given */
+  drainNotices(team: number, seat = -1): string[] {
+    const out = this.notices
+      .filter(n => (n.team === team || n.team < 0) && (seat < 0 || n.seat === undefined || n.seat === seat))
+      .map(n => n.text);
     this.notices = [];
     return out;
   }

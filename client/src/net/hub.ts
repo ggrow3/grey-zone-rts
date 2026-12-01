@@ -6,9 +6,10 @@ export interface MatchInfo {
   matchId: string;
   seed: number;
   yourTeam: number;
-  players: { username: string; team: number }[];
+  /** `seat` is the player's place in the match: the number the server puts on each of their orders */
+  players: { username: string; team: number; seat: number }[];
   turn: number;
-  history: { turn: number; commands: { team: number; payload: string }[] }[];
+  history: { turn: number; commands: { team: number; seat?: number; payload: string }[] }[];
   running: boolean;
   /** '1v1', '2v2', or 'coop' (two players against the computer) */
   mode: MatchMode;

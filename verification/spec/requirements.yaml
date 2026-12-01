@@ -498,3 +498,42 @@
   text: "While a vehicle has been out of a bog for less than 12 seconds, the game shall not bog it again."
   condition: "bogImmune"
   response: "bogChancePerMille == 0"
+
+- id: GZ-16-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall carry out an order that carries no seat whatever any player holds."
+  response: "(command == OrderIt and seat == -1 and orderAllowed) => orderResult == OrderCarriedOut"
+  not_formalised: "the checks that make an order otherwise valid"
+
+- id: GZ-16-R3
+  pattern: event
+  status: draft
+  text: "When a player selects units or buildings of their side that no other player holds, the game shall hold them for that player."
+  when: {command: SelectIt}
+  condition: "seat >= 0 and (holder == -1 or holder == seat)"
+  response: "holder_next == seat"
+
+- id: GZ-16-R5
+  pattern: unwanted
+  status: draft
+  text: "If a player selects a unit or building that another player holds, then the game shall leave it held by the other player."
+  when: {command: SelectIt}
+  condition: "seat >= 0 and holder != -1 and holder != seat"
+  response: "holder_next == holder"
+
+- id: GZ-16-R6
+  pattern: unwanted
+  status: draft
+  text: "If a player gives an order to a unit that another player holds, then the game shall ignore the order for that unit."
+  when: {command: OrderIt}
+  condition: "seat >= 0 and holder != -1 and holder != seat"
+  response: "orderResult == OrderIgnored and holder_next == holder"
+
+- id: GZ-16-R7
+  pattern: unwanted
+  status: draft
+  text: "If a player orders production, a cancellation or a rally point at a building that another player holds, then the game shall ignore the order."
+  when: {command: OrderIt}
+  condition: "seat >= 0 and holder != -1 and holder != seat"
+  response: "orderResult == OrderIgnored"
