@@ -39,7 +39,7 @@ export const api = {
 
 export interface GameLogEntry {
   id: string;
-  mode: 'level' | 'skirmish' | 'multiplayer';
+  mode: 'level' | 'skirmish' | 'multiplayer' | '2v2' | 'coop';
   levelId?: string;
   players: { username: string; side: number }[];
   startedAt: string;

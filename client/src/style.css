@@ -875,8 +875,8 @@ table.log th {
 #chatpanel {
   right: 12px;
   bottom: 12px;
-  width: 300px;
-  height: 220px;
+  width: 320px;
+  height: 290px;
   display: flex;
   flex-direction: column;
   padding: 0;
@@ -897,8 +897,56 @@ table.log th {
 #chatpanel.min {
   height: auto;
 }
-#chatpanel.min .chat {
+#chatpanel.min .chat,
+#chatpanel.min .voice .peers,
+#chatpanel.min .voice .err {
   display: none;
+}
+#chatpanel .voice {
+  padding: 5px 8px;
+  border-bottom: 1px solid var(--hud-edge);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+#chatpanel .voice .row {
+  gap: 6px;
+  align-items: center;
+}
+#chatpanel .voice button {
+  padding: 2px 8px;
+  font-size: 12px;
+}
+#chatpanel .voice .mic.on {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+#chatpanel .voice .mic.speaking,
+#chatpanel .voice .peer.speaking {
+  box-shadow: 0 0 0 2px var(--ok);
+}
+#chatpanel .voice .peers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#chatpanel .voice .peer.ua {
+  border-color: var(--ua);
+}
+#chatpanel .voice .peer.ru {
+  border-color: var(--ru);
+}
+#chatpanel .voice .peer.muted {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+#chatpanel .voice small {
+  color: var(--ink-dim);
+}
+#chatpanel form .audience {
+  padding: 0 6px;
+  font-size: 12px;
 }
 #netstatus {
   position: absolute;

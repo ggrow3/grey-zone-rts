@@ -17,6 +17,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-11](GZ-11-player-information.md) | What the page tells the player | 14 | 0 | 2 |
 | [GZ-12](GZ-12-campaign.md) | The campaign thread | 9 | 0 | 4 |
 | [GZ-13](GZ-13-pace-watching-and-offline-play.md) | Pace, watching, and playing without a server | 11 | 0 | 2 |
+| [GZ-14](GZ-14-team-matches-and-voice.md) | Team matches and voice | 31 | 0 | 0 (run by hand) |
 
 ## How a requirement is written
 

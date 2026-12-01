@@ -10,10 +10,42 @@ export interface MatchInfo {
   turn: number;
   history: { turn: number; commands: { team: number; payload: string }[] }[];
   running: boolean;
+  /** '1v1', '2v2', or 'coop' (two players against the computer) */
+  mode: MatchMode;
+  /** the side the computer plays, or -1 */
+  botTeam: number;
+  /** the strength of the computer side */
+  difficulty: number;
+}
+export type MatchMode = '1v1' | '2v2' | 'coop';
+export const MATCH_MODES: { key: MatchMode; label: string; players: number; blurb: string }[] = [
+  { key: '1v1', label: '1 v 1', players: 2, blurb: 'You against one other commander.' },
+  {
+    key: '2v2',
+    label: '2 v 2',
+    players: 4,
+    blurb: 'Two commanders a side. Each pair shares one army: its funds, its buildings and its units.',
+  },
+  {
+    key: 'coop',
+    label: '2 v computer',
+    players: 2,
+    blurb: 'You and another commander share one army against the computer. It does not count on the leaderboard.',
+  },
+];
+export interface QueueStatus {
+  inQueue: boolean;
+  position: number;
+  mode: MatchMode | '';
+  /** players waiting in this mode, and how many a match needs */
+  waiting: number;
+  needed: number;
 }
 export interface LobbyState {
   online: string[];
   queue: number;
+  /** players waiting in each mode */
+  queues?: Record<string, number>;
   recentGames: import('../api').GameLogEntry[];
 }
 export interface ChatMsg {
@@ -21,6 +53,8 @@ export interface ChatMsg {
   text: string;
   at: string;
   team?: number;
+  /** only the sender's side received it */
+  teamOnly?: boolean;
 }
 
 class Hub {

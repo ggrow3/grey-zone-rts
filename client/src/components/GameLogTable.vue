@@ -9,7 +9,13 @@ function modeLabel(r: GameLogEntry) {
     const l = LEVELS.find(x => x.id === r.levelId);
     return 'Level: ' + (l ? l.title : r.levelId);
   }
-  return r.mode === 'skirmish' ? 'Skirmish vs computer' : 'Multiplayer';
+  return r.mode === 'skirmish'
+    ? 'Skirmish vs computer'
+    : r.mode === '2v2'
+      ? '2 v 2'
+      : r.mode === 'coop'
+        ? '2 v computer'
+        : '1 v 1';
 }
 function when(s: string) {
   const d = new Date(s);
@@ -23,8 +29,13 @@ function dur(r: GameLogEntry) {
 }
 function resultClass(r: GameLogEntry, me: string) {
   if (!r.result) return '';
-  if (r.mode === 'multiplayer')
-    return r.winnerUsername === me ? 'won' : r.players.some(p => p.username === me) ? 'lost' : '';
+  if (r.mode === 'multiplayer' || r.mode === '2v2' || r.mode === 'coop') {
+    // the winning side is the side of the named winner; a win by the computer names nobody
+    const mine = r.players.find(p => p.username === me);
+    if (!mine) return '';
+    const winner = r.players.find(p => p.username === r.winnerUsername);
+    return winner && winner.side === mine.side ? 'won' : 'lost';
+  }
   return r.result === 'won' ? 'won' : r.result === 'lost' ? 'lost' : '';
 }
 </script>

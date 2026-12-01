@@ -2,7 +2,8 @@
 import { ref, onMounted, onUnmounted, nextTick } from 'vue';
 import { useRouter } from 'vue-router';
 import { hub } from '../net/hub';
-import type { LobbyState, MatchInfo, ChatMsg } from '../net/hub';
+import type { LobbyState, MatchInfo, ChatMsg, MatchMode, QueueStatus } from '../net/hub';
+import { MATCH_MODES } from '../net/hub';
 import { useAuth } from '../stores/auth';
 import GameLogTable from '../components/GameLogTable.vue';
 
@@ -10,9 +11,14 @@ const router = useRouter();
 const auth = useAuth();
 const online = ref<string[]>([]),
   queueCount = ref(0),
+  queues = ref<Record<string, number>>({}),
   recent = ref<LobbyState['recentGames']>([]);
 const inQueue = ref(false),
   position = ref(0),
+  waiting = ref(0),
+  needed = ref(2),
+  mode = ref<MatchMode>('1v1'),
+  difficulty = ref(0.7),
   sidePref = ref(-1),
   status = ref('connecting'),
   error = ref('');
@@ -34,14 +40,18 @@ onMounted(async () => {
     hub.on<[LobbyState]>('LobbyState', s => {
       online.value = s.online;
       queueCount.value = s.queue;
+      queues.value = s.queues || {};
       recent.value = s.recentGames || [];
     })
   );
   offs.push(hub.on<[ChatMsg]>('LobbyChat', m => push(m)));
   offs.push(
-    hub.on<[{ inQueue: boolean; position: number }]>('QueueStatus', q => {
+    hub.on<[QueueStatus]>('QueueStatus', q => {
       inQueue.value = q.inQueue;
       position.value = q.position;
+      waiting.value = q.waiting || 0;
+      needed.value = q.needed || 2;
+      if (q.inQueue && q.mode) mode.value = q.mode;
     })
   );
   offs.push(
@@ -86,7 +96,7 @@ async function toggleQueue() {
   error.value = '';
   try {
     if (inQueue.value) await hub.invoke('LeaveQueue');
-    else await hub.invoke('JoinQueue', sidePref.value);
+    else await hub.invoke('JoinQueueFor', mode.value, sidePref.value, difficulty.value);
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -110,9 +120,40 @@ async function send() {
         <div class="card">
           <h2>Find a match</h2>
           <p class="dim">
-            Join the queue and the next compatible commander is matched with you. Sides are assigned when the match is
-            made. In the game, press Enter or click the chat box to talk to your opponent.
+            Pick a kind of match and join its queue. The match is made as soon as enough commanders are waiting, and
+            sides are assigned then. In the game you can talk to the other players by microphone or by text.
           </p>
+          <div class="row" style="margin: 10px 0">
+            <span class="dim" style="width: 110px">Match</span>
+            <span class="seg row"
+              ><button
+                v-for="m in MATCH_MODES"
+                :key="m.key"
+                type="button"
+                :class="{ on: mode === m.key }"
+                :title="m.blurb"
+                :disabled="inQueue"
+                @click="mode = m.key"
+              >
+                {{ m.label }}<small v-if="queues[m.key]"> · {{ queues[m.key] }} waiting</small>
+              </button></span
+            >
+          </div>
+          <div class="dim" style="font-size: 13px; margin: -4px 0 10px 110px">
+            {{ MATCH_MODES.find(m => m.key === mode)?.blurb }}
+          </div>
+          <div class="row" style="margin: 10px 0" v-if="mode === 'coop'">
+            <span class="dim" style="width: 110px">Computer</span>
+            <span class="seg row"
+              ><button type="button" :class="{ on: difficulty === 0.5 }" @click="difficulty = 0.5" :disabled="inQueue">
+                Easy</button
+              ><button type="button" :class="{ on: difficulty === 0.7 }" @click="difficulty = 0.7" :disabled="inQueue">
+                Normal</button
+              ><button type="button" :class="{ on: difficulty === 1 }" @click="difficulty = 1" :disabled="inQueue">
+                Hard
+              </button></span
+            >
+          </div>
           <div class="row" style="margin: 10px 0">
             <span class="dim" style="width: 110px">I want to play</span>
             <span class="seg row"
@@ -129,7 +170,9 @@ async function send() {
             <button type="button" class="primary" @click="toggleQueue" :disabled="status !== 'online'">
               {{ inQueue ? 'Leave queue' : 'Join the queue' }}
             </button>
-            <span v-if="inQueue" class="warn">Waiting for an opponent… position {{ position }}</span>
+            <span v-if="inQueue" class="warn"
+              >Waiting for players: {{ waiting }} of {{ needed }} here (you are number {{ position }})</span
+            >
             <span class="dim">{{ queueCount }} in queue · {{ online.length }} online · {{ status }}</span>
           </div>
           <div class="err" v-if="error">{{ error }}</div>

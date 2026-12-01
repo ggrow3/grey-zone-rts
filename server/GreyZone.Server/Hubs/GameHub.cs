@@ -68,6 +68,13 @@ public sealed class GameHub(LobbyService lobby, MatchService matches) : Hub
         await lobby.BroadcastStateAsync();
     }
 
+    /// <summary>Queue for a kind of match: "1v1", "2v2", or "coop" (two players against the computer).</summary>
+    public async Task JoinQueueFor(string mode, int sidePref, double difficulty)
+    {
+        await matches.JoinQueueAsync(Context.ConnectionId, UserId, Username, sidePref, mode ?? "", difficulty);
+        await lobby.BroadcastStateAsync();
+    }
+
     public async Task LeaveQueue()
     {
         await matches.LeaveQueueAsync(Context.ConnectionId);
@@ -87,6 +94,14 @@ public sealed class GameHub(LobbyService lobby, MatchService matches) : Hub
 
     public Task SendMatchChat(string matchId, string text)
         => matches.SendMatchChatAsync(matchId ?? "", UserId, Clean(text));
+
+    /// <summary>A chat line for the sender and the players on the same side only.</summary>
+    public Task SendTeamChat(string matchId, string text)
+        => matches.SendMatchChatAsync(matchId ?? "", UserId, Clean(text), teamOnly: true);
+
+    /// <summary>Relays one voice handshake message to another player of the match.</summary>
+    public Task SendSignal(string matchId, string toUsername, string payload)
+        => matches.SendSignalAsync(matchId ?? "", UserId, toUsername ?? "", payload ?? "");
 
     public Task ReportHash(string matchId, int turn, string hash)
         => matches.ReportHashAsync(matchId ?? "", UserId, turn, hash);

@@ -10,6 +10,24 @@ public enum MatchState
     Ended,
 }
 
+/// <summary>The kinds of online match. A side may have one or two players; in a co-op match the computer plays the other side.</summary>
+public static class MatchModes
+{
+    /// <summary>One player against one player.</summary>
+    public const string Duel = "1v1";
+
+    /// <summary>Two players against two players. Each pair shares one army.</summary>
+    public const string Teams = "2v2";
+
+    /// <summary>Two players share one army against the computer.</summary>
+    public const string Coop = "coop";
+
+    public static bool IsValid(string? mode) => mode is Duel or Teams or Coop;
+
+    /// <summary>How many players a match of this kind needs.</summary>
+    public static int PlayersNeeded(string mode) => mode == Teams ? 4 : 2;
+}
+
 public sealed class MatchPlayer(string userId, string username, int team)
 {
     public string UserId { get; } = userId;
@@ -24,6 +42,9 @@ public sealed class MatchPlayer(string userId, string username, int team)
 
     public bool Connected { get; set; }
 
+    /// <summary>Has left for good (forfeit, or did not return in time) while a teammate plays on.</summary>
+    public bool Left { get; set; }
+
     public CancellationTokenSource? GraceCts { get; set; }
     public DateTime? GraceDeadline { get; set; }
 
@@ -36,6 +57,13 @@ public sealed class Match
     public string Id { get; } = Guid.NewGuid().ToString("N");
     public required int Seed { get; init; }
     public required MatchPlayer[] Players { get; init; }
+    public string Mode { get; init; } = MatchModes.Duel;
+
+    /// <summary>The side the computer plays, or -1 when both sides are people.</summary>
+    public int BotTeam { get; init; } = -1;
+
+    /// <summary>The strength of the computer side (0.5 easy, 0.7 normal, 1 hard).</summary>
+    public double Difficulty { get; init; } = 1;
 
     public MatchState State { get; set; } = MatchState.WaitingForPlayers;
     public int Turn { get; set; }
@@ -61,11 +89,17 @@ public sealed class Match
     public MatchPlayer? PlayerByUser(string userId)
         => Players.FirstOrDefault(p => p.UserId == userId);
 
-    public MatchPlayer Opponent(MatchPlayer player)
-        => Players[0] == player ? Players[1] : Players[0];
+    /// <summary>The players still in the match.</summary>
+    public IEnumerable<MatchPlayer> Active => Players.Where(p => !p.Left);
 
-    public MatchPlayer? PlayerByTeam(int team)
-        => Players.FirstOrDefault(p => p.Team == team);
+    /// <summary>Everyone still in the match except <paramref name="player"/>.</summary>
+    public IEnumerable<MatchPlayer> Others(MatchPlayer player) => Active.Where(p => p != player);
+
+    /// <summary>Every player still in the match has joined and is connected: the clock may run.</summary>
+    public bool EveryoneHere => Active.All(p => p.Joined && p.Connected);
+
+    /// <summary>Someone other than <paramref name="player"/> still plays that player's side.</summary>
+    public bool HasTeammate(MatchPlayer player) => Others(player).Any(p => p.Team == player.Team);
 
     /// <summary>Snapshot for a given recipient. Call while holding <see cref="Sync"/>.</summary>
     public MatchInfo ToInfo(int yourTeam) => new(
@@ -75,5 +109,8 @@ public sealed class Match
         Players.Select(p => new MatchPlayerDto(p.Username, p.Team)).ToList(),
         Turn,
         History.ToList(),
-        State == MatchState.Running);
+        State == MatchState.Running,
+        Mode,
+        BotTeam,
+        Difficulty);
 }

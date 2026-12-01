@@ -72,7 +72,7 @@ public sealed class LobbyService
             recent = new List<GameLogEntry>();
         }
 
-        return new LobbyStateDto(online, _matches.QueueCount, recent);
+        return new LobbyStateDto(online, _matches.QueueCount, recent, _matches.QueueCounts);
     }
 
     public async Task SendStateAsync(string connectionId)

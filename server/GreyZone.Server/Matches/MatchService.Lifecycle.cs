@@ -93,17 +93,15 @@ public sealed partial class MatchService
             }
 
             bool expire;
-            int winnerTeam;
             lock (match.Sync)
             {
-                expire = !player.Connected && match.State != MatchState.Ended;
-                winnerTeam = match.Opponent(player).Team;
+                expire = !player.Connected && !player.Left && match.State != MatchState.Ended;
             }
 
             if (expire)
             {
                 log.LogInformation("Match {MatchId}: {User} did not reconnect within the grace period", match.Id, player.Username);
-                await EndMatchAsync(match, winnerTeam, "disconnect");
+                await DropPlayerAsync(match, player, "disconnect");
             }
         });
     }
@@ -119,7 +117,7 @@ public sealed partial class MatchService
     private async Task EndMatchAsync(Match match, int winnerTeam, string reason)
     {
         MatchEndedDto result;
-        MatchPlayer? winner;
+        List<MatchPlayer> winners;
         lock (match.Sync)
         {
             if (match.State == MatchState.Ended)
@@ -129,8 +127,9 @@ public sealed partial class MatchService
 
             match.State = MatchState.Ended;
             match.EndedAt = DateTime.UtcNow;
-            winner = winnerTeam >= 0 ? match.PlayerByTeam(winnerTeam) : null;
-            result = new MatchEndedDto(winnerTeam, reason, winner?.Username);
+            // the winners are the players still in the match on the winning side; a computer side has none
+            winners = winnerTeam >= 0 ? match.Active.Where(p => p.Team == winnerTeam).ToList() : [];
+            result = new MatchEndedDto(winnerTeam, reason, winners.Count > 0 ? string.Join(" and ", winners.Select(p => p.Username)) : null);
             match.Result = result;
 
             match.LoopCts.Cancel();
@@ -154,11 +153,11 @@ public sealed partial class MatchService
 
         log.LogInformation("Match {MatchId} ended: winnerTeam={WinnerTeam} reason={Reason}", match.Id, winnerTeam, reason);
 
-        if (winner is not null)
+        if (winnerTeam >= 0)
         {
             try
             {
-                await PersistResultAsync(match, winner);
+                await PersistResultAsync(match, winners);
             }
             catch (Exception ex)
             {
@@ -196,22 +195,26 @@ public sealed partial class MatchService
         }
     }
 
-    private async Task PersistResultAsync(Match match, MatchPlayer winner)
+    private async Task PersistResultAsync(Match match, List<MatchPlayer> winners)
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var ids = match.Players.Select(p => p.UserId).ToArray();
         var users = await db.Users.Where(u => ids.Contains(u.Id)).ToListAsync();
-        foreach (var user in users)
+        // a match against the computer is logged but does not count on the leaderboard
+        if (match.Mode != MatchModes.Coop)
         {
-            if (user.Id == winner.UserId)
+            foreach (var user in users)
             {
-                user.Wins++;
-            }
-            else
-            {
-                user.Losses++;
+                if (winners.Any(w => w.UserId == user.Id))
+                {
+                    user.Wins++;
+                }
+                else
+                {
+                    user.Losses++;
+                }
             }
         }
 
@@ -219,12 +222,12 @@ public sealed partial class MatchService
         var endedAt = match.EndedAt ?? DateTime.UtcNow;
         var entry = new GameLog
         {
-            Mode = "multiplayer",
+            Mode = match.Mode == MatchModes.Duel ? "multiplayer" : match.Mode,
             StartedAt = startedAt,
             EndedAt = endedAt,
             DurationSeconds = Math.Round((endedAt - startedAt).TotalSeconds, 3),
-            Result = $"{winner.Username} won",
-            WinnerUserId = winner.UserId,
+            Result = winners.Count > 0 ? $"{string.Join(" and ", winners.Select(p => p.Username))} won" : "The computer won",
+            WinnerUserId = winners.FirstOrDefault()?.UserId,
         };
         foreach (var p in match.Players)
         {

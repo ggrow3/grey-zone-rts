@@ -28,7 +28,7 @@ public sealed partial class MatchService
     public static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan Retention = TimeSpan.FromMinutes(10);
 
-    private sealed record QueueEntry(string ConnectionId, string UserId, string Username, int SidePref);
+    private sealed record QueueEntry(string ConnectionId, string UserId, string Username, int SidePref, string Mode, double Difficulty);
     private sealed record Outgoing(string ConnectionId, string Event, object Payload);
 
     private readonly object _lock = new();
@@ -42,5 +42,18 @@ public sealed partial class MatchService
     public int QueueCount
     {
         get { lock (_lock) return _queue.Count; }
+    }
+
+    /// <summary>How many players wait in the queue of each mode.</summary>
+    public Dictionary<string, int> QueueCounts
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return new[] { MatchModes.Duel, MatchModes.Teams, MatchModes.Coop }
+                    .ToDictionary(m => m, m => _queue.Count(q => q.Mode == m));
+            }
+        }
     }
 }

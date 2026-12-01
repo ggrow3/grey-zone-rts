@@ -23,6 +23,7 @@ import type { ScoreGraph } from '../game/summary';
 import { briefingFor } from '../game/briefings';
 import { hub } from '../net/hub';
 import type { MatchInfo, ChatMsg } from '../net/hub';
+import { Voice } from '../net/voice';
 import { api } from '../api';
 import { useAuth } from '../stores/auth';
 import TopBar from '../components/game/TopBar.vue';
@@ -89,6 +90,17 @@ const result = ref<Result | null>(null);
 const chat = ref<ChatMsg[]>([]);
 const opponent = ref('');
 const netStatus = ref('');
+/** an online match: the players on the local side other than this one, the human players on the other side, and voice */
+const allies = ref<string[]>([]);
+const foes = ref<string[]>([]);
+const voice = shallowRef<Voice | null>(null);
+const chatTitle = computed(() =>
+  allies.value.length
+    ? 'With ' +
+      allies.value.join(', ') +
+      (foes.value.length ? ' against ' + foes.value.join(', ') : ' against the computer')
+    : 'Against ' + (foes.value.join(', ') || 'the computer')
+);
 const ctl = shallowRef<Controller | null>(null);
 const piloting = computed(() => {
   void hudTick.value;
@@ -232,23 +244,41 @@ function setupSolo() {
     .catch(e => console.warn('game log', e));
 }
 
+const WAITING_TO_START = 'Waiting for the other players to join';
+
 /** an online match: subscribe to the hub, join, and build the lockstep session from the turn history */
 async function setupMatch() {
   const id = props.matchId!;
   const on = <T extends unknown[]>(ev: string, fn: (...args: T) => void) => cleanups.push(hub.on<T>(ev, fn));
   on<[TurnDto]>('Turn', t => {
     (session as NetSession).receive(t);
-    if (netStatus.value === 'Waiting for the opponent to join') netStatus.value = '';
+    if (netStatus.value === WAITING_TO_START) netStatus.value = '';
   });
   on<[ChatMsg]>('MatchChat', m => {
     chat.value.push(m);
     if (chat.value.length > 200) chat.value.shift();
   });
-  on<[{ connected: boolean; graceSeconds: number }]>('OpponentConnection', o => {
-    netStatus.value = o.connected
-      ? ''
-      : 'Opponent disconnected: waiting up to ' + o.graceSeconds + ' s for them to return';
-    if (o.connected) msg('Opponent reconnected');
+  const away = new Set<string>();
+  on<[{ username: string; connected: boolean; graceSeconds: number }]>('PlayerConnection', o => {
+    if (o.connected) away.delete(o.username);
+    else away.add(o.username);
+    netStatus.value = away.size
+      ? [...away].join(' and ') + ' disconnected: the match waits up to ' + o.graceSeconds + ' s for them to return'
+      : '';
+    if (o.connected) msg(o.username + ' reconnected');
+  });
+  on<[{ username: string; team: number; reason: string }]>('PlayerLeft', p => {
+    away.delete(p.username);
+    if (!away.size) netStatus.value = '';
+    allies.value = allies.value.filter(n => n !== p.username);
+    foes.value = foes.value.filter(n => n !== p.username);
+    voice.value?.drop(p.username);
+    const why = p.reason === 'forfeit' ? ' left the match' : ' did not come back';
+    msg(p.username + why);
+    chat.value.push({ from: 'system', text: p.username + why + '. The match goes on.', at: new Date().toISOString() });
+  });
+  on<[{ from: string; payload: string }]>('Signal', s => {
+    voice.value?.receive(s.from, s.payload);
   });
   on<[{ turn: number }]>('Desync', d => {
     netStatus.value = 'Simulations diverged at turn ' + d.turn + ": the result may not match your opponent's screen";
@@ -270,8 +300,22 @@ async function setupMatch() {
   await hub.connect();
   const info = await hub.invoke<MatchInfo>('JoinMatch', id);
   team.value = info.yourTeam;
-  opponent.value = info.players.find(p => p.team !== info.yourTeam)?.username || 'opponent';
-  game = markRaw(new Game({ seed: info.seed, bots: [false, false], difficulty: 1 }));
+  const botTeam = info.botTeam ?? -1;
+  const others = info.players.filter(p => p.username !== auth.username);
+  allies.value = others.filter(p => p.team === info.yourTeam).map(p => p.username);
+  foes.value = others.filter(p => p.team !== info.yourTeam).map(p => p.username);
+  opponent.value = foes.value.join(' and ') || 'the computer';
+  // the computer side, if there is one, is simulated on every player's machine from the same seed
+  game = markRaw(
+    new Game({ seed: info.seed, bots: [botTeam === 0, botTeam === 1], difficulty: botTeam >= 0 ? info.difficulty : 1 })
+  );
+  const v = new Voice(
+    { name: auth.username || '', team: info.yourTeam },
+    others.map(p => ({ name: p.username, team: p.team })),
+    (to, payload) => hub.send('SendSignal', id, to, payload)
+  );
+  voice.value = markRaw(v);
+  cleanups.push(() => v.close());
   session = new NetSession(
     game,
     info.yourTeam,
@@ -281,10 +325,16 @@ async function setupMatch() {
     },
     info.history
   );
-  if (!info.running && info.history.length === 0) netStatus.value = 'Waiting for the opponent to join';
+  if (!info.running && info.history.length === 0) netStatus.value = WAITING_TO_START;
   chat.value.push({
     from: 'system',
-    text: 'You are ' + TEAMS[info.yourTeam].name + ' against ' + opponent.value + '. Destroy their headquarters.',
+    text:
+      'You are ' +
+      TEAMS[info.yourTeam].name +
+      (allies.value.length ? ' with ' + allies.value.join(' and ') + ', sharing one army,' : '') +
+      ' against ' +
+      opponent.value +
+      '. Destroy their headquarters. Open your microphone above to talk.',
     at: new Date().toISOString(),
   });
 }
@@ -307,7 +357,15 @@ function attach() {
   ctl.value = controller;
   // window.gz: poke at the running game from the browser console during development
   if (import.meta.env.DEV)
-    (window as unknown as { gz: unknown }).gz = { game, ctl: controller, session, audio, LocalSession, ReplaySession };
+    (window as unknown as { gz: unknown }).gz = {
+      game,
+      ctl: controller,
+      session,
+      audio,
+      LocalSession,
+      ReplaySession,
+      voice: voice.value,
+    };
   level.value?.objectives[0]?.onStart?.(game);
 
   const resize = () => {
@@ -665,14 +723,14 @@ function onMatchEnded(m: { winnerTeam: number; reason: string; winnerUsername?: 
   const why =
     m.reason === 'forfeit'
       ? won
-        ? 'Your opponent forfeited.'
-        : 'You forfeited.'
+        ? 'The other side forfeited.'
+        : 'Your side forfeited.'
       : m.reason === 'disconnect'
         ? won
-          ? 'Your opponent dropped and did not return.'
-          : 'You were disconnected too long.'
+          ? 'The other side dropped and did not return.'
+          : 'Your side was disconnected too long.'
         : m.reason === 'timeout'
-          ? 'The match was cancelled before both players joined.'
+          ? 'The match was cancelled before every player joined.'
           : won
             ? 'The enemy command post is gone.'
             : 'Your command post fell.';
@@ -706,13 +764,16 @@ function finishSolo(res: 'won' | 'lost' | 'abandoned') {
     }, 1500);
 }
 
-function sendChat(text: string) {
-  hub.send('SendMatchChat', props.matchId, text);
+function sendChat(text: string, teamOnly: boolean) {
+  hub.send(teamOnly ? 'SendTeamChat' : 'SendMatchChat', props.matchId, text);
 }
 
 async function leave() {
   if (isNet.value && !result.value && !game.gameOver) {
-    if (!confirm('Leave the match? Your opponent wins by forfeit.')) return;
+    const question = allies.value.length
+      ? 'Leave the match? ' + allies.value.join(' and ') + ' will play on without you.'
+      : 'Leave the match? The other side wins by forfeit.';
+    if (!confirm(question)) return;
     try {
       await hub.invoke('LeaveMatch', props.matchId);
     } catch {
@@ -792,7 +853,19 @@ function continuePlaying() {
         <BattleLog v-else :game="game" :team="team" :tick="hudTick" feed />
         <TechPanel v-if="showTech && ctl" :ctl="ctl" :tick="hudTick" @close="showTech = false" />
         <ManualPanel v-if="showManual" :map="game.map" @close="showManual = false" />
-        <ChatPanel v-if="isNet" ref="chatPanel" :messages="chat" :opponent="opponent" @send="sendChat" />
+        <ChatPanel
+          v-if="isNet"
+          ref="chatPanel"
+          :messages="chat"
+          :title="chatTitle"
+          :team="team"
+          :can-choose-audience="allies.length > 0 && foes.length > 0"
+          :voice="voice?.state ?? null"
+          @send="sendChat"
+          @mic="voice?.toggleMic()"
+          @talk-to="to => voice?.setTalkTo(to)"
+          @mute="(name, muted) => voice?.setMuted(name, muted)"
+        />
         <div id="overlay" v-if="result">
           <div class="card">
             <h1>{{ result.title }}</h1>
