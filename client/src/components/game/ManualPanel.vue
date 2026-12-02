@@ -125,10 +125,15 @@ const CONTROLS: [string, string][] = [
   ['N', 'sound: effects and voice, effects only, off'],
   [
     'Double-click',
-    'on a unit: select every unit of that type on screen (tanks, squads, drones alike); on empty ground: every drone on screen',
+    'on a unit: select every unit of that type on screen (tanks, squads, drones alike); on empty ground: every drone on screen. With Ctrl held: every unit of that type on the whole map',
   ],
+  ['`', 'select your whole army, wherever it is'],
   ['G', 'form the selected drones into a swarm, or disband one'],
-  ['Ctrl+1 to 5', 'assign a group, digit to recall'],
+  [
+    'Shift+1 to 0',
+    'assign the selection to one of ten groups (Ctrl works too where the browser does not take it); the digit recalls the group, and the same digit again at once moves the camera to it',
+  ],
+  ['F1 to F4', 'go to a saved camera spot; Shift+F1 to F4 saves the view you are looking at'],
   ['W A S D, arrows, screen edge, minimap', 'move the camera'],
   ['Mouse wheel, + and -', 'zoom'],
   ['Space', 'jump to headquarters'],

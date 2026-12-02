@@ -27,6 +27,11 @@ export class Controller {
   view: View;
   formationType: FormationType = 'wedge';
   groups: Record<string, Unit[]> = {};
+  /** camera spots saved on F1 to F4 */
+  camSpots: Record<string, { x: number; y: number; z: number }> = {};
+  /** the group last recalled and when, so a second tap can jump the camera to it */
+  private lastGroup = '';
+  private lastGroupAt = 0;
   keys: Record<string, boolean> = {};
   cmdTab: 'build' | 'procure' | 'market' = 'build';
   /** next left click on the map picks the strike point (glide bomb) or the enemy building (missile) */
@@ -472,7 +477,8 @@ export class Controller {
   mouseLeave() {
     this.view.mouse.inside = false;
   }
-  doubleClick(px: number, py: number) {
+  /** `everywhere` (Ctrl held): every unit of the type on the whole map, not only those on screen */
+  doubleClick(px: number, py: number, everywhere = false) {
     if (this.view.pilot) return;
     const w = this.toWorld(px, py),
       { cam, vw, vh } = this.view,
@@ -499,7 +505,8 @@ export class Controller {
         u.team === PL &&
         !u.dead &&
         !u.def.auto &&
-        onScreen(u) &&
+        !u.carriedBy &&
+        ((everywhere && !!hit) || onScreen(u)) &&
         (hit ? u.type === hit.type : u.def.air) &&
         !holderOf(this.view, u)
     );
@@ -508,8 +515,48 @@ export class Controller {
     this.selection = g.expandSwarms(picked);
     this.view.drag = null;
     this.onMessage(
-      picked.length + ' ' + (hit ? UNITS[hit.type].label[PL] : 'drone') + (picked.length > 1 ? 's' : '') + ' selected'
+      picked.length +
+        ' ' +
+        (hit ? UNITS[hit.type].label[PL] : 'drone') +
+        (picked.length > 1 ? 's' : '') +
+        ' selected' +
+        (everywhere && hit ? ' across the map' : '')
     );
+  }
+  /** `: everything of yours that takes orders, wherever it is */
+  selectArmy() {
+    if (this.view.pilot) return;
+    const all = this.game.units.filter(
+      u => u.team === this.team && !u.dead && !u.def.auto && !u.carriedBy && !holderOf(this.view, u)
+    );
+    if (!all.length) return this.onMessage('Nothing to select');
+    this.selection = all;
+    this.onMessage('Whole army selected: ' + all.length + ' units');
+  }
+  /** a digit: recall the group; the same digit again within a moment moves the camera to it */
+  private recallGroup(k: string) {
+    const list = (this.groups[k] || []).filter(u => !u.dead);
+    if (!list.length) return;
+    const now = performance.now();
+    if (this.lastGroup === k && now - this.lastGroupAt < 400) {
+      this.centerOn(list.reduce((a, u) => a + u.x, 0) / list.length, list.reduce((a, u) => a + u.y, 0) / list.length);
+    }
+    this.lastGroup = k;
+    this.lastGroupAt = now;
+    this.selection = list;
+  }
+  /** F1 to F4 go to a saved camera spot; with Shift they save the present one */
+  private camSpot(k: string, save: boolean) {
+    const { cam, vw, vh } = this.view;
+    if (save) {
+      this.camSpots[k] = { x: cam.x + vw / (2 * cam.z), y: cam.y + vh / (2 * cam.z), z: cam.z };
+      return this.onMessage('Camera spot ' + k + ' saved');
+    }
+    const s = this.camSpots[k];
+    if (!s) return this.onMessage('No camera spot on ' + k + ' yet: Shift+' + k + ' saves this view');
+    if (this.view.pilot) return;
+    cam.z = s.z;
+    this.centerOn(s.x, s.y);
   }
   contextMenu(px: number, py: number, ctrl: boolean, shift = false) {
     if (this.view.pilot) {
@@ -863,13 +910,19 @@ export class Controller {
     else if (e.code === 'KeyE' && !this.selFactories().length) {
       if (this.selUnits().some(x => x.def.troop)) this.digIn();
     } else if (e.code === 'KeyB' && !this.selFactories().length) this.startBombard();
-    else if (/^Digit[1-5]$/.test(e.code)) {
+    else if (e.code === 'Backquote') {
+      this.selectArmy();
+      return true;
+    } else if (/^F[1-4]$/.test(e.code)) {
+      this.camSpot(e.code, e.shiftKey);
+      return true;
+    } else if (/^Digit[0-9]$/.test(e.code)) {
       const k = e.code.slice(5);
       if (e.ctrlKey || e.shiftKey) {
         this.groups[k] = this.selUnits();
-        this.onMessage('Group ' + k + ' set');
+        this.onMessage('Group ' + k + ' set: ' + this.groups[k].length + ' units');
         return true;
-      } else if (this.groups[k] && this.groups[k].length) this.selection = this.groups[k].filter(u => !u.dead);
+      } else this.recallGroup(k);
     } else {
       const idx = HOTKEYS.indexOf(e.key.toUpperCase());
       if (idx >= 0) {

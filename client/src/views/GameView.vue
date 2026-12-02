@@ -453,7 +453,7 @@ function attach() {
   on(c, 'dblclick', e => {
     if (result.value) return;
     const p = pos(e);
-    controller.doubleClick(p.x, p.y);
+    controller.doubleClick(p.x, p.y, e.ctrlKey);
   });
   on(c, 'contextmenu', e => {
     e.preventDefault();
