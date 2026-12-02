@@ -4,8 +4,11 @@
 // marks to the terrain painter).
 import { drawRelief, HillShadows } from './relief';
 
-import { fineGrain } from './ground';
+import { fineGrain, noiseBlots } from './ground';
+import { GFX } from './quality';
+import { DAY_CYCLE, NIGHT_FROM } from '../sim/constants';
 import { Particles } from './particles';
+import { Rng } from '../rng';
 import {
   UA,
   RU,
@@ -63,10 +66,18 @@ export class Renderer {
   /** visual-only effects (burning fields) kept apart from the simulation's list */
   private localFx: Effect[] = [];
   private rainSeed = 0;
+  /** the drawing's own random source for the screen shake */
+  private shakeRng = new Rng(0x5a4e);
+  /** the night: darkness with holes cut where the lights are */
+  private dark: HTMLCanvasElement;
+  private dctx: Ctx;
+  private blots: { fog: CanvasPattern; cloud: CanvasPattern } | null = null;
 
   constructor(public tc: TerrainCanvas) {
     this.fog = document.createElement('canvas');
     this.fctx = this.fog.getContext('2d')!;
+    this.dark = document.createElement('canvas');
+    this.dctx = this.dark.getContext('2d')!;
     this.mmFog = document.createElement('canvas');
     this.mmFog.width = MM_W;
     this.mmFog.height = MM_H;
@@ -83,17 +94,18 @@ export class Renderer {
     shake *= Math.min(1, v.cam.z);
     if (shake > 0) {
       cam = {
-        x: cam.x + ((Math.random() * 2 - 1) * shake) / cam.z,
-        y: cam.y + ((Math.random() * 2 - 1) * shake) / cam.z,
+        x: cam.x + ((this.shakeRng.next() * 2 - 1) * shake) / cam.z,
+        y: cam.y + ((this.shakeRng.next() * 2 - 1) * shake) / cam.z,
         z: cam.z,
       };
     }
     for (const s of g.scorches) this.tc.scorch(s.x, s.y, s.r);
     g.scorches = [];
     if (this.fog.width !== ctx.canvas.width || this.fog.height !== ctx.canvas.height) {
-      this.fog.width = ctx.canvas.width;
-      this.fog.height = ctx.canvas.height;
+      this.fog.width = this.dark.width = ctx.canvas.width;
+      this.fog.height = this.dark.height = ctx.canvas.height;
     }
+    this.fx.enabled = GFX.high;
     this.localFx = this.localFx.filter(e => (e.t += 1 / 60) < e.dur);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -691,50 +703,187 @@ export class Renderer {
   /** client-only weather and night overlays in screen space */
   private drawWeather(ctx: Ctx, g: Game, v: View, now: number) {
     const { vw, vh, dpr } = v,
-      k = g.weather.kind;
+      k = g.weather.kind,
+      high = GFX.high;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (g.isNight()) {
-      ctx.fillStyle = 'rgba(8,12,34,0.34)';
-      ctx.fillRect(0, 0, vw, vh);
+    const p = (g.gameTime + g.dayOffset) % DAY_CYCLE;
+    if (g.isNight()) this.drawNight(ctx, g, v, now);
+    else {
+      // dusk warms the light in the last minute before night; dawn is cool for the first forty seconds
+      const dusk = p > NIGHT_FROM - 60 ? (p - (NIGHT_FROM - 60)) / 60 : 0,
+        dawn = p < 40 ? 1 - p / 40 : 0;
+      if (dusk > 0 || dawn > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'soft-light';
+        ctx.fillStyle =
+          dusk > 0
+            ? 'rgba(255,128,48,' + (0.55 * dusk).toFixed(3) + ')'
+            : 'rgba(130,160,255,' + (0.5 * dawn).toFixed(3) + ')';
+        ctx.fillRect(0, 0, vw, vh);
+        ctx.restore();
+      }
+      // cloud shadows sliding over the ground on a clear day
+      if (k === 'clear' && high) this.drawBlots(ctx, v, now, 'cloud', 0.16, 0.004);
     }
     if (k === 'fog') {
-      ctx.fillStyle = 'rgba(214,218,205,0.42)';
+      ctx.fillStyle = 'rgba(214,218,205,0.34)';
       ctx.fillRect(0, 0, vw, vh);
-      const t = now / 9000;
-      ctx.fillStyle = 'rgba(230,232,224,0.12)';
-      for (let i = 0; i < 4; i++) {
-        const x = ((t * 80 + i * 300) % (vw + 400)) - 200;
-        ctx.beginPath();
-        ctx.ellipse(x, vh * (0.2 + i * 0.2), 260, 90, 0, 0, Math.PI * 2);
-        ctx.fill();
+      if (high) this.drawBlots(ctx, v, now, 'fog', 0.45, 0.01);
+      else {
+        ctx.fillStyle = 'rgba(214,218,205,0.1)';
+        ctx.fillRect(0, 0, vw, vh);
       }
     } else if (k === 'rain') {
-      ctx.fillStyle = 'rgba(40,52,64,0.16)';
+      ctx.fillStyle = 'rgba(40,52,64,0.18)';
       ctx.fillRect(0, 0, vw, vh);
-      ctx.strokeStyle = 'rgba(200,220,240,0.35)';
-      ctx.lineWidth = 1;
-      const off = (now / 4) % 40;
-      ctx.beginPath();
-      for (let i = 0; i < 90; i++) {
-        const x = ((i * 97 + this.rainSeed) % (vw + 40)) - 20,
-          y = ((i * 53 + off * (1 + (i % 3))) % (vh + 40)) - 20;
-        ctx.moveTo(x, y);
-        ctx.lineTo(x - 3, y + 14);
-      }
-      ctx.stroke();
-    } else if (k === 'snow') {
-      ctx.fillStyle = 'rgba(230,236,240,0.22)';
-      ctx.fillRect(0, 0, vw, vh);
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      const off = now / 40;
-      for (let i = 0; i < 70; i++) {
-        const x = (i * 131 + Math.sin(now / 900 + i) * 20 + vw) % vw,
-          y = (i * 71 + off * (1 + (i % 4) * 0.4)) % vh;
+      // three layers of rain: faint and short far away, long and bright close up
+      const layers = high
+        ? [
+            [80, 9, 0.5, 0.18, 1],
+            [55, 15, 0.75, 0.28, 1],
+            [30, 24, 1.1, 0.42, 1.4],
+          ]
+        : [[90, 14, 0.75, 0.32, 1]];
+      for (const [n, len, speed, alpha, width] of layers) {
+        ctx.strokeStyle = 'rgba(200,220,240,' + alpha + ')';
+        ctx.lineWidth = width;
         ctx.beginPath();
-        ctx.arc(x, y, 1 + (i % 3) * 0.6, 0, Math.PI * 2);
+        for (let i = 0; i < n; i++) {
+          const x = ((i * 97 + this.rainSeed + len * 13) % (vw + 40)) - 20,
+            y = ((i * 53 + (now * speed) / 2 + len * 31 * (i % 3)) % (vh + 40)) - 20;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x - len * 0.22, y + len);
+        }
+        ctx.stroke();
+      }
+      if (high) {
+        // drops landing
+        ctx.strokeStyle = 'rgba(210,226,240,0.3)';
+        ctx.lineWidth = 1;
+        for (let i = 0; i < 16; i++) {
+          const ph = (now / 600 + i * 0.37) % 1,
+            x = (i * 211 + 37) % vw,
+            y = (i * 137 + 91) % vh;
+          ctx.globalAlpha = 1 - ph;
+          ctx.beginPath();
+          ctx.ellipse(x, y, 2 + ph * 7, 1 + ph * 3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+    } else if (k === 'snow') {
+      ctx.fillStyle = 'rgba(230,236,240,0.2)';
+      ctx.fillRect(0, 0, vw, vh);
+      const layers = high
+        ? [
+            [80, 0.8, 0.018, 0.55, 10],
+            [50, 1.4, 0.028, 0.75, 18],
+            [25, 2.3, 0.045, 0.9, 28],
+          ]
+        : [[70, 1.3, 0.025, 0.8, 20]];
+      for (const [n, size, speed, alpha, sway] of layers) {
+        ctx.fillStyle = 'rgba(255,255,255,' + alpha + ')';
+        ctx.beginPath();
+        for (let i = 0; i < n; i++) {
+          const x = (((i * 131 + size * 97 + Math.sin(now / 1100 + i) * sway + now * speed * 0.35) % vw) + vw) % vw,
+            y = (i * 71 + size * 53 + now * speed) % vh;
+          ctx.moveTo(x + size, y);
+          ctx.arc(x, y, size, 0, Math.PI * 2);
+        }
         ctx.fill();
       }
     }
+  }
+
+  /** soft blots of noise laid over the view, fixed to the map and drifting slowly: fog banks or cloud shadows */
+  private drawBlots(ctx: Ctx, v: View, now: number, kind: 'fog' | 'cloud', alpha: number, drift: number) {
+    this.blots ||= {
+      fog: ctx.createPattern(noiseBlots(160, 4, 71, [226, 230, 222], 0.3), 'repeat')!,
+      cloud: ctx.createPattern(noiseBlots(160, 3, 83, [12, 16, 24], 0.5), 'repeat')!,
+    };
+    const pat = this.blots[kind],
+      z = v.cam.z,
+      scale = (kind === 'fog' ? 5 : 9) * z;
+    pat.setTransform(
+      new DOMMatrix().translate(-v.cam.x * z + now * drift * z * 10, -v.cam.y * z + now * drift * z * 4).scale(scale)
+    );
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, v.vw, v.vh);
+    ctx.restore();
+  }
+
+  /** night: darkness over the view, with light where fires burn, guns fire, buildings stand and vehicles drive */
+  private drawNight(ctx: Ctx, g: Game, v: View, now: number) {
+    const { vw, vh, dpr, cam } = v;
+    if (!GFX.high) {
+      ctx.fillStyle = 'rgba(8,12,34,0.34)';
+      ctx.fillRect(0, 0, vw, vh);
+      return;
+    }
+    const d = this.dctx,
+      z = cam.z,
+      PL = v.team;
+    d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    d.globalCompositeOperation = 'source-over';
+    d.clearRect(0, 0, vw, vh);
+    d.fillStyle = 'rgba(4,8,26,0.6)';
+    d.fillRect(0, 0, vw, vh);
+    const lights: { x: number; y: number; r: number; a: number }[] = [];
+    this.fx.lights(lights);
+    for (const e of g.effects) {
+      if (e.kind === 'boom') lights.push({ x: e.x, y: e.y, r: (e.r || 20) * 3.5, a: 1 - e.t / e.dur });
+      else if (e.kind === 'tracer') lights.push({ x: e.x, y: e.y, r: 28, a: 0.8 * (1 - e.t / e.dur) });
+    }
+    for (const w of g.wrecks)
+      if (w.t < 20) lights.push({ x: w.x, y: w.y, r: 46 + Math.sin(now / 120 + w.x) * 4, a: 0.7 });
+    for (const s of g.structs)
+      if (!s.dead && s.build >= 1 && !s.def.trench && !s.def.mine && (s.team === PL || s.civ || s.known[PL]))
+        lights.push({ x: s.x, y: s.y, r: s.r + 22, a: 0.45 });
+    for (const u of g.units)
+      if (
+        !u.dead &&
+        !u.def.air &&
+        !u.def.troop &&
+        !u.aboard &&
+        (u.team === PL || u.seenBy[PL]) &&
+        u.order.kind === 'move'
+      )
+        lights.push({ x: u.x + Math.cos(u.angle) * 16, y: u.y + Math.sin(u.angle) * 16, r: 30, a: 0.55 });
+    d.globalCompositeOperation = 'destination-out';
+    let n = 0;
+    for (const L of lights) {
+      if (n++ > 160) break;
+      const x = (L.x - cam.x) * z,
+        y = (L.y - cam.y) * z,
+        r = L.r * z;
+      if (x + r < 0 || y + r < 0 || x - r > vw || y - r > vh || L.a <= 0) continue;
+      const gr = d.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(0,0,0,' + Math.min(1, L.a).toFixed(3) + ')');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      d.fillStyle = gr;
+      d.beginPath();
+      d.arc(x, y, r, 0, Math.PI * 2);
+      d.fill();
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(this.dark, 0, 0);
+    ctx.restore();
+    // a vignette closes in the edges of the view
+    const vg = ctx.createRadialGradient(
+      vw / 2,
+      vh / 2,
+      Math.min(vw, vh) * 0.35,
+      vw / 2,
+      vh / 2,
+      Math.max(vw, vh) * 0.75
+    );
+    vg.addColorStop(0, 'rgba(0,0,12,0)');
+    vg.addColorStop(1, 'rgba(0,0,12,0.45)');
+    ctx.fillStyle = vg;
+    ctx.fillRect(0, 0, vw, vh);
   }
 
   /** wet low ground: a brown band along the rivers and shores while rain has turned it to mud */
@@ -807,7 +956,7 @@ export class Renderer {
   private grain: CanvasPattern | null = null;
   private drawCloseGrain(ctx: Ctx, v: View) {
     const z = v.cam.z;
-    if (z <= 1.3) return;
+    if (z <= 1.3 || !GFX.high) return;
     ctx.save();
     ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
     this.grain ||= ctx.createPattern(fineGrain(), 'repeat');
@@ -828,7 +977,8 @@ export class Renderer {
     fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fctx.globalCompositeOperation = 'source-over';
     fctx.clearRect(0, 0, vw, vh);
-    fctx.fillStyle = 'rgba(8,10,6,0.6)';
+    // unseen ground goes cool and grey, not only dark
+    fctx.fillStyle = 'rgba(16,22,30,0.6)';
     fctx.fillRect(0, 0, vw, Math.min(vh, (H_LAND - cam.y) * cam.z));
     fctx.globalCompositeOperation = 'destination-out';
     const z = cam.z;

@@ -281,6 +281,15 @@ export class Particles {
     c.restore();
   }
 
+  /** the glowing particles, as lights for the night: where, how far the light reaches, how bright */
+  lights(out: { x: number; y: number; r: number; a: number }[]) {
+    for (const p of this.ps) {
+      if (p.delay > 0 || (p.k !== K.Fire && p.k !== K.Flash)) continue;
+      const f = 1 - p.t / p.life;
+      out.push({ x: p.x, y: p.y, r: p.s * (p.k === K.Flash ? 3 : 4), a: f * (p.k === K.Flash ? 1 : 0.8) });
+    }
+  }
+
   get count() {
     return this.ps.length;
   }

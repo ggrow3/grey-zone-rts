@@ -3,6 +3,10 @@ import { UA, RU, TEAMS, STRUCTS } from '../data';
 import type { Struct, Site, Effect, Wreck, Ghost, Bridge } from '../types';
 import { hpBar } from './shapes';
 import { softShadow } from './units';
+import { Rng } from '../rng';
+
+/** the drawing's own random source: never the simulation's */
+const drawRng = new Rng(0xd4a7);
 
 export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
   if (s.def.trench || s.def.netR || s.def.mine) return;
@@ -530,11 +534,11 @@ export function drawResource(c: CanvasRenderingContext2D, rs: Site, fx: Effect[]
       c.stroke();
     }
     c.restore();
-    if (rs.burnT > 0 && Math.random() < 0.3)
+    if (rs.burnT > 0 && drawRng.next() < 0.3)
       fx.push({
         kind: 'caught',
-        x: rs.x + (Math.random() * 2 - 1) * rs.r * 0.7,
-        y: rs.y + (Math.random() * 2 - 1) * rs.r * 0.7,
+        x: rs.x + (drawRng.next() * 2 - 1) * rs.r * 0.7,
+        y: rs.y + (drawRng.next() * 2 - 1) * rs.r * 0.7,
         t: 0,
         dur: 0.9,
       });

@@ -3,7 +3,7 @@
 | Field | Value |
 |---|---|
 | Type | Story |
-| Status | In progress |
+| Status | Done |
 | Component | Drawing only: `client/src/game/terrainCanvas.ts`, `client/src/game/render/*.ts` |
 
 ## Summary
@@ -12,7 +12,7 @@ The game keeps its military-map look but is drawn with more care.
 
 The ground has texture and light: fields at angles with hedgerows, woods lit from the north-west, rivers in their
 banks, roads with edges, railways with sleepers, towns as blocks of buildings, and hills shaded with contours.
-Units, buildings, combat effects, night and weather follow in later batches.
+Units have soft shadows, light and rims; buildings show damage; explosions throw fire, sparks, debris and smoke; night is dark with real lights; rain, snow and fog fall in layers. A Low setting turns the extras off.
 
 Drawing never changes the game. The simulation's digest is the same before and after.
 
@@ -54,9 +54,20 @@ I can still read it at a glance.
 - **GZ-34-R18** (Ubiquitous) The page shall draw scorch marks with ragged edges and thrown clods.
 - **GZ-34-R19** (Ubiquitous) The page shall keep at most 700 particles at once, letting smoke go first, and shake the view less the farther it is zoomed out.
 
+### Light and weather
+
+- **GZ-34-R20** (Ubiquitous) The page shall tint ground the player's side does not see a cool grey, and the hill shadows with it.
+- **GZ-34-R21** (State-driven) While it is the last minute before night, the page shall warm the light; while it is the first forty seconds of day, cool it.
+- **GZ-34-R22** (State-driven) While it is night, the page shall darken the view and let light through where fires burn, things explode, guns fire, buildings stand and vehicles drive, with the edges of the view darker still.
+- **GZ-34-R23** (State-driven) While it rains, the page shall draw rain in three layers and drops landing; while it snows, flakes at three depths that drift; while there is fog, banks that drift over the map.
+- **GZ-34-R24** (State-driven) While the day is clear, the page shall slide faint cloud shadows over the ground.
+- **GZ-34-R25** (Ubiquitous) The page shall offer a High and a Low graphics setting in the menu, kept in the browser between games; Low shall leave out the particles, the lights at night, the weather layers, the cloud shadows, the close-up grain and the dust.
+
 ## Acceptance criteria
 
 - `npm run sim:check -- --compare` against a digest saved on main reports that the digests match (GZ-34-R1).
+- `npm run validate` finds no `Math.random` and no `g.rng` in the drawing code (`render/`, `terrainCanvas.ts`)
+  (GZ-34-R1).
 - Seen in the browser, with before and after screenshots of the base, a town close up and a hill (GZ-34-R2 to
   GZ-34-R8).
 - Script time to draw a frame in the browser (120 frames, a 1024×531 view, 4 minutes into a computer-vs-computer
@@ -68,7 +79,7 @@ I can still read it at a glance.
   | 1 | 0.39 | 0.46 | 0.56 |
   | 2.5 | 0.36 | 0.42 | 0.56 |
 
-  With 690 particles on screen at once (batch 3), a frame takes 0.98 ms of script.
+  With 690 particles on screen at once (batch 3), a frame takes 0.98 ms of script. At night with two explosions burning (batch 4), 1.05 ms on High and 0.64 ms on Low.
 
 ## Notes
 

@@ -12,6 +12,8 @@ import type { PoiKind } from '../game/types';
 import { Renderer } from '../game/render';
 import type { Mate } from '../game/render';
 import { TerrainCanvas } from '../game/terrainCanvas';
+import { loadQuality, saveQuality } from '../game/render/quality';
+import type { Quality } from '../game/render/quality';
 import type { BasemapMode } from '../game/terrainCanvas';
 import { AudioDirector } from '../game/audio';
 import { levelById } from '../game/levels';
@@ -601,6 +603,13 @@ function togglePause() {
   paused.value = session.paused;
 }
 
+const gfx = ref<Quality>(loadQuality());
+saveQuality(gfx.value);
+function cycleGfx() {
+  gfx.value = gfx.value === 'high' ? 'low' : 'high';
+  saveQuality(gfx.value);
+}
+
 function cycleBasemap() {
   const modes: BasemapMode[] = ['drawn', 'street', 'satellite'];
   basemap.value = modes[(modes.indexOf(basemap.value) + 1) % modes.length];
@@ -935,6 +944,8 @@ function continuePlaying() {
         :opponent="opponent || undefined"
         @toggle="onToggle"
         @basemap="cycleBasemap"
+        :gfx="gfx"
+        @gfx="cycleGfx"
         @leave="leave"
       />
       <div id="stage" ref="stage">

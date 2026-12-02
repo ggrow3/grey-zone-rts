@@ -41,6 +41,31 @@ export function noiseCanvas(size: number, cells: number, seed: number, alpha = 2
   return cv;
 }
 
+/** a tiling noise whose alpha is the noise: soft blots of one colour, for fog banks and cloud shadows */
+export function noiseBlots(
+  size: number,
+  cells: number,
+  seed: number,
+  rgb: [number, number, number],
+  cut = 0.45
+): HTMLCanvasElement {
+  const src = noiseCanvas(size, cells, seed);
+  const sc = src.getContext('2d')!.getImageData(0, 0, size, size).data;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const c = cv.getContext('2d')!;
+  const img = c.createImageData(size, size);
+  for (let i = 0; i < size * size; i++) {
+    const v = Math.max(0, sc[i * 4] / 255 - cut) / (1 - cut);
+    img.data[i * 4] = rgb[0];
+    img.data[i * 4 + 1] = rgb[1];
+    img.data[i * 4 + 2] = rgb[2];
+    img.data[i * 4 + 3] = Math.round(Math.min(1, v * 1.6) * 255);
+  }
+  c.putImageData(img, 0, 0);
+  return cv;
+}
+
 /** lay grain and broad patches of colour over everything painted so far */
 function paintGrain(t: Ctx) {
   t.save();

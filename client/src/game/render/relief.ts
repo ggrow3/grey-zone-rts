@@ -148,9 +148,9 @@ export class HillShadows {
           if (dx * dx + dy * dy > c.r * c.r) continue;
           const lv = T.levelAt(px, py);
           if (T.lineClear(c.x, c.y, c.lvl, px, py, lv) || g.inVision(team, px, py, lv)) continue;
-          d[i] = 8;
-          d[i + 1] = 10;
-          d[i + 2] = 6;
+          d[i] = 16;
+          d[i + 1] = 22;
+          d[i + 2] = 30;
           d[i + 3] = 153;
           this.any = true;
         }

@@ -6,6 +6,7 @@ import type { Unit } from '../types';
 import { altOf, parallaxOf } from './view';
 import type { View } from './view';
 import { shapePath, shapeDetail } from './shapes';
+import { GFX } from './quality';
 
 let shadowSprite: HTMLCanvasElement | null = null;
 /** a soft round shadow, made once and stretched under each unit */
@@ -127,7 +128,7 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
   }
   c.restore();
   // a vehicle driving off the road kicks up dust behind it
-  if (!alt && !d.troop && u.team >= 0 && u.order.kind === 'move' && !u.onRoad) {
+  if (GFX.high && !alt && !d.troop && u.team >= 0 && u.order.kind === 'move' && !u.onRoad) {
     const bx = -Math.cos(u.angle),
       by = -Math.sin(u.angle);
     c.save();

@@ -37,7 +37,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-31](GZ-31-russian-logistics.md) | Russia's deeper supply line, and a computer that buys what it can afford | 5 | 0 | 4 |
 | [GZ-32](GZ-32-high-and-low-ground.md) | High ground and low ground, and the shadows hills cast in the fog | 13 | 0 | 9 |
 | [GZ-33](GZ-33-hit-chance.md) | Direct fire hits by chance; weapons that aim better, cannot fire close, or hurt their own side | 16 | 0 | 13 |
-| [GZ-34](GZ-34-graphics.md) | Better-looking graphics in the same map style | 19 | 0 | 1 |
+| [GZ-34](GZ-34-graphics.md) | Better-looking graphics in the same map style | 25 | 0 | 1 |
 | [GZ-35](GZ-35-cars-that-get-there.md) | Civilian cars that get where they are going, and units that go round buildings | 5 | 0 | 2 |
 
 ## How a requirement is written
