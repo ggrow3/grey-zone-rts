@@ -8,6 +8,7 @@ import { fineGrain, noiseBlots } from './ground';
 import { GFX } from './quality';
 import { DAY_CYCLE, NIGHT_FROM } from '../sim/constants';
 import { Particles } from './particles';
+import { VEH } from './vehicles';
 import { Rng } from '../rng';
 import {
   UA,
@@ -106,6 +107,7 @@ export class Renderer {
       this.fog.height = this.dark.height = ctx.canvas.height;
     }
     this.fx.enabled = GFX.high;
+    VEH.cages = [!!g.upgrades[0].cages, !!g.upgrades[1].cages];
     this.localFx = this.localFx.filter(e => (e.t += 1 / 60) < e.dur);
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

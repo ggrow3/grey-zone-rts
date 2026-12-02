@@ -7,6 +7,7 @@ import { altOf, parallaxOf } from './view';
 import type { View } from './view';
 import { shapePath, shapeDetail } from './shapes';
 import { GFX } from './quality';
+import { hasArt, drawVehicle } from './vehicles';
 
 let shadowSprite: HTMLCanvasElement | null = null;
 /** a soft round shadow, made once and stretched under each unit */
@@ -161,58 +162,63 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
     c.scale(0.7, 0.7);
     c.globalAlpha = 0.5;
   }
-  c.rotate(u.angle);
-  const body =
-    u.jamT > 0 && Math.floor(u.jamT * 40) % 2 === 0 ? '#ffffff' : d.hollow ? 'rgba(90,20,24,0.5)' : team.color;
-  if (!alt) {
-    // extruded side: the same shape a little lower in a darker tone
-    c.save();
-    c.rotate(-u.angle);
-    c.translate(0, 2.5);
+  if (hasArt(u.type)) {
+    // a real vehicle or aircraft: it turns its own hull and turret
+    drawVehicle(c, u, r, now, v ? v.cam.z : 1, !!d.air, v ? v.dpr : 1);
+  } else {
     c.rotate(u.angle);
+    const body =
+      u.jamT > 0 && Math.floor(u.jamT * 40) % 2 === 0 ? '#ffffff' : d.hollow ? 'rgba(90,20,24,0.5)' : team.color;
+    if (!alt) {
+      // extruded side: the same shape a little lower in a darker tone
+      c.save();
+      c.rotate(-u.angle);
+      c.translate(0, 2.5);
+      c.rotate(u.angle);
+      shapePath(c, d.shape, r);
+      c.fillStyle = 'rgba(0,0,0,0.45)';
+      c.fill();
+      c.restore();
+    }
     shapePath(c, d.shape, r);
-    c.fillStyle = 'rgba(0,0,0,0.45)';
+    c.fillStyle = body;
     c.fill();
+    // light from the north-west whichever way the unit faces: lit on that side, shaded on the other
+    c.save();
+    c.clip();
+    const ca = Math.cos(-u.angle),
+      sa = Math.sin(-u.angle),
+      lx = (ca * -1 - sa * -1) * 0.7071,
+      ly = (sa * -1 + ca * -1) * 0.7071;
+    const lit = c.createLinearGradient(lx * r, ly * r, -lx * r, -ly * r);
+    lit.addColorStop(0, 'rgba(255,255,255,0.3)');
+    lit.addColorStop(0.5, 'rgba(255,255,255,0)');
+    lit.addColorStop(1, 'rgba(0,0,0,0.3)');
+    c.fillStyle = lit;
+    c.fillRect(-r * 1.7, -r * 1.7, r * 3.4, r * 3.4);
     c.restore();
-  }
-  shapePath(c, d.shape, r);
-  c.fillStyle = body;
-  c.fill();
-  // light from the north-west whichever way the unit faces: lit on that side, shaded on the other
-  c.save();
-  c.clip();
-  const ca = Math.cos(-u.angle),
-    sa = Math.sin(-u.angle),
-    lx = (ca * -1 - sa * -1) * 0.7071,
-    ly = (sa * -1 + ca * -1) * 0.7071;
-  const lit = c.createLinearGradient(lx * r, ly * r, -lx * r, -ly * r);
-  lit.addColorStop(0, 'rgba(255,255,255,0.3)');
-  lit.addColorStop(0.5, 'rgba(255,255,255,0)');
-  lit.addColorStop(1, 'rgba(0,0,0,0.3)');
-  c.fillStyle = lit;
-  c.fillRect(-r * 1.7, -r * 1.7, r * 3.4, r * 3.4);
-  c.restore();
-  // a dark rim under the team's edge, so a unit reads on any ground
-  shapePath(c, d.shape, r);
-  c.lineWidth = 3.4;
-  c.strokeStyle = 'rgba(8,10,6,0.7)';
-  c.stroke();
-  c.lineWidth = 1.5;
-  c.strokeStyle = team.stroke;
-  c.stroke();
-  shapeDetail(c, d.shape, r, team.stroke, u.cargo);
-  if (d.shape === 'band') {
-    c.strokeStyle = '#ffffff';
-    c.lineWidth = 2;
-    c.beginPath();
-    c.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+    // a dark rim under the team's edge, so a unit reads on any ground
+    shapePath(c, d.shape, r);
+    c.lineWidth = 3.4;
+    c.strokeStyle = 'rgba(8,10,6,0.7)';
     c.stroke();
-  }
-  if (d.kamikaze && d.dmg > 0) {
-    c.fillStyle = '#ff5a5a';
-    c.beginPath();
-    c.arc(r * 0.45, 0, Math.max(1.6, r * 0.22), 0, Math.PI * 2);
-    c.fill();
+    c.lineWidth = 1.5;
+    c.strokeStyle = team.stroke;
+    c.stroke();
+    shapeDetail(c, d.shape, r, team.stroke, u.cargo);
+    if (d.shape === 'band') {
+      c.strokeStyle = '#ffffff';
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, 0, r * 0.62, 0, Math.PI * 2);
+      c.stroke();
+    }
+    if (d.kamikaze && d.dmg > 0) {
+      c.fillStyle = '#ff5a5a';
+      c.beginPath();
+      c.arc(r * 0.45, 0, Math.max(1.6, r * 0.22), 0, Math.PI * 2);
+      c.fill();
+    }
   }
   if (u.grounded) {
     c.globalAlpha = 1;
