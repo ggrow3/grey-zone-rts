@@ -409,6 +409,13 @@ const CONTROLS: [string, string][] = [
           the target. On their own these weapons hold fire at a target with your troops beside it; order them to fire
           there and they will. A red Friendly fire alert marks where your own fire hit your own side.
         </p>
+        <h4>Woods</h4>
+        <p>
+          Squads walk through woods, and are hard to see and hit in them. Vehicles cannot: off the road a truck, IFV,
+          gun or robot steers round a wood, and a road through one stays open. A tank can be switched to Plow (R): a
+          dozer blade goes on, it drives straight through the trees, and it moves at 55% speed everywhere until it is
+          switched back to Mobile.
+        </p>
         <h4>High and low ground</h4>
         <p>
           Hills are drawn lighter, with a brown contour at their edge and a dashed one at the crest; the ground along

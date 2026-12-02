@@ -40,6 +40,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-34](GZ-34-graphics.md) | Better-looking graphics in the same map style | 25 | 0 | 1 |
 | [GZ-35](GZ-35-cars-that-get-there.md) | Civilian cars that get where they are going, and units that go round buildings | 5 | 0 | 2 |
 | [GZ-36](GZ-36-real-vehicles.md) | Units that look like real vehicles and drones | 9 | 0 | 1 |
+| [GZ-37](GZ-37-woods-and-plow.md) | Woods stop vehicles; tanks can plough through | 4 | 0 | 3 |
 
 ## How a requirement is written
 

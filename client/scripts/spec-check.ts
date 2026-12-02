@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { Game, DT, PACE, MOVE, IDLE } from '../src/game/sim';
 import type { GameOptions } from '../src/game/sim';
 import {
+  WOODS,
   ACCURACY,
   HEIGHT,
   UA,
@@ -3482,6 +3483,80 @@ check('GZ-35-R5', 'a squad sent to a point straight behind a building goes round
   });
   expect(dist(u, goal) < 30, 'it ended ' + dist(u, goal).toFixed(0) + ' from the point behind the building');
   expect(!stalled, 'it stalled against the building');
+});
+
+// ================================================================== GZ-37: woods stop vehicles; tanks can plough through
+console.log('GZ-37 woods and the plow');
+
+/** a wood with open, dry, roadless ground straight across it, and points either side */
+function acrossWood() {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const T = g.terrain;
+  for (const f of T.forestPx) {
+    const a = { x: f.x - f.r * 1.3 - 70, y: f.y },
+      b = { x: f.x + f.r * 1.3 + 70, y: f.y };
+    let clear = true;
+    for (let k = 0; k <= 40 && clear; k++) {
+      const x = a.x + ((b.x - a.x) * k) / 40;
+      if (T.onRoadAt(x, f.y) || T.inWater(x, f.y) || T.lowGround(x, f.y, 30) || T.levelAt(x, f.y) === 2) clear = false;
+      if (g.structs.some(s => !s.dead && Math.hypot(s.x - x, s.y - f.y) < s.r + 30)) clear = false;
+    }
+    if (clear) return { g, T, f, a, b };
+  }
+  throw new Error('no wood with clear ground across it');
+}
+
+check('GZ-37-R1', 'an IFV sent across a wood goes round it and gets there', () => {
+  const { g, T, a, b } = acrossWood();
+  const u = g.spawn('ifv', UA, a.x, a.y);
+  g.apply(UA, { kind: 'move', ids: [u.id], x: b.x, y: b.y, formation: 'line' });
+  let inside = false;
+  run(g, 90, () => {
+    if (T.forestAt(u.x, u.y) && !T.onRoadAt(u.x, u.y)) inside = true;
+  });
+  expect(!inside, 'the IFV drove into the wood');
+  expect(dist(u, b) < 40, 'the IFV ended ' + dist(u, b).toFixed(0) + ' from the far side');
+});
+
+check('GZ-37-R2', 'a squad walks straight through a wood', () => {
+  const { g, T, a, b } = acrossWood();
+  const u = g.spawn('infantry', UA, a.x, a.y);
+  g.apply(UA, { kind: 'move', ids: [u.id], x: b.x, y: b.y, formation: 'line' });
+  let inside = false;
+  run(g, 90, () => {
+    if (T.forestAt(u.x, u.y)) inside = true;
+  });
+  expect(inside, 'the squad never entered the wood');
+});
+
+check('GZ-37-R3', 'a tank in Plow goes through a wood, at 0.55 of its speed', () => {
+  const { g, T, a, b } = acrossWood();
+  const u = g.spawn('tank', UA, a.x, a.y);
+  g.apply(UA, { kind: 'mode', ids: [u.id], mode: 'plow' });
+  expect(g.modeOf(u) === 'plow', 'the tank is in ' + g.modeOf(u));
+  g.apply(UA, { kind: 'move', ids: [u.id], x: b.x, y: b.y, formation: 'line' });
+  let inside = false;
+  run(g, 120, () => {
+    if (T.forestAt(u.x, u.y)) inside = true;
+  });
+  expect(inside, 'the ploughing tank did not go through the wood');
+  expect(dist(u, b) < 40, 'it ended ' + dist(u, b).toFixed(0) + ' from the far side');
+  // speed on open ground, Plow against Mobile
+  const pace = (mode: string) => {
+    const h = quiet();
+    clearSquads(h, UA);
+    const t = h.spawn('tank', UA, a.x - 400, a.y);
+    if (mode === 'plow') h.apply(UA, { kind: 'mode', ids: [t.id], mode: 'plow' });
+    t.onRoad = false;
+    const x0 = t.x;
+    h.apply(UA, { kind: 'move', ids: [t.id], x: t.x - 300, y: t.y, formation: 'line' });
+    run(h, 3);
+    return Math.abs(t.x - x0);
+  };
+  const ratio = pace('plow') / pace('mobile');
+  expect(Math.abs(ratio - WOODS.plowSpeed) < 0.05, 'Plow covered ' + ratio.toFixed(2) + ' of the Mobile distance');
 });
 
 // ---------------------------------------------------------------- the result

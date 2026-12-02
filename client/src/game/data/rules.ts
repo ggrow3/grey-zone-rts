@@ -170,6 +170,14 @@ export const ACCURACY = {
   warnEvery: 12,
 };
 
+/** woods stop vehicles off the road: they go round. A tank in Plow posture goes through at `plowSpeed` of its speed
+ * (everywhere, not only in the woods). Squads walk through woods as always */
+export const WOODS = {
+  plowSpeed: 0.55,
+  /** how far ahead a vehicle looks for woods to steer round */
+  look: 70,
+};
+
 export const SUPPLY = {
   vehicleMax: 100,
   driveUse: 0.4,

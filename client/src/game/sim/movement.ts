@@ -1,6 +1,6 @@
 // Movement: routing along roads, stepping toward a goal with stall detection, rivers crossed only at bridges,
 // and keeping ground units and buildings apart.
-import { HEIGHT, PILOT, FOOD, SUPPLY, FUEL_USERS } from '../data';
+import { WOODS, HEIGHT, PILOT, FOOD, SUPPLY, FUEL_USERS } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, clamp, datan2 } from '../dmath';
 import type { Unit, Pt } from '../types';
@@ -88,9 +88,12 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
     dy = ty - u.y;
   const dd = hyp(dx, dy);
   if (dd < 0.5) return;
-  // a building in the way: go round it along its edge, on the side that turns least from the goal
+  // a building in the way, or a wood in a vehicle's way: go round it along its edge, on the side that turns least
+  // from the goal
   if (!u.def.air) {
-    const s = blockingStruct(g, u, dx / dd, dy / dd, Math.min(dd, 60), tx, ty);
+    const s =
+      blockingStruct(g, u, dx / dd, dy / dd, Math.min(dd, 60), tx, ty) ||
+      (woodsStop(g, u) ? blockingWood(g, u, dx / dd, dy / dd, Math.min(dd, WOODS.look), tx, ty) : null);
     if (s) {
       const ox = u.x - s.x,
         oy = u.y - s.y,
@@ -125,6 +128,29 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
     u.rations = Math.max(0, (u.rations ?? SUPPLY.vehicleMax) - SUPPLY.driveUse * dt);
   const nx = u.x + (dx / dd) * step,
     ny = u.y + (dy / dd) * step;
+  // woods stop a vehicle off the road: it slides along the edge instead of driving in
+  if (woodsStop(g, u) && !g.terrain.onRoadAt(nx, ny) && !g.terrain.forestAt(u.x, u.y)) {
+    const f = g.terrain.forestAt(nx, ny);
+    if (f) {
+      const ox = u.x - f.x,
+        oy = u.y - f.y,
+        ol = hyp(ox, oy) || 1;
+      let sx = -oy / ol,
+        sy = ox / ol;
+      if (sx * dx + sy * dy < 0) {
+        sx = -sx;
+        sy = -sy;
+      }
+      const px = u.x + sx * step,
+        py = u.y + sy * step;
+      if (!g.terrain.forestAt(px, py)) {
+        u.x = px;
+        u.y = py;
+        u.angle = datan2(sy, sx);
+      }
+      return;
+    }
+  }
   if (!u.def.air) {
     const blk = g.terrain.waterBlock(u.x, u.y, nx, ny, g.bridgeState);
     if (blk) {
@@ -175,6 +201,31 @@ function blockingStruct(g: Game, u: Unit, ux: number, uy: number, ahead: number,
     if (side < s.r + u.def.r + 4 && t < bt) {
       bt = t;
       best = s;
+    }
+  }
+  return best;
+}
+
+/** woods stop this unit: a ground vehicle off the road, unless it is a tank ploughing through */
+export function woodsStop(g: Game, u: Unit): boolean {
+  return !u.def.air && !u.def.troop && !u.onRoad && g.modeOf(u) !== 'plow';
+}
+
+/** the nearest wood across the next `ahead` of a vehicle's way, unless it is inside one already or going into one */
+function blockingWood(g: Game, u: Unit, ux: number, uy: number, ahead: number, tx: number, ty: number) {
+  if (g.terrain.forestAt(u.x, u.y) || g.terrain.forestAt(tx, ty)) return null;
+  let best = null as null | { x: number; y: number; r: number },
+    bt = Infinity;
+  for (const f of g.terrain.forestPx) {
+    const rr = f.r * 1.3,
+      rx = f.x - u.x,
+      ry = f.y - u.y,
+      t = rx * ux + ry * uy;
+    if (t <= 0 || t > ahead + rr) continue;
+    const side = Math.abs(rx * uy - ry * ux);
+    if (side < rr + u.def.r + 4 && t < bt) {
+      bt = t;
+      best = { x: f.x, y: f.y, r: rr };
     }
   }
   return best;

@@ -624,6 +624,17 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
   c.save();
   c.rotate(hull.a);
   c.drawImage(hs.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+  // a tank ploughing: a dozer blade across its front
+  if (u.mode === 'plow') {
+    const bx = r * 1.0,
+      bw = r * 0.62;
+    c.fillStyle = '#3b3d36';
+    c.fillRect(bx, -bw, r * 0.14, bw * 2);
+    c.fillStyle = '#8a8a80';
+    c.fillRect(bx + r * 0.1, -bw, r * 0.05, bw * 2);
+    c.fillStyle = '#2a2b26';
+    for (let k = -bw; k < bw; k += r * 0.16) c.fillRect(bx + r * 0.14, k, r * 0.06, r * 0.08);
+  }
   if (model.turret || model.live) {
     c.translate((model.pivot || 0) * r, 0);
     c.rotate(u.angle - hull.a);
