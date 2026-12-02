@@ -13,7 +13,7 @@ export const level02: Level = {
   blurb:
     'Drones are most of your army. Build FPVs, put a Mavic up to see, set postures, strike what you see, bind a swarm, guard the substation, fly a drone yourself, and stand up air defense before the Geran waves.',
   concepts: [
-    'Drone works and heat',
+    'The drone works',
     'Operators and control range',
     'Recon before strike',
     'Postures: hunt, hold, guard, low',

@@ -837,7 +837,6 @@ export function enqueue(g: Game, team: number, fac: Struct, type: string) {
     );
   if (def.cap && g.typeCount(team, type) >= def.cap)
     return g.notify(team, 'No more ' + def.label[team] + 's available: at most ' + def.cap + ' squads');
-  if (def.air && fac.overheated) g.notify(team, 'Works overheated: the drone joins the backlog until it cools');
   g.funds[team] -= def.cost;
   // a squad marches out with a full pack drawn from the larder
   if (def.troop) g.food[team] -= FOOD.rations;
@@ -895,7 +894,7 @@ function launchDeepStrike(g: Game, team: number) {
   if (g.deepT > 0) return g.notify(team, 'Deep strike crews preparing: ' + Math.ceil(g.deepT) + ' s');
   if (g.deepPending) return g.notify(team, 'A deep strike is already in the air');
   const li = g.units.find(u => !u.dead && u.team === UA && u.type === 'liutyi' && u.order.kind !== 'attack');
-  if (!li) return g.notify(team, 'Needs an idle Liutyi: build one at the launch site');
+  if (!li) return g.notify(team, 'Needs an idle Liutyi: build one at the drone works (Launch rails)');
   if (g.funds[UA] < STRIKES.deep.cost) return g.notify(team, 'A deep strike costs ' + STRIKES.deep.cost + ' funds');
   g.funds[UA] -= STRIKES.deep.cost;
   g.deepT = STRIKES.deep.cooldown;

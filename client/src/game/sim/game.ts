@@ -594,8 +594,6 @@ export class Game {
       seenBy: [true, true],
       // the other side learns of it when it sees it; everyone knows where the headquarters are
       known: this.allKnown || type === 'hq' ? [true, true] : [team === UA, team === RU],
-      heat: 0,
-      overheated: false,
     };
     // a building that draws power has none until its grid has been worked out, at most half a second later
     if (def.demand) s.pow = 0;
@@ -626,8 +624,6 @@ export class Game {
       seenBy: [true, true],
       known: [true, true],
       lastHitBy: -1,
-      heat: 0,
-      overheated: false,
     };
     this.byId.set(s.id, s);
     return s;
@@ -948,7 +944,7 @@ export class Game {
     }
     for (const st of this.structs) {
       if (st.dead || st.team !== u.team) continue;
-      if (!(st.type === 'hq' || st.type === 'droneWorks' || st.type === 'launchSite')) continue;
+      if (!(st.type === 'hq' || st.type === 'droneWorks')) continue;
       const dd = dist(u, st);
       if (dd < bd) {
         bd = dd;

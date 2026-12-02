@@ -165,8 +165,6 @@ export interface Struct {
   /** a minefield: charges left, and how long a robot has been at work lifting the next */
   charges?: number;
   clearT?: number;
-  heat: number;
-  overheated: boolean;
   civ?: boolean;
   nation?: number;
   lastHitBy?: number;

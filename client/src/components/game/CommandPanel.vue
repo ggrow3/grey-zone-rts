@@ -122,16 +122,6 @@ function setTab(t: 'build' | 'procure') {
               :style="{ width: clamp((fac.progress / UNITS[type].time) * 100, 0, 100).toFixed(0) + '%' }"
             />
           </div>
-          <template v-if="fac.def.heatPer">
-            <span class="heat" :title="'Production heat ' + Math.round(fac.heat) + '%'"
-              ><i
-                :style="{
-                  width: Math.round(fac.heat) + '%',
-                  background: fac.overheated ? 'var(--ru)' : fac.heat > 70 ? 'var(--warn)' : 'var(--ok)',
-                }"
-            /></span>
-            <span class="hint">{{ fac.overheated ? 'overheated' : 'heat ' + Math.round(fac.heat) + '%' }}</span>
-          </template>
           <span class="hint"
             >{{ fac.queue.length ? fac.queue.length + ' in queue' : 'Queue empty' }} · Shift-click for 5</span
           >

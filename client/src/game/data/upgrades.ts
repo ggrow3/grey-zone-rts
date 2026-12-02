@@ -62,7 +62,7 @@ export const UPGRADES: Record<string, UpgradeDef> = {
   },
   repeaters: {
     label: 'Signal repeaters',
-    desc: 'FPV and interceptor hunting radius +120',
+    desc: 'Every drone that hunts by itself looks 120 farther for targets',
     cost: 700,
     branch: 'Links',
     tier: 1,

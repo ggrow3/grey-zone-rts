@@ -330,19 +330,6 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct) {
       c.lineTo(r * 0.5, 0);
       c.stroke();
       break;
-    case 'launchSite':
-      c.fillRect(-r, -r * 0.6, r * 2, r * 1.2);
-      c.strokeRect(-r, -r * 0.6, r * 2, r * 1.2);
-      c.beginPath();
-      c.moveTo(-r * 0.7, r * 0.3);
-      c.lineTo(r * 0.7, -r * 0.3);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(r * 0.3, -r * 0.3);
-      c.lineTo(r * 0.7, -r * 0.3);
-      c.lineTo(r * 0.7, r * 0.05);
-      c.stroke();
-      break;
     case 'net': {
       const nr = s.def.netR!;
       c.save();

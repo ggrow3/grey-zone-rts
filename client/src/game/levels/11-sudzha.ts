@@ -109,7 +109,7 @@ export const level11: Level = {
     },
     {
       title: 'Sudzha',
-      text: "The net stops FPVs, not bombers, not glide bombs: an F-16 KAB from the Build tab (500) or a heavy bomber from the works (V) clears the trenches, and the air defense vehicle is a job for a Liutyi or the robots' guns. Then capture the town. The Kursk group wakes up when you do.",
+      text: "The net stops FPVs, not bombers, not glide bombs: an F-16 KAB from the Build tab (500) or a heavy bomber from the works (B) clears the trenches, and the air defense vehicle is a job for a Liutyi or the robots' guns. Then capture the town. The Kursk group wakes up when you do.",
       done: townOwned('Sudzha', UA),
       marker: town('Sudzha'),
     },

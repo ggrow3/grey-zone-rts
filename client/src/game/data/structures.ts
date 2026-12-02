@@ -17,9 +17,6 @@ export interface StructDef {
   power?: number;
   /** a pylon: conducts farther than a building and needs no headquarters or town nearby */
   pylon?: boolean;
-  /** production heat added per drone built, and heat shed per second; at 100 the works overheats */
-  heatPer?: number;
-  cool?: number;
   /** jamming radius */
   jam?: number;
   /** anti-drone net radius */

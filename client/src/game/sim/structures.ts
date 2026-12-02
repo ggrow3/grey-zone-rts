@@ -1,4 +1,4 @@
-// Buildings each tick: construction, production queues and works heat, repair near workshops, hospitals,
+// Buildings each tick: construction, production queues, repair near workshops, hospitals,
 // anti-drone nets, and jamming.
 import { UA, UNITS } from '../data';
 import { dist } from '../dmath';
@@ -19,27 +19,12 @@ export function updateStruct(g: Game, s: Struct, dt: number) {
     }
     return;
   }
-  if (s.def.heatPer) {
-    s.heat = Math.max(0, s.heat - (s.def.cool || 0) * dt);
-    if (s.overheated && s.heat < 35) {
-      s.overheated = false;
-      g.notify(s.team, s.def.label + ' cooled down: backlog moving');
-    }
-  }
   if (s.queue.length) {
     const d = UNITS[s.queue[0]];
-    if (!(s.overheated && d.air)) s.progress += dt * (s.pow ?? 1);
+    s.progress += dt * (s.pow ?? 1);
     if (s.progress >= d.time) {
       s.progress = 0;
       spawnFromFactory(g, s, s.queue.shift()!);
-      if (s.def.heatPer && d.air) {
-        s.heat += s.def.heatPer;
-        if (s.heat >= 100) {
-          s.heat = 100;
-          s.overheated = true;
-          g.notify(s.team, s.def.label + ' overheated: production backlog until it cools');
-        }
-      }
     }
   }
 }

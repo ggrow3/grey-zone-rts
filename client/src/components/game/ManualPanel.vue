@@ -80,7 +80,10 @@ const CONTROLS: [string, string][] = [
   ['Left-drag', 'select units'],
   ['Right-click', 'move, attack, or set a factory rally point'],
   ['Shift+right-click', 'queue a waypoint: units go there after finishing their current move, as many as you like'],
-  ['Z X C V B', 'produce from the selected factory'],
+  [
+    'Z X C V B H J U I',
+    'with one factory selected: produce the first to ninth thing on its list. With units selected the same letters are orders (X patrol, B fire, H mines, J smoke, U dismount, I stow or launch)',
+  ],
   [
     'Y',
     'take the sticks of the selected drone: it flies to your cursor, left-click attacks a target (or dives a kamikaze drone onto a point), right-click lets go, Y or Esc hands the drone back',
@@ -220,7 +223,6 @@ const CONTROLS: [string, string][] = [
                   d.netR ? 'net ' + d.netR : '',
                   d.heal ? 'heals ' + d.heal : '',
                   d.power ? 'charges ' + d.power + ' drones' : '',
-                  d.heatPer ? 'heats ' + d.heatPer + ' per drone' : '',
                 ]
                   .filter(Boolean)
                   .join(' · ')
