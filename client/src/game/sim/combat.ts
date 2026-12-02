@@ -105,7 +105,8 @@ export function fireAt(g: Game, u: Unit, t: Entity) {
         (d.troop ? COVER[u.cover || 'open'].give * g.rationMul(u) : 1) *
         g.moraleMul(u) *
         (1 + 0.06 * rankOf(u)) *
-        (u.grief && u.grief > 0 ? 0.8 : 1),
+        (u.grief && u.grief > 0 ? 0.8 : 1) *
+        g.slopeMul(u, t),
       d.splash || 0
     );
   }

@@ -130,6 +130,27 @@ export const TRADE = {
   ] as string[][],
 };
 
+/** high and low ground: the map is three levels (0 low ground by the water, 1 ground, 2 high ground on the hills),
+ * held on a grid of `cell`-wide squares. A hill between two points blocks the line of sight unless one of them is on
+ * high ground or in the air. High ground sees and shoots farther and hits harder downhill; climbing off the road onto
+ * a hill is slow; low ground sees less far */
+export const HEIGHT = {
+  cell: 40,
+  /** how close to a river or a reservoir shore the ground is low */
+  lowR: 90,
+  /** sight from high ground and from low ground, as a share of the usual */
+  sightHigh: 1.3,
+  sightLow: 0.85,
+  /** direct fire from high ground reaches this much farther; downhill it hits this much harder, uphill this much softer */
+  rangeHigh: 1.15,
+  downhill: 1.15,
+  uphill: 0.85,
+  /** a ground unit off the road with higher ground one square ahead moves at this share of its speed */
+  climb: 0.8,
+  /** the level an airborne drone counts as: above every hill */
+  air: 3,
+};
+
 export const SUPPLY = {
   vehicleMax: 100,
   driveUse: 0.4,

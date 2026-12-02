@@ -2,6 +2,7 @@
 // `render()` is the list of passes in the order they are painted; each pass is a method below.
 // Everything here is visual only: it reads the game and never changes it (except handing scorch
 // marks to the terrain painter).
+import { drawRelief, HillShadows } from './relief';
 import {
   UA,
   RU,
@@ -50,6 +51,8 @@ function dashedCircle(ctx: Ctx, x: number, y: number, r: number, dash: number[],
 export class Renderer {
   private fog: HTMLCanvasElement;
   private fctx: Ctx;
+  /** the ground hills hide from the player's side, laid over the fog */
+  private shadows = new HillShadows();
   private mmFog: HTMLCanvasElement;
   private mmFogCtx: Ctx;
   /** visual-only effects (burning fields) kept apart from the simulation's list */
@@ -129,6 +132,8 @@ export class Renderer {
     ctx.drawImage(this.tc.terrain, 0, 0);
     if (this.tc.basemap && this.tc.basemapTiles > 0) {
       ctx.drawImage(this.tc.basemap, 0, 0);
+      // the tiles cover the painted hills: draw them again on top
+      drawRelief(ctx, g.terrain);
       poly(ctx, g.map, g.map.border, false);
       ctx.strokeStyle = 'rgba(193,18,31,0.85)';
       ctx.lineWidth = 3;
@@ -793,6 +798,9 @@ export class Renderer {
       fctx.arc(x, y, r, 0, Math.PI * 2);
       fctx.fill();
     }
+    // inside the circles, the ground a hill hides from every eye stays dark
+    this.shadows.update(g, v.team, performance.now());
+    this.shadows.draw(fctx, -cam.x * z, -cam.y * z, z, z);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.fog, 0, 0);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -853,6 +861,8 @@ export class Renderer {
       f.arc(vs.x * sx, vs.y * sy, Math.max(2, vs.r * sx), 0, Math.PI * 2);
       f.fill();
     }
+    this.shadows.update(g, PL, performance.now());
+    this.shadows.draw(f, 0, 0, sx, sy);
     mmctx.drawImage(this.mmFog, 0, 0);
     // enemy columns announced to you: an arrow from where they set out to where they are going
     for (const inc of g.incoming) {

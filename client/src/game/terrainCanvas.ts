@@ -1,6 +1,7 @@
 // The painted map (fields, forests, rivers, roads, towns, border) and the optional real map tiles under it.
 // Visual only: uses its own seeded random so it never touches the simulation's RNG.
 import { W, H, H_LAND, MM_W, MM_H, MAP_SCALE, px } from './map';
+import { drawRelief } from './render/relief';
 import type { LatLon, WorldMap } from './map';
 import { getTerrain } from './terrain';
 import { Rng } from './rng';
@@ -155,6 +156,8 @@ export class TerrainCanvas {
         t.fill();
       }
     }
+    // high and low ground
+    drawRelief(t, T);
     // water, roads, rails, bridges
     t.lineCap = 'round';
     t.lineJoin = 'round';

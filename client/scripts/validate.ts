@@ -27,6 +27,8 @@ import {
   FUEL_USERS,
 } from '../src/game/data';
 import { MAPS } from '../src/game/maps';
+import { getTerrain } from '../src/game/terrain';
+import { W, H } from '../src/game/map';
 import { SHAPES } from '../src/game/render/shapes';
 import { LEVELS } from '../src/game/levels';
 import { Game, DT } from '../src/game/sim';
@@ -109,6 +111,16 @@ for (const [id, m] of Object.entries(MAPS)) {
   if (m.geo(m.bounds.lat0, m.bounds.lon0).y < m.geo(m.bounds.lat1, m.bounds.lon1).y)
     bad(at + ': lat0 must be the southern edge');
   if (m.hq[0].y < m.hq[1].y) bad(at + ': Ukraine must be the southern side (its city below the Russian one)');
+  // hills: on the map, out of the water, and not under a headquarters
+  const T = getTerrain(m);
+  for (const h of T.hillPx) {
+    const where = at + ': the hill at ' + Math.round(h.a.x) + ', ' + Math.round(h.a.y);
+    for (const p of [h.a, h.b]) {
+      if (p.x - h.r < 0 || p.y - h.r < 0 || p.x + h.r > W || p.y + h.r > H) bad(where + ' runs off the map');
+      if (T.inWater(p.x, p.y) || T.riverDist(p.x, p.y) < h.r) bad(where + ' is in the water');
+      for (const hq of m.hq) if (Math.hypot(hq.x - p.x, hq.y - p.y) < h.r + 100) bad(where + ' covers a headquarters');
+    }
+  }
 }
 
 // ---------------------------------------------------------------- research and postures

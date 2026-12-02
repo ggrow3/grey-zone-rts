@@ -13,6 +13,8 @@ export const W = Math.round(3600 * MAP_SCALE),
 export const px = (v: number) => v * MAP_SCALE;
 
 export type LatLon = [number, number];
+/** a hill, [lat, lon, radius], or a ridge, [[lat, lon], [lat, lon], half-width]; sizes in the old pixel scale, like forests */
+export type Hill = [number, number, number] | [LatLon, LatLon, number];
 export interface Pt {
   x: number;
   y: number;
@@ -42,6 +44,8 @@ export interface MapData {
   railways: LatLon[][];
   /** woods: [lat, lon, radius] */
   forests: [number, number, number][];
+  /** high ground: hills and ridges (the ground by rivers and reservoirs is low ground on its own) */
+  hills?: Hill[];
   /** gas and wheat sites: [kind, name, lat, lon, starting owner (0 Ukraine, 1 Russia, -1 neutral)]; a gas site named ...depot or ...station pays 2.4 times more */
   resources: ['gas' | 'wheat', string, number, number, number][];
   /** gas flows to the headquarters along these; `pumps` are indexes into `pts` where the pumping stations stand */
@@ -83,6 +87,7 @@ export class WorldMap {
   readonly roads: MapData['roads'];
   readonly railways: LatLon[][];
   readonly forests: MapData['forests'];
+  readonly hills: Hill[];
   readonly resources: MapData['resources'];
   readonly pipelines: MapData['pipelines'];
   readonly towns: MapData['towns'];
@@ -114,6 +119,7 @@ export class WorldMap {
     this.roads = d.roads;
     this.railways = d.railways;
     this.forests = d.forests;
+    this.hills = d.hills || [];
     this.resources = d.resources;
     this.pipelines = d.pipelines;
     this.towns = d.towns;

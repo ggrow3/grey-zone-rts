@@ -332,6 +332,22 @@ export const KHARKIV_MAP: MapData = {
     [50.25, 35.8, 30],
     [50.02, 36.6, 30],
   ],
+  // high ground: hills [lat, lon, radius] and ridges [[lat, lon], [lat, lon], half-width]. The ground along the
+  // rivers is low on its own. One ridge across the middle, a hill by each flank town, one behind each front
+  hills: [
+    // the Lyptsi ridge between Kozacha Lopan, Zhuravlyovka and Lyptsi
+    [[50.25, 36.34], [50.26, 36.52], 46],
+    // the high right bank of the Donets west of Vovchansk
+    [50.22, 36.78, 95],
+    // the hills west of Zolochiv
+    [50.33, 35.85, 95],
+    // the heights south of Shebekino
+    [50.5, 36.85, 95],
+    // behind the Ukrainian front, north of Kharkiv
+    [50.08, 36.6, 95],
+    // behind the Russian front, south of Belgorod
+    [50.48, 36.5, 95],
+  ],
   // [kind, name, lat, lon, starting owner: 0 Ukraine, 1 Russia, -1 neutral]
   resources: [
     ['gas', 'Gas wells', 49.72, 36.45, 0],

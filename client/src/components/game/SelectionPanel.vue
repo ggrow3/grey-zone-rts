@@ -15,6 +15,7 @@ import {
   UPGRADES_TO,
   KITS,
   KIT_TYPES,
+  HEIGHT,
 } from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
@@ -159,6 +160,28 @@ function unitRows(e: Unit): [string, string][] {
         : cv === 'urban'
           ? 'in a town: hidden beyond 220, drones -55%'
           : 'IN THE OPEN: seen from anywhere, drones +45%, 6 s radar exposure. Move into the trees',
+    ]);
+  }
+  // high and low ground, for anything standing on it
+  if (!d.air || e.landed || e.grounded) {
+    const lv = G.terrain.levelAt(e.x, e.y),
+      pct = (k: number) => Math.round(Math.abs(k - 1) * 100) + '%',
+      fires = !!d.range && !d.indirect;
+    rows.push([
+      'Ground',
+      lv === 2
+        ? 'high ground: sees ' +
+          pct(HEIGHT.sightHigh) +
+          ' farther and over hills' +
+          (fires
+            ? ', fires ' + pct(HEIGHT.rangeHigh) + ' farther and ' + pct(HEIGHT.downhill) + ' harder downhill'
+            : '')
+        : lv === 0
+          ? 'low ground by the water: sees ' +
+            pct(HEIGHT.sightLow) +
+            ' less far' +
+            (fires ? ', ' + pct(HEIGHT.uphill) + ' softer firing uphill' : '')
+          : 'level ground: a hill between hides you and the enemy from each other',
     ]);
   }
   if (e.callsign)

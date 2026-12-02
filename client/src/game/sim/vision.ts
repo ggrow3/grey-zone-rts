@@ -16,22 +16,27 @@ export function computeVision(g: Game) {
         x: u.x,
         y: u.y,
         r: g.visionR(u) * blind,
+        lvl: g.levelOf(u),
         deep: low || undefined,
         kz: g.isKillZoneDrone(u) || undefined,
       });
     }
   for (const s of g.structs)
-    if (!s.dead && s.build >= 1 && s.team >= 0)
+    if (!s.dead && s.build >= 1 && s.team >= 0) {
+      const lvl = g.terrain.levelAt(s.x, s.y);
       g.vision[s.team].push({
         x: s.x,
         y: s.y,
+        lvl,
         r:
           s.def.vision *
+          g.heightSight(lvl) *
           g.visMul(s.team) *
           g.visionMul(null) *
           (g.isNight() && s.type === 'radar' ? 1.4 : 1) *
           (s.type === 'radar' ? 0.3 + 0.7 * (s.pow ?? 1) : 1),
       });
+    }
   for (const u of g.units) {
     if (u.dead) continue;
     if (u.aboard) {
@@ -50,8 +55,10 @@ export function computeVision(g: Game) {
     // smoke hides everything on the ground inside it from all but the closest eyes
     if (g.smokes.length && !u.def.air && g.inSmoke(u.x, u.y))
       hid = hid ? Math.min(hid, SMOKE.seenWithin) : SMOKE.seenWithin;
-    u.seenBy[UA] = u.team === UA || (hid ? g.inVisionClose(UA, u.x, u.y, hid) : g.inVision(UA, u.x, u.y));
-    u.seenBy[RU] = u.team === RU || (hid ? g.inVisionClose(RU, u.x, u.y, hid) : g.inVision(RU, u.x, u.y));
+    // a hill between hides it, unless it flies
+    const lvl = g.levelOf(u);
+    u.seenBy[UA] = u.team === UA || (hid ? g.inVisionClose(UA, u.x, u.y, hid, lvl) : g.inVision(UA, u.x, u.y, lvl));
+    u.seenBy[RU] = u.team === RU || (hid ? g.inVisionClose(RU, u.x, u.y, hid, lvl) : g.inVision(RU, u.x, u.y, lvl));
     // counter-battery: a gun that just fired, a jammer that is emitting, or a radar that is on is caught by any enemy radar post within 900
     if (((u.revealT && u.revealT > 0) || g.emitting(u)) && u.team >= 0) {
       const E = 1 - u.team;

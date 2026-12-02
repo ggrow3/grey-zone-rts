@@ -1,6 +1,15 @@
 import { UA } from '../data';
 import type { Level } from './types';
+import type { Game } from '../sim/game';
 import { at, hqOf, inMode, own, piloting, ring, substation, town, unitsNear } from './helpers';
+
+/** the hill nearest the Ukrainian headquarters, for the high-ground objective */
+function nearestHill(g: Game): { x: number; y: number } | null {
+  const hq = hqOf(g, UA);
+  const hills = g.terrain.hillPx.map(h => ({ x: (h.a.x + h.b.x) / 2, y: (h.a.y + h.b.y) / 2 }));
+  hills.sort((p, q) => Math.hypot(p.x - hq.x, p.y - hq.y) - Math.hypot(q.x - hq.x, q.y - hq.y));
+  return hills[0] || null;
+}
 
 export const level02: Level = {
   id: 'eyes',
@@ -16,6 +25,7 @@ export const level02: Level = {
     'The drone works',
     'Operators and control range',
     'Recon before strike',
+    'High and low ground',
     'Postures: hunt, hold, guard, low',
     'Swarms',
     'Pilot mode',
@@ -54,6 +64,15 @@ export const level02: Level = {
       text: 'Queue a Mavic recon quad (C at the drone works), select it, and send it north toward Lyptsi. Artillery and kamikaze drones can only hit what your side can see.',
       done: g => g.units.some(u => u.team === UA && u.type === 'mavic' && !u.dead && u.y < at(g, 'Lyptsi').y + 60),
       marker: town('Lyptsi'),
+    },
+    {
+      title: 'High ground',
+      text: 'Hills are drawn lighter with a brown contour. A squad on a hill sees 30% farther and over other hills; down by the rivers it sees less. A hill between two units hides each from the other unless one stands on it or flies: the dark wedges in the fog behind hills are ground nobody of yours can see. Walk a squad onto the hill marked east of the city (off the road the last climb is slow) and watch the fog open.',
+      done: g => g.units.some(u => u.team === UA && !u.dead && !!u.def.troop && g.terrain.levelAt(u.x, u.y) === 2),
+      marker: g => {
+        const h = nearestHill(g);
+        return h ? ring(h, 120) : null;
+      },
     },
     {
       title: 'Hold, do not hunt',

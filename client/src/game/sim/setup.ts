@@ -70,7 +70,11 @@ export function setup(g: Game) {
   const ua = map.hq[UA],
     ru = map.hq[RU];
   for (const T of [UA, RU])
-    if (g.isBot[T]) g.bots[T] = makeBot(T, T === RU ? { x: ru.x, y: ru.y + 230 } : { x: ua.x, y: ua.y - 230 });
+    if (g.isBot[T]) {
+      // the computer gathers its columns in front of its headquarters, on a hill if one is near
+      const st = T === RU ? { x: ru.x, y: ru.y + 230 } : { x: ua.x, y: ua.y - 230 };
+      g.bots[T] = makeBot(T, g.terrain.nearestHigh(st, 250) || st);
+    }
   const S = (type: string, team: number, x: number, y: number) => g.structs.push(g.makeStruct(type, team, x, y, true));
 
   // the Ukrainian base, its front facing north
