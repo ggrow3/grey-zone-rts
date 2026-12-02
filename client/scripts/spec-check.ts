@@ -13,7 +13,7 @@ import type { GameOptions } from '../src/game/sim';
 import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD, SNOW, MUD } from '../src/game/data';
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
-import { applyDamage, killUnit } from '../src/game/sim/combat';
+import { applyDamage, killUnit, damageArea } from '../src/game/sim/combat';
 import { powerLinked } from '../src/game/sim/economy';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
@@ -1559,6 +1559,130 @@ check('GZ-19-R16', 'a grain truck from a field with a silo brings 200 rations', 
     if (truck.dead && !gain) gain = g.food[UA] - larder;
   });
   expect(truck.dead && near(gain, 200, 8), 'the larder gained ' + gain.toFixed(0));
+});
+
+// ================================================================== GZ-20 squads ride IFVs
+console.log('GZ-20 squads ride IFVs');
+
+/** a squad and an IFV on open ground north of the headquarters, the squad `gap` to the north of the vehicle (no river between) */
+function squadAndIfv(gap = 120) {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const ifv = g.spawn('ifv', UA, hq.x, hq.y - 600);
+  const a = g.spawn('infantry', UA, hq.x, hq.y - 600 - gap);
+  run(g, 0.2);
+  return { g, a, ifv, hq };
+}
+/** the same, with the squad already inside */
+function mounted() {
+  const s = squadAndIfv(30);
+  s.g.apply(UA, { kind: 'board', ids: [s.a.id], targetId: s.ifv.id });
+  run(s.g, 3);
+  return s;
+}
+/** what a unit rides in, as the compiler cannot narrow it */
+const ridingIn = (u: Unit): unknown => u.aboard;
+
+check('GZ-20-R1, GZ-20-R2', 'a squad ordered to board walks to the IFV and gets in', () => {
+  const { g, a, ifv } = squadAndIfv();
+  expect(is(UNITS.ifv.seats!, 1), 'an IFV has ' + UNITS.ifv.seats + ' seats');
+  g.apply(UA, { kind: 'board', ids: [a.id], targetId: ifv.id });
+  expect(a.boarding === ifv && !a.aboard, 'it is not walking to the vehicle');
+  run(g, 6);
+  expect(ridingIn(a) === ifv && is(ifv.riders!, 1), 'it is not aboard: ' + dist(a, ifv).toFixed(0) + ' away');
+});
+
+check('GZ-20-R3', 'a full vehicle, a vehicle with no seats and an enemy vehicle take nobody', () => {
+  const { g, a, ifv, hq } = mounted();
+  expect(ridingIn(a) === ifv, 'the first squad is not aboard');
+  const b = g.spawn('infantry', UA, ifv.x + 30, ifv.y);
+  const tank = g.spawn('tank', UA, ifv.x + 60, ifv.y + 40);
+  const theirs = g.spawn('ifv', RU, hq.x, hq.y - 1400);
+  for (const v of [ifv, tank, theirs]) {
+    g.apply(UA, { kind: 'board', ids: [b.id], targetId: v.id });
+    run(g, 2);
+    expect(!b.aboard && !b.boarding, 'the second squad boarded the ' + v.type + ' of side ' + v.team);
+  }
+});
+
+check('GZ-20-R4', 'a squad aboard goes where the vehicle goes', () => {
+  const { g, a, ifv } = mounted();
+  const from = { x: ifv.x, y: ifv.y };
+  g.apply(UA, moveTo([ifv.id], ifv.x, ifv.y - 300));
+  run(g, 8);
+  expect(dist(ifv, from) > 250, 'the IFV drove ' + dist(ifv, from).toFixed(0));
+  expect(dist(a, ifv) < 2, 'the squad is ' + dist(a, ifv).toFixed(0) + ' from its vehicle');
+});
+
+check('GZ-20-R5', 'a squad aboard is not seen and not hurt by blast', () => {
+  const { g, a, ifv } = mounted();
+  const enemy = g.spawn('infantry', RU, ifv.x, ifv.y - 150);
+  run(g, 0.2);
+  expect(ifv.seenBy[RU], 'the enemy does not see the IFV');
+  expect(!a.seenBy[RU], 'the enemy sees the squad inside');
+  const hp = a.hp,
+    hull = ifv.hp;
+  damageArea(g, ifv.x, ifv.y, 40, 80, RU, null);
+  expect(ifv.hp < hull, 'the blast did not touch the IFV');
+  expect(is(a.hp, hp), 'the squad inside lost ' + (hp - a.hp));
+  expect(!enemy.dead, 'the enemy squad died');
+});
+
+check('GZ-20-R6', 'a squad aboard takes no orders and captures nothing', () => {
+  const { g, a, ifv } = mounted();
+  const town = g.site('Lyptsi');
+  ifv.x = a.x = town.x;
+  ifv.y = a.y = town.y;
+  run(g, 10);
+  expect(town.owner < 0, 'the squad inside took the town');
+  g.apply(UA, moveTo([a.id], a.x + 200, a.y));
+  expect(ridingIn(a) === ifv && doing(a) === 'idle', 'the squad inside took a move order');
+});
+
+check('GZ-20-R7', 'unloading puts the squad beside the vehicle, able to take orders', () => {
+  const { g, a, ifv } = mounted();
+  g.apply(UA, { kind: 'unload', ids: [ifv.id] });
+  expect(!a.aboard && dist(a, ifv) > 5 && dist(a, ifv) < 40, 'it is ' + dist(a, ifv).toFixed(0) + ' from the IFV');
+  run(g, 0.2);
+  expect(is(ifv.riders!, 0), 'the IFV still counts a rider');
+  g.apply(UA, moveTo([a.id], a.x + 200, a.y));
+  expect(doing(a) === 'move', 'it takes no orders');
+});
+
+check('GZ-20-R8, GZ-20-R9', 'a destroyed IFV puts its squad out with 40 percent of its health gone, or dead', () => {
+  const s = mounted();
+  const killer = s.g.spawn('tank', RU, s.ifv.x, s.ifv.y - 900);
+  killUnit(s.g, s.ifv, false, RU, killer);
+  expect(!s.a.dead && !s.a.aboard, 'the squad did not get out');
+  expect(near(s.a.hp, UNITS.infantry.hp * 0.6, 0.01), 'it has ' + s.a.hp + ' of ' + UNITS.infantry.hp);
+  expect(dist(s.a, s.ifv) < 40, 'it is not beside the wreck');
+  const t = mounted();
+  t.a.hp = UNITS.infantry.hp / 3;
+  killUnit(t.g, t.ifv, false, RU, t.g.spawn('tank', RU, t.ifv.x, t.ifv.y - 900));
+  expect(t.a.dead, 'a squad with a third of its health survived');
+});
+
+check('GZ-20-R10', 'another order ends the walk to the vehicle', () => {
+  const { g, a, ifv } = squadAndIfv(300);
+  g.apply(UA, { kind: 'board', ids: [a.id], targetId: ifv.id });
+  g.apply(UA, moveTo([a.id], a.x, a.y - 200));
+  expect(!a.boarding, 'it is still set to board');
+  run(g, 12);
+  expect(!a.aboard, 'it boarded after being sent elsewhere');
+});
+
+check('GZ-20-R11', "a teammate's held squad or vehicle takes no board or unload order from the other player", () => {
+  const { g, a, ifv } = squadAndIfv(30);
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+  g.apply(UA, { kind: 'board', ids: [a.id], targetId: ifv.id }, 1);
+  expect(!a.boarding, 'the other player sent a held squad to board');
+  g.apply(UA, { kind: 'board', ids: [a.id], targetId: ifv.id }, 0);
+  run(g, 3);
+  expect(ridingIn(a) === ifv, 'the holder could not board it');
+  g.apply(UA, { kind: 'claim', ids: [ifv.id] }, 0);
+  g.apply(UA, { kind: 'unload', ids: [ifv.id] }, 1);
+  expect(ridingIn(a) === ifv, 'the other player unloaded a held vehicle');
 });
 
 // ---------------------------------------------------------------- the result

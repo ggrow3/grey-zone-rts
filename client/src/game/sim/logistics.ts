@@ -65,7 +65,7 @@ export function updateDepots(g: Game, dt: number) {
       b = 0;
     const first: (Unit | null)[] = [null, null];
     for (const u of g.units) {
-      if (u.dead || !u.def.canCapture) continue;
+      if (u.dead || !u.def.canCapture || u.aboard) continue;
       if (dist(u, d) <= d.r) {
         if (u.team === UA) a++;
         else b++;

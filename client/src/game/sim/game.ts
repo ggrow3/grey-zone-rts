@@ -390,7 +390,11 @@ export class Game {
     updateDepots(this, dt);
     updateRepairs(this, dt);
     // how many drones each squad carries, for the badge and the panel
-    for (const u of this.units) if (u.def.troop) u.carrying = 0;
+    for (const u of this.units) {
+      if (u.def.troop) u.carrying = 0;
+      if (u.def.seats) u.riders = 0;
+    }
+    for (const u of this.units) if (!u.dead && u.aboard && !u.aboard.dead) u.aboard.riders = (u.aboard.riders || 0) + 1;
     for (const u of this.units)
       if (!u.dead && u.landed && u.carriedBy && !u.carriedBy.dead)
         u.carriedBy.carrying = (u.carriedBy.carrying || 0) + 1;

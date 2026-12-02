@@ -334,6 +334,10 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
   },
 };
 
+// ---- squads riding in vehicles
+/** how near a squad must come to board, and the share of its full health it loses when its vehicle is destroyed */
+export const TRANSPORT = { reach: 16, spillLoss: 0.4 };
+
 // ---- standing orders
 /** follow and guard: how close a unit keeps to what it follows, and how far it may go after an enemy before turning back */
 export const ESCORT = { keep: 60, leash: 220 };

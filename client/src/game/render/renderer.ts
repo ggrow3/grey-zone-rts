@@ -205,7 +205,7 @@ export class Renderer {
   /** ground units, shells in flight, then the aircraft in altitude order, then the effects */
   private drawUnitsAndEffects(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
-    for (const u of g.units) if (!u.def.air && (u.seenBy[PL] || u.team === PL)) drawUnit(ctx, u, now, v);
+    for (const u of g.units) if (!u.def.air && !u.aboard && (u.seenBy[PL] || u.team === PL)) drawUnit(ctx, u, now, v);
     drawProjectiles(ctx, g.projectiles);
     // low aircraft first, then the high ones on top: a layered sky
     for (const u of g.units) if (u.def.air && u.seenBy[PL] && !u.carriedBy && altOf(u) < 2) drawUnit(ctx, u, now, v);
@@ -770,7 +770,7 @@ export class Renderer {
       mmctx.fillRect(s.x * sx - 2, s.y * sy - 2, s.civ ? 3 : 5, s.civ ? 3 : 5);
     }
     for (const u of g.units)
-      if (u.seenBy[PL] || u.team === PL) {
+      if ((u.seenBy[PL] || u.team === PL) && !u.aboard) {
         // what the teammate has selected shows in their colour
         const mates = v.seat >= 0 && u.team === PL && u.heldBy !== undefined && u.heldBy !== v.seat;
         mmctx.fillStyle = mates ? MATE_COLOR : u.team === UA ? '#9cc4ff' : u.team < 0 ? '#e8e2cc' : '#ff7a7a';

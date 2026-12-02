@@ -377,6 +377,17 @@ function structRows(e: Struct): [string, string][] {
           Attack-move (Q)
         </button>
         <button
+          v-if="(one as Unit).def.seats"
+          type="button"
+          class="strike"
+          style="border-color: #6a6a3a"
+          :disabled="!(one as Unit).riders"
+          title="Right-click this vehicle with infantry selected and a squad gets in: it rides under armour and cannot be seen or shot at. If the vehicle is destroyed the squad gets out hurt."
+          @click="ctl.unloadSelected()"
+        >
+          {{ (one as Unit).riders ? 'Dismount the squad aboard (U)' : 'No squad aboard: right-click it with infantry' }}
+        </button>
+        <button
           v-if="!(one as Unit).def.auto"
           type="button"
           class="strike"
@@ -486,6 +497,16 @@ function structRows(e: Struct): [string, string][] {
         @click="ctl.startAttackMove()"
       >
         Attack-move (Q)
+      </button>
+      <button
+        v-if="unitsSel.some(u => u.riders)"
+        type="button"
+        class="strike"
+        style="border-color: #6a6a3a"
+        title="The squads riding in the selected vehicles get out beside them"
+        @click="ctl.unloadSelected()"
+      >
+        Dismount squads (U)
       </button>
       <button
         type="button"

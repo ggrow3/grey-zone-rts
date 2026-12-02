@@ -100,6 +100,7 @@ export class Controller {
   }
   /** what a teammate holds never enters the selection; told only when nothing else was picked */
   set selection(v: Entity[]) {
+    v = v.filter(e => !(e.isUnit && e.aboard));
     const free = v.filter(e => !holderOf(this.view, e));
     if (!free.length && v.length) this.onMessage(this.heldText(v));
     this.view.selection = free;
@@ -251,7 +252,9 @@ export class Controller {
     // a teammate who selected the same thing in the same instant and was first keeps it
     const lost = this.view.selection.filter(e => !e.dead && holderOf(this.view, e));
     if (lost.length) this.onMessage(this.heldText(lost));
-    this.view.selection = this.view.selection.filter(e => !e.dead && !holderOf(this.view, e));
+    this.view.selection = this.view.selection.filter(
+      e => !e.dead && !holderOf(this.view, e) && !(e.isUnit && e.aboard)
+    );
     if (this.view.selection.length !== before) this.onSelectionChange();
     this.syncClaim();
     for (const k in this.groups) this.groups[k] = this.groups[k].filter(u => !u.dead);
@@ -502,7 +505,7 @@ export class Controller {
     let hit: Unit | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.def.auto) {
+      if (u.team === PL && !u.dead && !u.aboard && !u.def.auto) {
         const dd = dist(parallaxOf(u, this.view), w) + (u.def.air ? 3 : 0);
         if (dd <= drawR(u.def) + 8 && dd < bd) {
           bd = dd;
@@ -536,7 +539,7 @@ export class Controller {
   selectArmy() {
     if (this.view.pilot) return;
     const all = this.game.units.filter(
-      u => u.team === this.team && !u.dead && !u.def.auto && !u.carriedBy && !holderOf(this.view, u)
+      u => u.team === this.team && !u.dead && !u.def.auto && !u.carriedBy && !u.aboard && !holderOf(this.view, u)
     );
     if (!all.length) return this.onMessage('Nothing to select');
     this.selection = all;
@@ -626,7 +629,7 @@ export class Controller {
     let best: Entity | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.def.auto) {
+      if (u.team === PL && !u.dead && !u.aboard && !u.def.auto) {
         const dd = dist(parallaxOf(u, this.view), { x, y }) + (u.def.air ? 3 : 0);
         if (dd <= drawR(u.def) + 5 && dd < bd) {
           bd = dd;
@@ -655,7 +658,7 @@ export class Controller {
     const g = this.game,
       PL = this.team;
     const found = g.units.filter(
-      u => u.team === PL && !u.dead && !u.def.auto && u.x >= x0 && u.x <= x1 && u.y >= y0 && u.y <= y1
+      u => u.team === PL && !u.dead && !u.aboard && !u.def.auto && u.x >= x0 && u.x <= x1 && u.y >= y0 && u.y <= y1
     );
     let sel: Entity[];
     if (!found.length && !shift) sel = [];
@@ -673,7 +676,7 @@ export class Controller {
     let best: Entity | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === EN && !u.dead && u.seenBy[PL]) {
+      if (u.team === EN && !u.dead && !u.aboard && u.seenBy[PL]) {
         const dd = dist(parallaxOf(u, this.view), { x, y });
         if (dd <= drawR(u.def) + 7 && dd < bd) {
           bd = dd;
@@ -716,6 +719,15 @@ export class Controller {
     }
     // one of your own under the click: stay with it (a column to escort, a building to guard)
     const own = this.findOwnAt(x, y, units);
+    // a vehicle with seats, and squads selected: they get in; anything else selected follows it
+    if (own && own.isUnit && own.def.seats && units.some(u => u.def.troop)) {
+      const squads = units.filter(u => u.def.troop),
+        rest = units.filter(u => !u.def.troop);
+      this.submit({ kind: 'board', ids: this.ids(squads), targetId: own.id });
+      if (rest.length) this.submit({ kind: 'follow', ids: this.ids(rest), targetId: own.id });
+      this.onMessage('Boarding the ' + own.def.label[own.team] + ': U with the vehicle selected to dismount');
+      return;
+    }
     if (own) {
       this.submit({ kind: 'follow', ids: this.ids(units), targetId: own.id });
       this.onMessage(
@@ -732,7 +744,7 @@ export class Controller {
     let best: Entity | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.carriedBy && !except.includes(u)) {
+      if (u.team === PL && !u.dead && !u.carriedBy && !u.aboard && !except.includes(u)) {
         const dd = dist(parallaxOf(u, this.view), { x, y });
         if (dd <= drawR(u.def) + 3 && dd < bd) {
           bd = dd;
@@ -742,6 +754,13 @@ export class Controller {
     if (!best)
       for (const s of g.structs) if (s.team === PL && !s.dead && !s.def.trench && dist(s, { x, y }) <= s.r) best = s;
     return best;
+  }
+  /** U: the squads riding in the selected vehicles get out */
+  unloadSelected() {
+    const carriers = this.selUnits().filter(u => u.def.seats);
+    if (!carriers.length) return this.onMessage('Select a vehicle that carries a squad first');
+    if (!carriers.some(u => u.riders)) return this.onMessage('Nobody aboard to dismount');
+    this.submit({ kind: 'unload', ids: this.ids(carriers) });
   }
   /** X: the next click is the far end of a patrol */
   startPatrol() {
@@ -970,6 +989,7 @@ export class Controller {
       if (this.selUnits().some(x => x.def.troop)) this.digIn();
     } else if (e.code === 'KeyB' && !this.selFactories().length) this.startBombard();
     else if (e.code === 'KeyX' && !this.selFactories().length) this.startPatrol();
+    else if (e.code === 'KeyU' && !this.selFactories().length) this.unloadSelected();
     else if (e.code === 'Backquote') {
       this.selectArmy();
       return true;

@@ -13,6 +13,7 @@ import {
   structPoints,
   SCORE,
   NET_LINE,
+  TRANSPORT,
 } from '../data';
 import type { UnitDef } from '../data';
 import { hyp, dist, clamp, dsin, dcos, datan2 } from '../dmath';
@@ -28,7 +29,15 @@ export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Enti
   let best: Entity | null = null,
     bd = Infinity;
   for (const e of g.units) {
-    if (e.dead || e.team === src.team || e.team < 0 || !e.seenBy[src.team] || !g.canEngage(src.def, e) || e.landed)
+    if (
+      e.dead ||
+      e.team === src.team ||
+      e.team < 0 ||
+      !e.seenBy[src.team] ||
+      !g.canEngage(src.def, e) ||
+      e.landed ||
+      e.aboard
+    )
       continue;
     const dd = dist(src, e);
     if (dd <= maxR && dd >= minR && dd < bd) {
@@ -234,7 +243,7 @@ export function damageArea(
   const sd = src ? src.def : srcDef,
     vi = heavy ? 1.6 : sd && sd.vsInf ? sd.vsInf : 1;
   for (const e of g.units) {
-    if (e.dead || (e.team === team && !friendly) || e.def.air) continue;
+    if (e.dead || (e.team === team && !friendly) || e.def.air || e.aboard) continue;
     const dd = hyp(e.x - x, e.y - y) - e.def.r;
     if (dd <= r)
       applyDamage(
@@ -316,9 +325,24 @@ export function credit(g: Game, src: Unit | undefined, victim: Entity) {
   }
 }
 
+/** a vehicle with squads inside is lost: they are put out beside it, hurt; a squad too weak for that dies with it */
+function spillRiders(g: Game, v: Unit, silent?: boolean, byTeam?: number, by?: Unit) {
+  for (const u of g.units) {
+    if (u.dead || u.aboard !== v) continue;
+    u.aboard = null;
+    u.x = v.x + ((u.id % 3) - 1) * 14;
+    u.y = v.y + v.def.r + u.def.r + 6;
+    u.order = { kind: 'idle', x: 0, y: 0, target: null };
+    if (silent) continue;
+    u.hp -= u.def.hp * TRANSPORT.spillLoss;
+    if (u.hp <= 0) killUnit(g, u, false, byTeam, by);
+  }
+}
+
 export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by?: Unit) {
   if (u.dead) return;
   u.dead = true;
+  if (u.def.seats) spillRiders(g, u, silent, byTeam, by);
   if (u.team < 0) {
     if (byTeam === UA) {
       g.civ.carsKilled[0]++;

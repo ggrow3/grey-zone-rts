@@ -4,6 +4,7 @@ import { dist } from './dmath';
 import type { Game } from './sim';
 import { MOVE, ATTACK } from './sim';
 import { planRoute } from './sim/movement';
+import { embark, freeSeats } from './sim/transport';
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
@@ -413,6 +414,18 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
       if (contact) launch.push(s.id);
     }
     if (launch.length) g.apply(T, { kind: 'launch', ids: launch });
+    // squads get out of their IFVs on contact, when the vehicle is hurt, or when it has arrived
+    const unload: number[] = [];
+    for (const v of g.units) {
+      if (v.dead || v.team !== T || !v.riders) continue;
+      const contact =
+        v.hp < v.def.hp * 0.75 ||
+        v.order.kind === 'idle' ||
+        g.units.some(e => e.team === E && !e.dead && e.seenBy[T] && !e.def.air && dist(e, v) < 320) ||
+        g.structs.some(st => st.team === E && !st.dead && !st.def.trench && dist(st, v) < 320);
+      if (contact) unload.push(v.id);
+    }
+    if (unload.length) g.apply(T, { kind: 'unload', ids: unload });
   }
   // squads take on extra operators when people are spare, so more drones can fly
   bot.opsT = (bot.opsT === undefined ? 40 : bot.opsT) - dt;
@@ -645,6 +658,14 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
     u.target = null;
     planRoute(g, u, u.order.x, u.order.y);
     if (u.def.troop && u.type !== 'fireGroup') u.mode = badLight ? 'creep' : 'march';
+  }
+  // a squad standing beside an IFV of the column rides in it
+  for (const v of group) {
+    if (!v.def.seats || v.dead) continue;
+    for (const s of group) {
+      if (freeSeats(g, v) <= 0) break;
+      if (s.def.troop && !s.dead && !s.aboard && !s.shaken && dist(s, v) < 160) embark(s, v);
+    }
   }
   bot.warnT = 6;
   bot.warnName = name;

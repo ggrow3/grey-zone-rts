@@ -23,6 +23,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-17](GZ-17-army-and-camera-keys.md) | Army and camera keys | 10 | 0 | 0 (seen in the browser) |
 | [GZ-18](GZ-18-patrol-follow-guard.md) | Patrol, follow and guard | 13 | 0 | 9 |
 | [GZ-19](GZ-19-warehouses-salvage-derricks-silos.md) | Warehouses, salvage, derricks and silos | 19 | 0 | 15 |
+| [GZ-20](GZ-20-squads-ride-ifvs.md) | Squads ride IFVs | 14 | 0 | 11 |
 
 ## How a requirement is written
 

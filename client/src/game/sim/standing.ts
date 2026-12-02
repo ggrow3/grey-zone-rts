@@ -14,6 +14,7 @@ export function endStanding(list: Unit[]) {
     u.patrol = undefined;
     u.patrolI = undefined;
     u.escort = null;
+    u.boarding = null;
   }
 }
 

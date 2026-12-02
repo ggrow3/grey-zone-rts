@@ -98,6 +98,10 @@ const CONTROLS: [string, string][] = [
     'patrol: units walk between where they stand and the point you click, fighting what they meet, round and round until given another order. Shift-click adds points to the round',
   ],
   [
+    'Right-click an IFV with infantry selected',
+    'a squad walks over and gets in. It rides at the speed of the vehicle, unseen and out of reach of fire. U with the vehicle selected puts it out. If the IFV is destroyed the squad gets out with 40% of its health gone',
+  ],
+  [
     'Right-click one of your own',
     'follow it and fight what comes near: air defence escorting a column, squads guarding a building. If it is lost they stop where they are',
   ],

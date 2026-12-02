@@ -29,7 +29,7 @@ export function updateWrecks(g: Game, dt: number) {
     w.t += 0.5;
     let taker: Unit | null = null;
     for (const u of g.units) {
-      if (u.dead || u.team < 0 || !(u.def.troop || u.def.robot) || u.def.relay) continue;
+      if (u.dead || u.team < 0 || u.aboard || !(u.def.troop || u.def.robot) || u.def.relay) continue;
       if (hyp(u.x - w.x, u.y - w.y) <= SALVAGE.reach) {
         taker = u;
         break;

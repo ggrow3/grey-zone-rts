@@ -8,7 +8,7 @@ import { killUnit } from './combat';
 export function computeVision(g: Game) {
   g.vision = [[], []];
   for (const u of g.units)
-    if (!u.dead && u.team >= 0) {
+    if (!u.dead && u.team >= 0 && !u.aboard) {
       const low = u.def.highAlt && !g.isHigh(u) && !u.landed && !u.grounded;
       g.vision[u.team].push({
         x: u.x,
@@ -32,6 +32,12 @@ export function computeVision(g: Game) {
       });
   for (const u of g.units) {
     if (u.dead) continue;
+    if (u.aboard) {
+      // inside a vehicle: nobody but its own side knows it is there
+      u.seenBy[UA] = u.team === UA;
+      u.seenBy[RU] = u.team === RU;
+      continue;
+    }
     u.cover = u.def.air ? 'open' : u.def.troop && g.trenchAt(u.x, u.y) ? 'trench' : g.terrain.coverOf(u.x, u.y);
     if (!u.def.air) u.onRoad = g.terrain.onRoadAt(u.x, u.y);
     let hid = (u.def.troop || u.def.indirect) && u.cover !== 'open' ? COVER[u.cover].spot : 0;
@@ -62,7 +68,7 @@ export function updateKillZone(g: Game, dt: number) {
   for (const T of [UA, RU]) if (g.kzWarnT[T] > 0) g.kzWarnT[T] -= step;
   let hit: [number, number] = [0, 0];
   for (const u of g.units) {
-    if (u.dead || u.team < 0 || u.def.air || u.cover !== 'open') continue;
+    if (u.dead || u.team < 0 || u.def.air || u.aboard || u.cover !== 'open') continue;
     const truck = u.type === 'truck';
     if (!u.def.troop && !truck) continue;
     const E = 1 - u.team,

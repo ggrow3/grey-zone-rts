@@ -9,6 +9,7 @@ import { rOf } from './entity';
 import { updateTruck } from './logistics';
 import { planRoute, stepMove, moveToward, moveAway } from './movement';
 import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
+import { ride } from './transport';
 import {
   acquireFor,
   acquirePreferred,
@@ -37,6 +38,8 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   }
   if (u.target && u.target.dead) u.target = null;
   if (u.order.kind === 'attack' && (!u.order.target || u.order.target.dead)) u.order = IDLE();
+  // riding in a vehicle, or walking over to get in: that is all it does
+  if ((u.aboard || u.boarding) && ride(g, u, dt)) return;
   const range = g.rangeOf(u),
     minR = d.minRange || 0;
 

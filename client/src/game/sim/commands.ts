@@ -28,6 +28,7 @@ import { hyp, dist, clamp, datan2 } from '../dmath';
 import type { Unit, Struct, Entity, Swarm, Command } from '../types';
 import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './sharing';
 import { endStanding, nextPatrol } from './standing';
+import { canBoard, freeSeats, ridersOf, disembark } from './transport';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
 import { scheduleStrike, spawnShaheds } from './strikes';
@@ -85,6 +86,10 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return steerDrone(g, team, cmd);
     case 'wave':
       return launchWave(g, team);
+    case 'board':
+      return boardVehicle(g, team, cmd);
+    case 'unload':
+      return unloadVehicles(g, team, cmd);
     case 'patrol':
       return patrolUnits(g, team, cmd);
     case 'follow':
@@ -112,7 +117,7 @@ export function ownUnits(g: Game, team: number, ids: number[]): Unit[] {
   const out: Unit[] = [];
   for (const id of ids) {
     const e = g.find(id);
-    if (e && e.isUnit && e.team === team && !e.def.auto && !heldByOther(g, e)) out.push(e);
+    if (e && e.isUnit && e.team === team && !e.def.auto && !e.aboard && !heldByOther(g, e)) out.push(e);
   }
   return out;
 }
@@ -127,7 +132,7 @@ function stamp(g: Game, list: Unit[]) {
 export function findEnemy(g: Game, team: number, id: number): Entity | null {
   const e = g.find(id);
   if (!e || e.team === team || e.team < 0) return null;
-  if (e.isUnit && !e.seenBy[team]) return null;
+  if (e.isUnit && (!e.seenBy[team] || e.aboard)) return null;
   return e;
 }
 
@@ -315,6 +320,44 @@ function takePoi(g: Game, team: number, cmd: Cmd<'poiTake'>) {
   p.takenAt = g.gameTime;
 }
 
+// ---------------------------------------------------------------- squads riding in vehicles
+
+/** right-click a vehicle with seats: the squads walk over and get in, as many as it has room for */
+function boardVehicle(g: Game, team: number, cmd: Cmd<'board'>) {
+  const v = g.find(cmd.targetId);
+  if (!v || !v.isUnit || v.dead || v.team !== team || !v.def.seats || heldByOther(g, v)) return;
+  const squads = ownUnits(g, team, cmd.ids).filter(u => canBoard(u, v) && !u.shaken);
+  let n = 0;
+  for (const u of squads) {
+    if (u.boarding === v) continue;
+    if (freeSeats(g, v, u) <= 0) break;
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = IDLE();
+    u.path = null;
+    u.target = null;
+    u.boarding = v;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  if (n) g.effects.push({ kind: 'mark', x: v.x, y: v.y, t: 0, dur: 0.5, team });
+  else if (squads.length) g.notify(team, 'That ' + v.def.label[team] + ' is full');
+}
+
+/** U: the squads riding in these vehicles get out beside them */
+function unloadVehicles(g: Game, team: number, cmd: Cmd<'unload'>) {
+  let n = 0;
+  for (const id of cmd.ids) {
+    const v = g.find(id);
+    if (!v || !v.isUnit || v.dead || v.team !== team || !v.def.seats || heldByOther(g, v)) continue;
+    for (const u of ridersOf(g, v)) {
+      disembark(u);
+      n++;
+    }
+  }
+  g.notify(team, n ? plural(n, 'squad') + ' dismounted' : 'Nobody aboard to dismount');
+}
+
 // ---------------------------------------------------------------- standing orders
 
 /** X then click: walk between here and there, fighting what is met; Shift adds a point to the round */
@@ -334,6 +377,7 @@ function patrolUnits(g: Game, team: number, cmd: Cmd<'patrol'>) {
       y: clamp(cmd.y + (Math.floor(i / cols) - (rows - 1) / 2) * 28, 6, (u.def.air ? H : H_LAND) - 6),
     };
     u.escort = null;
+    u.boarding = null;
     u.waypoints = undefined;
     if (cmd.queue && u.patrol && u.patrol.length >= 2) {
       if (u.patrol.length < 8) u.patrol.push(p);
@@ -358,6 +402,7 @@ function followEntity(g: Game, team: number, cmd: Cmd<'follow'>) {
     u.patrol = undefined;
     u.patrolI = undefined;
     u.waypoints = undefined;
+    u.boarding = null;
     u.escort = t;
     u.order = IDLE();
     u.path = null;

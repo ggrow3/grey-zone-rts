@@ -117,6 +117,11 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** the vehicle this squad rides in, or is walking over to board */
+  aboard?: Unit | null;
+  boarding?: Unit | null;
+  /** squads riding in this vehicle right now (counted each tick) */
+  riders?: number;
   /** a standing patrol: the points it walks between, fighting what it meets, and the one it is heading for */
   patrol?: Pt[];
   patrolI?: number;
@@ -449,6 +454,10 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** squads walk to one of their side's vehicles that has seats and get in */
+  | { kind: 'board'; ids: number[]; targetId: number }
+  /** the squads riding in these vehicles get out beside them */
+  | { kind: 'unload'; ids: number[] }
   /** walk between where they stand and this point until told otherwise; with queue, add a point to the round */
   | { kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
   /** stay with one of your own units or buildings and fight what comes near it */
