@@ -624,7 +624,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
   c.save();
   c.rotate(hull.a);
   c.drawImage(hs.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
-  // damage on the hull: scorches below 75% health, more and a broken track below 50%, fire below 45%
+  // damage on the hull: scorches below 75% health, more and a broken track below 50%, fire below 25%
   if (!air && !far) hullDamage(c, u, r, now);
   // a tank ploughing: a dozer blade across its front
   if (u.mode === 'plow') {
@@ -649,7 +649,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     if (model.live) model.live(c, a);
   }
   c.restore();
-  // smoke rising from a damaged vehicle: a wisp below 75%, steady grey below 50%, thick black below 45%
+  // smoke rising from a damaged vehicle: a wisp below 75%, steady grey below 50%, thick black below 25%
   const k = u.hp / u.def.hp;
   if (GFX.high && !air && k < DAMAGE.light) {
     const heavy = k < DAMAGE.heavy,
@@ -675,7 +675,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
 }
 
 /** the health below which a vehicle shows light, middling and heavy damage */
-export const DAMAGE = { light: 0.75, mid: 0.5, heavy: 0.45 };
+export const DAMAGE = { light: 0.75, mid: 0.5, heavy: 0.25 };
 
 /** a fixed fraction from a unit's id and a slot: where its scorches are, the same every frame */
 function frac(id: number, k: number): number {

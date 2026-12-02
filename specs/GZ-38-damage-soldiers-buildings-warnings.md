@@ -11,7 +11,7 @@
 - Vehicles show their damage in three steps:
   - below 75% health, scorches and a wisp of smoke;
   - below 50%, more scorches, a torn track and steady grey smoke;
-  - below 45%, a blackened hull, fire on the engine deck and thick black smoke.
+  - below 25%, a blackened hull, fire on the engine deck and thick black smoke.
 - Squads are drawn as their soldiers: helmets, camouflage, packs, rifles, and the anti-tank launcher or missile tube
   their kit adds. The side's tape is on each soldier's shoulder, and fewer soldiers are left standing as the squad
   loses health.
@@ -41,7 +41,7 @@ walk into drones, an ambush or a frontal assault, so that I make fewer avoidable
 
 ## Requirements (EARS)
 
-- **GZ-38-R1** (State-driven) While a vehicle is below 75% health, the page shall draw scorches on it and a wisp of smoke; below 50%, more scorches, a torn track and steady smoke; below 45%, a blackened hull, fire and thick black smoke.
+- **GZ-38-R1** (State-driven) While a vehicle is below 75% health, the page shall draw scorches on it and a wisp of smoke; below 50%, more scorches, a torn track and steady smoke; below 25%, a blackened hull, fire and thick black smoke.
 - **GZ-38-R2** (Ubiquitous) The page shall draw a squad as its soldiers, with the kit's weapon on two of them and the side's tape on each shoulder, showing fewer soldiers as the squad loses health, and as a round marker when zoomed out past 0.6.
 - **GZ-38-R3** (Ubiquitous) The page shall draw the headquarters, barracks, drone works, armour plant, artillery depot, radar post, power plant, generator, aid post, pump, derrick, silo and pylon as top-down pictures of what they are, each outlined in its side's colour and marked with its side's marking.
 - **GZ-38-R4** (Ubiquitous) The page shall draw hills every frame, with a shadow to the south-east, a warm fill lit from the north-west, hachures down the slope and three contours.
@@ -57,7 +57,7 @@ Run by `npm run spec:check` in `client/`:
   squad beside them they do not (GZ-38-R5).
 - Three squads sent far into unseen ground get the scouting warning (GZ-38-R7).
 
-Seen in the browser, with screenshots: vehicles at full health, 70%, 48% and 30%; squads with rifles, anti-tank and
+Seen in the browser, with screenshots: vehicles at full health, 70%, 48% and 20%; squads with rifles, anti-tank and
 air-defence kits; the base buildings; a hill close up (GZ-38-R1 to GZ-38-R4).
 
 ## Notes
