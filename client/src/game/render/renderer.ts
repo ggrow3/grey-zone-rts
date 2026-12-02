@@ -3,6 +3,8 @@
 // Everything here is visual only: it reads the game and never changes it (except handing scorch
 // marks to the terrain painter).
 import { drawRelief, HillShadows } from './relief';
+
+import { fineGrain } from './ground';
 import {
   UA,
   RU,
@@ -130,6 +132,7 @@ export class Renderer {
   /** the painted terrain, the optional map tiles, the towns, and the gas and wheat sites */
   private drawGround(ctx: Ctx, g: Game, v: View) {
     ctx.drawImage(this.tc.terrain, 0, 0);
+    this.drawCloseGrain(ctx, v);
     if (this.tc.basemap && this.tc.basemapTiles > 0) {
       ctx.drawImage(this.tc.basemap, 0, 0);
       // the tiles cover the painted hills: draw them again on top
@@ -772,6 +775,24 @@ export class Renderer {
       ctx.strokeStyle = 'rgba(74,72,64,' + (0.2 + 0.18 * i).toFixed(2) + ')';
       ctx.stroke(p);
     });
+  }
+
+  /** close in, the baked ground is stretched: lay a sharp grain over it, in screen space, moving with the map */
+  private grain: CanvasPattern | null = null;
+  private drawCloseGrain(ctx: Ctx, v: View) {
+    const z = v.cam.z;
+    if (z <= 1.3) return;
+    ctx.save();
+    ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+    this.grain ||= ctx.createPattern(fineGrain(), 'repeat');
+    if (this.grain) {
+      this.grain.setTransform(new DOMMatrix().translate(-v.cam.x * z, -v.cam.y * z));
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.globalAlpha = 0.38 * Math.min(1, (z - 1.3) / 0.8);
+      ctx.fillStyle = this.grain;
+      ctx.fillRect(0, 0, v.vw, v.vh);
+    }
+    ctx.restore();
   }
 
   /** fog of war: the land goes dark except inside the player's vision circles */

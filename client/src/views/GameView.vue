@@ -399,6 +399,17 @@ function attach() {
       LocalSession,
       ReplaySession,
       voice: voice.value,
+      // to time a frame: gz.frame(n) draws n frames and returns the average milliseconds
+      renderer,
+      frame: (n: number) => {
+        const t0 = performance.now();
+        for (let i = 0; i < n; i++) {
+          renderer.render(ctx, game, controller.view, performance.now(), 0);
+          // reading a pixel back makes the browser finish drawing the frame before the clock is read
+          ctx.getImageData(0, 0, 1, 1);
+        }
+        return (performance.now() - t0) / n;
+      },
     };
   level.value?.objectives[0]?.onStart?.(game);
 
