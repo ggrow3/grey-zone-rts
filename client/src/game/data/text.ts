@@ -55,7 +55,7 @@ export const COUNTERS: [string, string][] = [
   ],
   [
     'Air-defence squad',
-    'beats small drones (x1.35: FPVs, Mavics, Stings); useless against everything else and reaches nothing high',
+    'beats small drones (x1.35: FPVs, recon quads, Stings); useless against everything else and reaches nothing high',
   ],
   [
     'Mobile air defense',
@@ -102,7 +102,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Opening',
-    'Send your five squads to the nearest town at once, Lyptsi as Ukraine or Zhuravlyovka as Russia: towns pay by truck and let you build forward. Put an air-defence squad and a Sting over your substation before the first Geran wave (about four minutes). Queue Mavics before FPVs: you can only hit what you see. Take the contested wheat field in the middle early; food is the first supply line you hit.',
+    'Send your five squads to the nearest town at once, Lyptsi as Ukraine or Zhuravlyovka as Russia: towns pay by truck and let you build forward. Put an air-defence squad and a Sting over your substation before the first Geran wave (about four minutes). Queue recon quads before FPVs: you can only hit what you see. Take the contested wheat field in the middle early; food is the first supply line you hit.',
   ],
   [
     'Squads and drones',

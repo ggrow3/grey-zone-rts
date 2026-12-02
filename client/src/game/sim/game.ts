@@ -239,7 +239,7 @@ export class Game {
   winter = false;
   /** seconds added to the clock for the day cycle: a night start begins in the dark */
   dayOffset = 0;
-  /** vision circles per team; a `deep` circle (a Mavic flying low) sees into woods and trenches out to its full radius */
+  /** vision circles per team; a `deep` circle (a recon quad flying low) sees into woods and trenches out to its full radius */
   /** each side's eyes this tick: a circle, the level its eye stands at (3 in the air), and whether it sees through cover */
   vision: { x: number; y: number; r: number; lvl: number; deep?: boolean; kz?: boolean }[][] = [[], []];
   /** kill-zone attrition runs on a coarse tick; the warning is throttled per team */
@@ -987,7 +987,7 @@ export class Game {
     if (!m) return '';
     return u.mode && m.some(x => x.key === u.mode) ? u.mode : m[0].key;
   }
-  /** a recon drone flying high is out of reach of machine guns; a Mavic in Low mode is not */
+  /** a recon drone flying high is out of reach of machine guns; a recon quad in Low mode is not */
   isHigh(u: Unit): boolean {
     return !!u.def.highAlt && this.modeOf(u) !== 'low';
   }
@@ -1158,7 +1158,7 @@ export class Game {
     }
     return false;
   }
-  /** seen within `maxD` of a watcher, or anywhere inside a low-flying Mavic's circle, with no hill in between */
+  /** seen within `maxD` of a watcher, or anywhere inside a low-flying recon quad's circle, with no hill in between */
   inVisionClose(team: number, x: number, y: number, maxD: number, lvl?: number): boolean {
     const list = this.vision[team];
     const L = lvl ?? this.terrain.levelAt(x, y);

@@ -1,0 +1,11 @@
+"AppBuild"
+{
+	"AppID" "APP_ID"
+	"Desc" "Grey Zone Windows build"
+	"ContentRoot" "..\desktop\dist\win-unpacked\"
+	"BuildOutput" ".\output\"
+	"Depots"
+	{
+		"DEPOT_ID" "depot_build.vdf"
+	}
+}

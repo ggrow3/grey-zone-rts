@@ -91,7 +91,7 @@ export const level07: Level = {
     },
     {
       title: 'Launch rails',
-      text: 'Open the research tree (T) and buy Launch rails on the Aircraft branch (600): the drone works can now build the Lancet, and your Mavics fly long range: they see 450 and fly 1100 from their squad.',
+      text: 'Open the research tree (T) and buy Launch rails on the Aircraft branch (600): the drone works can now build the Lancet, and your recon quads fly long range: they see 450 and fly 1100 from their squad.',
       done: researched(RU, 'launchRail'),
     },
     {

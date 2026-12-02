@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { DESKTOP } from '../../target';
 import { computed, ref } from 'vue';
 import { fmtTime } from '../../game/summary';
 import type { Game } from '../../game/sim';
@@ -323,6 +324,7 @@ function gasClass(r: { owner: number }) {
           Sound: {{ audio === 'on' ? 'on' : audio === 'sfx' ? 'no voice' : 'off' }} (N)
         </button>
         <button
+          v-if="!DESKTOP"
           type="button"
           @click="
             menuOpen = false;

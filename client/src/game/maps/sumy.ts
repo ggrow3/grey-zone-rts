@@ -373,7 +373,7 @@ export const SUMY_MAP: MapData = {
   briefing: [
     [
       'Sumy group. The Kursk salient is open country: the Psel behind you, the Seym behind them, and the road through Yunakivka to Sudzha between.',
-      'Take Yunakivka first and the wheat by the border, get a Mavic over the metering station, and keep the squads in the woods along the Sudzha road: the fields are the kill zone.',
+      'Take Yunakivka first and the wheat by the border, get a recon quad over the metering station, and keep the squads in the woods along the Sudzha road: the fields are the kill zone.',
       'Destroy the headquarters at Rylsk, or hold all six towns for three minutes. Slava Ukraini, commander.',
     ],
     [

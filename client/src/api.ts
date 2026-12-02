@@ -1,5 +1,6 @@
 // Thin fetch wrapper for the C# REST API (see docs/PROTOCOL.md).
 import { useAuth } from './stores/auth';
+import { server } from './target';
 
 export class ApiError extends Error {
   constructor(
@@ -16,7 +17,11 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   if (auth.offline && !path.startsWith('/api/auth/')) throw new ApiError(0, 'Playing offline: no account');
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (auth.token) headers.Authorization = 'Bearer ' + auth.token;
-  const res = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const res = await fetch(server(path), {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
   if (res.status === 401 && auth.token && !path.startsWith('/api/auth/')) auth.logout();
   if (!res.ok) {
     let msg = res.statusText;

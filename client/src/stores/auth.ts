@@ -1,3 +1,4 @@
+import { server } from '../target';
 import { defineStore } from 'pinia';
 import { ref, computed } from 'vue';
 
@@ -72,7 +73,7 @@ export const useAuth = defineStore('auth', () => {
   }
   async function refresh() {
     if (!token.value || token.value === GUEST) return;
-    const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + token.value } });
+    const res = await fetch(server('/api/me'), { headers: { Authorization: 'Bearer ' + token.value } });
     if (res.status === 401) {
       logout();
       return;

@@ -1,0 +1,46 @@
+{
+  "name": "greyzone-desktop",
+  "productName": "Grey Zone",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The desktop (Steam) build of the game: the web client in an Electron window, with the Steam SDK when Steam is running",
+  "main": "main.js",
+  "scripts": {
+    "client": "npm --prefix ../client run build -- --mode desktop",
+    "start": "npm run client && electron .",
+    "dev": "electron .",
+    "build": "npm run client && electron-builder --win --x64 --dir",
+    "smoke": "electron . --smoke=smoke.png"
+  },
+  "build": {
+    "appId": "net.greyzone.rts",
+    "productName": "Grey Zone",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../client/dist-desktop",
+        "to": "app"
+      }
+    ],
+    "asarUnpack": [
+      "node_modules/steamworks.js/**"
+    ],
+    "win": {
+      "target": "dir"
+    }
+  },
+  "dependencies": {
+    "steamworks.js": "^0.4.0"
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  }
+}

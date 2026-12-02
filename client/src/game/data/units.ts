@@ -349,7 +349,7 @@ export const UNITS: Record<string, UnitDef> = {
     blurb: 'A spool of fiber instead of a radio link. Nothing to jam; the spool limits speed. Nets still catch it.',
   },
   mavic: {
-    label: ['Mavic recon quad', 'Mavic recon quad'],
+    label: ['Recon quadcopter', 'Recon quadcopter'],
     shape: 'mavic',
     r: 6,
     factory: 'droneWorks',
@@ -371,7 +371,7 @@ export const UNITS: Record<string, UnitDef> = {
     electric: true,
     jammable: true,
     blurb:
-      'DJI Mavic 3 with a thermal camera: the standard tactical eye on both sides. Fast, and it watches from high up: machine guns cannot reach it, only air defense and interceptors can, and it dodges 85% of what they send. Jamming still drops it. Artillery can only fire at what your side can see.',
+      'A small commercial quadcopter with a thermal camera: the standard tactical eye on both sides. Fast, and it watches from high up: machine guns cannot reach it, only air defense and interceptors can, and it dodges 85% of what they send. Jamming still drops it. Artillery can only fire at what your side can see.',
   },
   interceptor: {
     label: ['Sting interceptor', 'Yolka interceptor'],

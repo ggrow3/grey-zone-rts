@@ -90,8 +90,8 @@ export const level11: Level = {
       },
     },
     {
-      title: 'A Mavic over Sudzha',
-      text: 'Queue a Mavic at the drone works (C) and put it over Sudzha. Strikes and guns hit only what your side sees; switch it to Low (R) to see the squads in the trenches.',
+      title: 'A recon quad over Sudzha',
+      text: 'Queue a recon quad at the drone works (C) and put it over Sudzha. Strikes and guns hit only what your side sees; switch it to Low (R) to see the squads in the trenches.',
       done: g => unitsNear(g, UA, at(g, 'Sudzha'), 320, 'mavic').length > 0,
       marker: town('Sudzha'),
     },
