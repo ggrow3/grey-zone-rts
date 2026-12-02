@@ -47,7 +47,7 @@ one thing can cover a shortage in another, at a price, and the roads to the bord
 
 ### The computer opponent
 
-- **GZ-30-R15** (Ubiquitous) The computer opponent shall sell supplies when its stock passes 700, buy them when it falls below 120 and it can afford them, sell a licence when its funds fall below 150, and buy an offered item that answers what it sees.
+- **GZ-30-R15** (Ubiquitous) The computer opponent shall sell supplies when its stock passes 900, buy them when it falls below 250 and it can afford them, sell a licence when its funds fall below 150, and buy an offered item that answers what it sees.
 
 ### The page
 
@@ -77,3 +77,4 @@ Seen in the browser: the Trade tab with its buttons (GZ-30-R16).
 - A sale truck that is captured pays its captor the lot's price as funds, like any captured truck.
 - The trade convoy that already ran every 75 seconds (grain and gas sold at the border, aid coming back) is unchanged.
 - In a two-player game both commanders of a side share its stock, funds and prices; either may trade.
+- R15's thresholds were 700 and 120; GZ-31 raised them (GZ-31-R3).

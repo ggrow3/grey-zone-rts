@@ -442,20 +442,21 @@ const CONTROLS: [string, string][] = [
           Funds buy everything; towns, gas and aid bring them. People crew every vehicle, fly every drone and fill every
           squad; they come slowly, faster with towns and wheat held. Power comes from the grid (below) and charges the
           battery drones. Supplies are one stock at the headquarters, filled by the kitchens and by the grain and oil
-          trucks from your wheat fields and gas sites. A new squad or vehicle takes 100 from it, a shell 3, a bomb 10.
-          Squads eat and vehicles burn supplies as they drive, and both refill near the headquarters or a town your
-          supply trucks have stocked. Out of supplies a squad fights at 60%, a vehicle crawls, a gun waits for shells
-          and a bomber for bombs: cut the trucks and a whole front starves.
+          trucks from your wheat fields and gas sites. Russia, fed by rail from its interior, starts with 450 to
+          Ukraine's 300 and its kitchens add 3 a second to Ukraine's 1.5. A new squad or vehicle takes 100 from it, a
+          shell 3, a bomb 10. Squads eat and vehicles burn supplies as they drive, and both refill near the headquarters
+          or a town your supply trucks have stocked. Out of supplies a squad fights at 60%, a vehicle crawls, a gun
+          waits for shells and a bomber for bombs: cut the trucks and a whole front starves.
         </p>
         <h4>Trade</h4>
         <p>
           The Trade tab (beside Procurement) sells 50 supplies for funds or buys 50 for half again the price. A sold lot
-          leaves the stock at once and is paid when its truck reaches the border; a bought lot is paid at once and arrives
-          by truck. Lose the truck and the deal is lost. Every sale lowers the next price by a tenth and every purchase
-          raises it; prices drift back to 60 over a few minutes. Technology is traded too, with NATO for Ukraine and with
-          its partners for Russia: sell a licence for anything you have researched (half its cost, once, and you keep
-          it; Ukraine gains 3 support), or buy one of three offered items outright for half again its cost. The offer
-          list changes every three minutes, and Ukraine buys only while support is 50% or more.
+          leaves the stock at once and is paid when its truck reaches the border; a bought lot is paid at once and
+          arrives by truck. Lose the truck and the deal is lost. Every sale lowers the next price by a tenth and every
+          purchase raises it; prices drift back to 60 over a few minutes. Technology is traded too, with NATO for
+          Ukraine and with its partners for Russia: sell a licence for anything you have researched (half its cost,
+          once, and you keep it; Ukraine gains 3 support), or buy one of three offered items outright for half again its
+          cost. The offer list changes every three minutes, and Ukraine buys only while support is 50% or more.
         </p>
         <h4>The grid</h4>
         <p>

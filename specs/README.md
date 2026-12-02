@@ -34,6 +34,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-28](GZ-28-one-way-and-reusable-drones.md) | One-way and reusable drones | 8 | 0 | 7 |
 | [GZ-29](GZ-29-four-resources.md) | Four resources, one supply line | 13 | 0 | 12 |
 | [GZ-30](GZ-30-trade.md) | Trade and the technology exchange | 16 | 0 | 15 |
+| [GZ-31](GZ-31-russian-logistics.md) | Russia's deeper supply line, and a computer that buys what it can afford | 5 | 0 | 4 |
 
 ## How a requirement is written
 

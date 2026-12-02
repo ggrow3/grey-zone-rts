@@ -74,9 +74,9 @@ function clearSquads(g: Game, team: number) {
 // ================================================================== GZ-1 rations
 console.log('GZ-1 rations and the food supply line');
 
-check('GZ-1-R16', 'a new game puts 300 rations in each larder', () => {
+check('GZ-1-R16, GZ-31-R1', "a new game puts 300 supplies in Ukraine's stock and 450 in Russia's", () => {
   const g = quiet();
-  expect(g.food[UA] === 300 && g.food[RU] === 300, 'larders are ' + g.food.join(', '));
+  expect(g.food[UA] === 300 && g.food[RU] === 450, 'stocks are ' + g.food.join(', '));
 });
 
 check(
@@ -169,12 +169,14 @@ check('GZ-1-R9', 'a squad beside a held town with stores refills from them', () 
   expect(town.food! < 200 - 45, 'the stores hold ' + town.food!.toFixed(1));
 });
 
-check('GZ-1-R20', 'the kitchens add 1.5 rations a second', () => {
+check('GZ-1-R20, GZ-31-R2', 'the kitchens add 1.5 supplies a second for Ukraine and 3 for Russia', () => {
   const g = quiet();
   clearSquads(g, UA);
-  const before = g.food[UA];
+  clearSquads(g, RU);
+  const before = [g.food[UA], g.food[RU]];
   run(g, 10);
-  expect(near(g.food[UA] - before, 15, 0.05), 'the larder grew by ' + (g.food[UA] - before).toFixed(3));
+  expect(near(g.food[UA] - before[0], 15, 0.05), "Ukraine's stock grew by " + (g.food[UA] - before[0]).toFixed(3));
+  expect(near(g.food[RU] - before[1], 30, 0.05), "Russia's stock grew by " + (g.food[RU] - before[1]).toFixed(3));
 });
 
 check('GZ-1-R11', 'a grain truck adds 100 rations, and 150 with Logistics', () => {
@@ -3056,6 +3058,47 @@ check('GZ-30-R15', 'a computer opponent with a big stock sells some', () => {
     if (g.units.some(u => u.team === RU && u.cargo === 'sale')) sold = true;
   });
   expect(sold, 'no sale truck left in two minutes; stock ' + Math.round(g.food[RU]));
+});
+
+// ================================================================== GZ-31: Russia's supply line and the computer's buying
+console.log("GZ-31 Russia's supply line and the computer's buying");
+
+check('GZ-31-R3', 'a computer opponent with no supplies and money buys two lots on one trade turn', () => {
+  const g = new Game({ seed: 2, bots: [false, true], difficulty: 1, map: 'kharkiv', passive: true, noGerans: true });
+  const turns: number[] = [];
+  const apply = g.apply.bind(g);
+  g.apply = ((team: number, cmd: any, seat?: number) => {
+    if (team === RU && cmd.kind === 'trade' && cmd.act === 'buy') turns.push(g.gameTime);
+    return apply(team, cmd, seat);
+  }) as typeof g.apply;
+  run(g, 100, () => {
+    g.food[RU] = 0;
+    g.funds[RU] = 3000;
+  });
+  expect(turns.length >= 2, 'it bought ' + turns.length + ' lots');
+  expect(
+    turns.some((t, i) => i > 0 && t === turns[i - 1]),
+    'never two lots on one turn: ' + turns.map(t => t.toFixed(1))
+  );
+});
+
+check('GZ-31-R4', 'no heavy bomber with an empty stock, and none past six', () => {
+  const queued = (g: Game) =>
+    g.structs.filter(s => s.team === RU && !s.dead && s.queue.includes('bomber')).length + g.typeCount(RU, 'bomber');
+  const g = new Game({ seed: 3, bots: [false, true], difficulty: 1, map: 'kharkiv', passive: true, noGerans: true });
+  run(g, 420, () => {
+    g.food[RU] = 0;
+    g.funds[RU] = 3000;
+  });
+  expect(queued(g) === 0, 'with an empty stock it has ' + queued(g) + ' bombers built or queued');
+  const h = new Game({ seed: 3, bots: [false, true], difficulty: 1, map: 'kharkiv', passive: true, noGerans: true });
+  const hq = hqOf(h, RU);
+  for (let i = 0; i < 6; i++) h.spawn('bomber', RU, hq.x + 40 * i - 100, hq.y + 80);
+  run(h, 420, () => {
+    h.food[RU] = 2000;
+    h.funds[RU] = 3000;
+  });
+  expect(queued(h) <= 6, 'with six it has ' + queued(h) + ' built or queued');
 });
 
 // ---------------------------------------------------------------- the result

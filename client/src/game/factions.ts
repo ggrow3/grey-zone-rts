@@ -63,9 +63,9 @@ export function factionFacts(map: WorldMap): FactionFact[] {
       topic: 'Supplies',
       ua:
         'One stock at the headquarters (' +
-        FOOD.start +
+        FOOD.start[0] +
         ' to start, kitchens ' +
-        FOOD.kitchens +
+        FOOD.kitchens[0] +
         '/s); every wheat field and gas site sends a truck of ' +
         FOOD.grainLoad +
         ' every ' +
@@ -78,7 +78,12 @@ export function factionFacts(map: WorldMap): FactionFact[] {
         SUPPLY.perShell +
         ', a bomb ' +
         SUPPLY.perBomb,
-      ru: 'The same rules',
+      ru:
+        'The same rules, but fed by rail from the interior: the stock starts at ' +
+        FOOD.start[1] +
+        ' and the kitchens add ' +
+        FOOD.kitchens[1] +
+        '/s',
       source: 'updateFood(), supplyPack()',
     },
     {

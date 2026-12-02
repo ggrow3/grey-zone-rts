@@ -72,6 +72,7 @@ Seen in the browser: Funds, People, Power and Supplies in the top bar with their
 - GZ-1 still holds for squads, with its rations now called supplies and its larder the supply stock. The formal
   records for GZ-1 in `verification/spec/requirements.yaml` keep the old words.
 - GZ-10-R11 is amended: the computer opponent pays the same funds, people, power and supplies as a player.
+- Russia's stock starts bigger and its kitchens add more (GZ-31-R1, GZ-31-R2).
 - Charging was already the spare power of the grid; it is now shown as the Power meter (drones charging of the spare
   power) instead of a separate number.
 - Mercenaries already cost only funds, so no wage meter needed folding in.
