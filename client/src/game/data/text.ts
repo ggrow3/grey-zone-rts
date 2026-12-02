@@ -55,14 +55,14 @@ export const COUNTERS: [string, string][] = [
   ],
   [
     'Air-defence squad',
-    'beats small drones (x1.35: FPVs, recon quads, Stings); useless against everything else and reaches nothing high',
+    'beats small drones (x1.35: FPVs, recon quads, Stingrays); useless against everything else and reaches nothing high',
   ],
   [
     'Mobile air defense',
     'beats large aircraft (x1.6: bombers, Gerans, Liutyi, Lancet); shoots nothing on the ground; a Lancet target',
   ],
   [
-    'Sting / Yolka interceptor',
+    'Stingray / Yelka interceptor',
     'beats slow large aircraft (x1.5, Gerans especially); poor against quads (drones dodge other drones); prey for air defense',
   ],
   [
@@ -71,7 +71,7 @@ export const COUNTERS: [string, string][] = [
   ],
   [
     'Heavy bomber',
-    'beats infantry clusters and trenches (x1.4); weak against buildings and vehicles (x0.8); air defense and Stings kill it',
+    'beats infantry clusters and trenches (x1.4); weak against buildings and vehicles (x0.8); air defense and Stingrays kill it',
   ],
   [
     'Howitzer, rockets',
@@ -102,7 +102,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Opening',
-    'Send your five squads to the nearest town at once, Lyptsi as Ukraine or Zhuravlyovka as Russia: towns pay by truck and let you build forward. Put an air-defence squad and a Sting over your substation before the first Geran wave (about four minutes). Queue recon quads before FPVs: you can only hit what you see. Take the contested wheat field in the middle early; food is the first supply line you hit.',
+    'Send your five squads to the nearest town at once, Lyptsi as Ukraine or Zhuravlyovka as Russia: towns pay by truck and let you build forward. Put an air-defence squad and a Stingray over your substation before the first Geran wave (about four minutes). Queue recon quads before FPVs: you can only hit what you see. Take the contested wheat field in the middle early; food is the first supply line you hit.',
   ],
   [
     'Squads and drones',
@@ -118,7 +118,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Air defense',
-    'Drones dodge bullets, so guns need volume and research. Jammers do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs over a spot, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stings hunt on their own. Layer them.',
+    'Drones dodge bullets, so guns need volume and research. Jammers do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs over a spot, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stingrays hunt on their own. Layer them.',
   ],
   [
     'Ground and cover',
@@ -126,7 +126,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Artillery',
-    'Howitzers reach 430, rockets 620; both need a spotter to be accurate but will fire on a map point blind (Ctrl+right-click or B) with wide scatter. Guns belong in the trees: a battery in a wood is unseen beyond 140, shows on enemy radar for only two seconds after a shot, and takes 65% less from drones. In the open it is seen from anywhere, exposed for six seconds a shot, and drones hit it 45% harder. Lancets exist to kill your guns: keep a Sting and an air-defence squad with the battery. Shells do not know whose troops are under them: your own ground units inside the splash take full damage, and unobserved fire scatters wide, so shift fire or hold it before your infantry goes in. The game warns DANGER CLOSE when an order puts your own units in the beaten zone.',
+    'Howitzers reach 430, rockets 620; both need a spotter to be accurate but will fire on a map point blind (Ctrl+right-click or B) with wide scatter. Guns belong in the trees: a battery in a wood is unseen beyond 140, shows on enemy radar for only two seconds after a shot, and takes 65% less from drones. In the open it is seen from anywhere, exposed for six seconds a shot, and drones hit it 45% harder. Lancets exist to kill your guns: keep a Stingray and an air-defence squad with the battery. Shells do not know whose troops are under them: your own ground units inside the splash take full damage, and unobserved fire scatters wide, so shift fire or hold it before your infantry goes in. The game warns DANGER CLOSE when an order puts your own units in the beaten zone.',
   ],
   [
     'Logistics and trade',
@@ -142,6 +142,6 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'How the enemy thinks',
-    'The computer commander is not a script. When a game starts it rolls a doctrine (guns, air, armor, infantry, or electronic warfare) and a temperament: how much force it masses before a sortie, whether it goes for the nearest objective or one of the next two, what it likes to buy, how busy its raids and research are. Then it reads the battlefield every second and buys the answer to what it can see: trench lines and massed infantry draw howitzers, rockets, and bombers; a fleet of drones draws Stings, air defense, jammers, and air-defence squads; armor and jammers draw fiber FPVs; your guns draw counter-battery and, from Russia, Lancets; a standing plant or pipeline draws Liutyis; dug-in towns draw assault robots; a battery without eyes buys a spotter. Its squads carry their attack drones to the front and launch them on contact, so a quiet column may be carrying a swarm. Its guns shell the buildings it knows, the towns you hold, the trench lines its drones see, and any gun its radar catches. So the game with it is about what you let it see: kill its spotters and it buys blind, show it one thing while you build another, and expect every move to be answered within a minute or two.',
+    'The computer commander is not a script. When a game starts it rolls a doctrine (guns, air, armor, infantry, or electronic warfare) and a temperament: how much force it masses before a sortie, whether it goes for the nearest objective or one of the next two, what it likes to buy, how busy its raids and research are. Then it reads the battlefield every second and buys the answer to what it can see: trench lines and massed infantry draw howitzers, rockets, and bombers; a fleet of drones draws Stingrays, air defense, jammers, and air-defence squads; armor and jammers draw fiber FPVs; your guns draw counter-battery and, from Russia, Lancets; a standing plant or pipeline draws Liutyis; dug-in towns draw assault robots; a battery without eyes buys a spotter. Its squads carry their attack drones to the front and launch them on contact, so a quiet column may be carrying a swarm. Its guns shell the buildings it knows, the towns you hold, the trench lines its drones see, and any gun its radar catches. So the game with it is about what you let it see: kill its spotters and it buys blind, show it one thing while you build another, and expect every move to be answered within a minute or two.',
   ],
 ];

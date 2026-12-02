@@ -41,7 +41,7 @@ export const level14: Level = {
     'A generator set beside a building is the cheap island; a pylon line from the substation is the real thing. The enemy has run one from Sumy to a forward base at Yunakivka: two pylons across open fields.',
     'Two FPVs break a pylon. Everything past the break stops: their radar sees 30%, their barracks stalls, their jammer goes quiet.',
     'Then the plant, the wave at their substation, the rockets, and the mercenaries, and Yunakivka is yours. Za Rodinu, commander.',
-    'Intelligence: fly a big FPV fleet and the enemy scales its Stings, air defense, and jammers to it. Keep the fleet small and out of sight until the wave goes in, and it will not have bought the answer in time.',
+    'Intelligence: fly a big FPV fleet and the enemy scales its Stingrays, air defense, and jammers to it. Keep the fleet small and out of sight until the wave goes in, and it will not have bought the answer in time.',
   ],
   shots: g => [at(g, 'Sudzha'), at(g, 'Yunakivka'), hqOf(g, UA), hqOf(g, RU)],
   sideNote:
@@ -92,7 +92,7 @@ export const level14: Level = {
     },
     {
       title: 'A power plant',
-      text: 'Select your generator set and upgrade it to a Power plant (600 more): it gives no power for twenty seconds, then 90, enough for a second base and forty battery drones, and the biggest target after the headquarters. Put it behind Sudzha with a Yolka on guard over it.',
+      text: 'Select your generator set and upgrade it to a Power plant (600 more): it gives no power for twenty seconds, then 90, enough for a second base and forty battery drones, and the biggest target after the headquarters. Put it behind Sudzha with a Yelka on guard over it.',
       done: g => g.structs.some(s => s.team === RU && s.type === 'powerPlant' && !s.dead),
       marker: town('Sudzha'),
     },

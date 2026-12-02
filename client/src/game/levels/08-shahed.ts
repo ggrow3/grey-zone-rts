@@ -26,7 +26,7 @@ export const level08: Level = {
     'Enemy doctrines',
   ],
   briefing: [
-    'Night over Kharkiv. Their air-defense battery has moved east; what stands between you and the city grid tonight is a handful of air-defence squads and one Sting.',
+    'Night over Kharkiv. Their air-defense battery has moved east; what stands between you and the city grid tonight is a handful of air-defence squads and one Stingray.',
     'Put a recon quad over the city first. With Launch rails it flies long range, above the machine guns, and it sees everything. Ground units see 60% as far in the dark, which is why the dark is when the infantry moves.',
     'The Geran wave costs six hundred and the crews need ninety seconds to reload: three drones and four decoys, the first two aimed at the substation. Kill the grid and their drones stop charging.',
     'Then send the Lancets south to hunt over the gas wells, creep the squads up the highway, and be ready. Kharkiv answers at dawn.',
@@ -35,7 +35,7 @@ export const level08: Level = {
   shots: g => [hqOf(g, RU), hqOf(g, UA), substation(g, 0) || hqOf(g, UA), at(g, 'Gas wells')],
   sideNote:
     'Russia: Geran waves are a 600-fund command with a 90 s reload. The bot gets them free; a human pays but chooses the moment.',
-  // Ukraine's air-defense battery is away tonight: air-defence squads and a Sting are what stand between the wave and the grid
+  // Ukraine's air-defense battery is away tonight: air-defence squads and a Stingray are what stand between the wave and the grid
   scenario: g => {
     g.funds[RU] = 1500;
     g.grant(RU, 'launchRail');
@@ -46,7 +46,7 @@ export const level08: Level = {
   objectives: [
     {
       title: 'High eye',
-      text: 'Queue a recon quad at the drone works (C) and fly it over Kharkiv. Launch rails let it fly long range: it sees 450 and flies 1100 from its squad, above the machine guns; only air defense and Stings reach it. At night every drone sees 85% as far, and ground units 60%.',
+      text: 'Queue a recon quad at the drone works (C) and fly it over Kharkiv. Launch rails let it fly long range: it sees 450 and flies 1100 from its squad, above the machine guns; only air defense and Stingrays reach it. At night every drone sees 85% as far, and ground units 60%.',
       done: g => g.units.some(u => u.team === RU && u.type === 'mavic' && !u.dead && dist(u, hqOf(g, UA)) < 600),
       marker: g => ring(hqOf(g, UA), 300),
     },
@@ -89,7 +89,7 @@ export const level08: Level = {
     },
     {
       title: 'Ride out the answer',
-      text: 'Dawn is coming and Ukraine with it. Hold your headquarters for two minutes: an air-defence squad and a Yolka over the fuel depot, air defense by the drone works.',
+      text: 'Dawn is coming and Ukraine with it. Hold your headquarters for two minutes: an air-defence squad and a Yelka over the fuel depot, air defense by the drone works.',
       onStart: mark('shahed:8'),
       done: holdFor('shahed:8', 120, g => !!g.hq(RU)),
       marker: own('hq', RU),

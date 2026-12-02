@@ -348,7 +348,7 @@ const CONTROLS: [string, string][] = [
         <p>
           A squad in an open field takes 45% extra from every drone strike; in a town 55% less, in a wood 65% less (and
           it cannot be seen beyond 140), in a trench 75% less, and in a trench dug inside a wood 85% less. Drones are
-          hard for other drones to hit: a Sting or Yolka misses a quarter more of its shots than a gun on the ground, so
+          hard for other drones to hit: a Stingray or Yelka misses a quarter more of its shots than a gun on the ground, so
           interceptors need numbers and machine guns and air defense do the real shooting. Move squads from cover to
           cover and dig in the moment they stop. Artillery follows the same rule: a gun in a wood is hidden beyond 140,
           shows on radar for only two seconds after a shot, and takes 65% less from drones; in the open it is exposed

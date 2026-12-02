@@ -13,7 +13,7 @@ export const level13: Level = {
   passiveUntil: 2,
   noGeransUntil: 3,
   blurb:
-    'A night defense on the Sumy front. Creep the squads through the dark, lay FPV ambushes on the roads, put a Sting on guard over the wells, go quiet on radar, buy thermal cameras, fly a drone yourself, and hold until dawn, then take Sudzha in daylight.',
+    'A night defense on the Sumy front. Creep the squads through the dark, lay FPV ambushes on the roads, put a Stingray on guard over the wells, go quiet on radar, buy thermal cameras, fly a drone yourself, and hold until dawn, then take Sudzha in daylight.',
   concepts: [
     'Night: vision and hunting',
     'Creep',
@@ -28,7 +28,7 @@ export const level13: Level = {
   briefing: [
     'Night on the Psel. Russian squads are probing across the border toward Yunakivka, and in the dark your ground units see 60% as far and your drones 85%.',
     "The dark is the enemy's friend and it can be yours: squads that creep are seen only within 150, an FPV in ambush is seen only within 60, and a jammer that is silent is not seen at all.",
-    'Thermal cameras give the drones the night back. Buy them, put a Sting on guard over the wells, and fly one FPV yourself down onto the road they come by.',
+    'Thermal cameras give the drones the night back. Buy them, put a Stingray on guard over the wells, and fly one FPV yourself down onto the road they come by.',
     'Hold until the light changes, then take Sudzha before the next night. Slava Ukraini, commander.',
     "Intelligence: the enemy's spotters fly by thermal at night too, and it only buys against what it sees. The fewer of your squads its recon quads find, the less it brings; kill the eyes first.",
   ],
@@ -69,7 +69,7 @@ export const level13: Level = {
     },
     {
       title: 'Guard the wells',
-      text: 'Their drones will come for the gas wells and the pumps behind you. Queue a Sting (V), fly it over the nearer well field, and switch it to Guard (R): it stays at its post and engages within 170.',
+      text: 'Their drones will come for the gas wells and the pumps behind you. Queue a Stingray (V), fly it over the nearer well field, and switch it to Guard (R): it stays at its post and engages within 170.',
       done: g =>
         g.resources.some(
           r =>
@@ -96,7 +96,7 @@ export const level13: Level = {
     },
     {
       title: 'Three in the dark',
-      text: 'Kill three enemy units before dawn: the probing squads on the road, or whatever the Kursk group sends after them. Ambushes, the Sting, and the FPVs under your own hand.',
+      text: 'Kill three enemy units before dawn: the probing squads on the road, or whatever the Kursk group sends after them. Ambushes, the Stingray, and the FPVs under your own hand.',
       done: g => g.stats.kills[UA] >= 3,
     },
     {

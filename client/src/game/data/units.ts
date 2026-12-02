@@ -319,7 +319,7 @@ export const UNITS: Record<string, UnitDef> = {
       'Seven to ten inch racing-style quads built by the hundred thousand a month. One to two kilo warhead, radio link, ten or so kilometers of reach. Jammers drop it and nets catch it.',
   },
   fiberFpv: {
-    label: ['Fiber-optic FPV', 'Knyaz Vandal fiber FPV'],
+    label: ['Fiber-optic FPV', 'Knyaz Vandor fiber FPV'],
     shape: 'quadtail',
     r: 6,
     factory: 'droneWorks',
@@ -374,7 +374,7 @@ export const UNITS: Record<string, UnitDef> = {
       'A small commercial quadcopter with a thermal camera: the standard tactical eye on both sides. Fast, and it watches from high up: machine guns cannot reach it, only air defense and interceptors can, and it dodges 85% of what they send. Jamming still drops it. Artillery can only fire at what your side can see.',
   },
   interceptor: {
-    label: ['Sting interceptor', 'Yolka interceptor'],
+    label: ['Stingray interceptor', 'Yelka interceptor'],
     shape: 'quadnose',
     r: 7,
     factory: 'droneWorks',
@@ -400,11 +400,11 @@ export const UNITS: Record<string, UnitDef> = {
     electric: true,
     jammable: true,
     blurb:
-      'Purpose-built high-speed quad that rams or shoots drones. Patrols on its own. Drones are hard for other drones to hit, so Stings need numbers; easy prey for air defense.',
+      'Purpose-built high-speed quad that rams or shoots drones. Patrols on its own. Drones are hard for other drones to hit, so Stingrays need numbers; easy prey for air defense.',
   },
   bomber: {
     friendlyFire: true,
-    label: ['Vampire heavy bomber (Baba Yaga)', 'Heavy bomber hexacopter'],
+    label: ['Vampyr heavy bomber (Baba Yaga)', 'Heavy bomber hexacopter'],
     minelayer: true,
     bombs: 2,
     shape: 'hexa',
@@ -600,7 +600,7 @@ export const UNITS: Record<string, UnitDef> = {
   },
   ugv: {
     aim: -0.05, // aimed over a video link
-    label: ['Assault robot (Ratel)', 'Assault robot'],
+    label: ['Assault robot (Ratler)', 'Assault robot'],
     side: 0,
     shape: 'ugv',
     r: 8,
@@ -626,7 +626,7 @@ export const UNITS: Record<string, UnitDef> = {
       'A tracked ground robot with a machine gun, driven from the rear. Nobody dies when it is lost, it captures towns, and drones hit it 40% less; but it is slow, cannot dig in, and flies no drones. In April 2026 a Russian position fell to robots and drones alone.',
   },
   relay: {
-    label: ['Relay carrier (Gnom-DC)', 'Relay carrier'],
+    label: ['Relay carrier (Gnome-D)', 'Relay carrier'],
     side: 0,
     shape: 'relay',
     r: 9,

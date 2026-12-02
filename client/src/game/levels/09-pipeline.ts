@@ -83,7 +83,7 @@ export const level09: Level = {
     },
     {
       title: 'Hold your own line',
-      text: 'The enemy raids pumps every 100 seconds. Keep all three of yours standing for 90 seconds: air-defence squads, a net, a Sting.',
+      text: 'The enemy raids pumps every 100 seconds. Keep all three of yours standing for 90 seconds: air-defence squads, a net, a Stingray.',
       onStart: mark('pipeline:5'),
       done: holdFor('pipeline:5', 90, g => g.pipelineIntact(UA)),
     },

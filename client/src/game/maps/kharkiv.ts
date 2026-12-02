@@ -439,7 +439,7 @@ export const KHARKIV_MAP: MapData = {
   briefing: [
     [
       'Kharkiv group. The full war: no scripted enemy, no pauses. Belgorod is building from the first second.',
-      'Take Lyptsi first, put a recon quad and a Sting over the substation before the four-minute mark, and keep your strikes off civilians: support is income.',
+      'Take Lyptsi first, put a recon quad and a Stingray over the substation before the four-minute mark, and keep your strikes off civilians: support is income.',
       'Destroy the headquarters in Belgorod, or hold all six towns for three minutes. Slava Ukraini, commander.',
     ],
     [
