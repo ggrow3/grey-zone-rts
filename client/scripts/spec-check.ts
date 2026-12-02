@@ -15,6 +15,7 @@ import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
 import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/sim/combat';
 import { powerLinked } from '../src/game/sim/economy';
+import { layField, layError } from '../src/game/sim/mines';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
 import { recordCampaign, loadCampaign, applyCampaign, LOSS_PENALTY } from '../src/game/campaign';
@@ -570,6 +571,7 @@ check('GZ-8-R1', 'the durability table', () => {
     pylon: 120,
     derrick: 200,
     silo: 175,
+    minefield: 60,
     trench: 170,
   };
   const civilian: Record<string, number> = { apartments: 320, hospital: 270, school: 230, power: 240, market: 200 };
@@ -1873,6 +1875,173 @@ check('GZ-22-R5, GZ-22-R6', 'a known building destroyed unseen is remembered unt
   run(seen.g, 0.2);
   destroyStruct(seen.g, seen.net, RU);
   expect(is(seen.g.ghosts[UA].length, 0), 'a building destroyed in plain sight left a memory');
+});
+
+// ================================================================== GZ-23 minefields
+console.log('GZ-23 minefields');
+
+/** a Ukrainian minefield on open ground north of the headquarters, with no Ukrainian squads about */
+function fieldLaid() {
+  const g = quiet();
+  clearSquads(g, UA);
+  g.funds[UA] = 1000;
+  const hq = hqOf(g, UA);
+  const field = layField(g, UA, hq.x, hq.y - 700);
+  run(g, 0.1);
+  return { g, field, hq };
+}
+const fieldsOf = (g: Game, team: number) => g.structs.filter(s => !s.dead && s.def.mine && s.team === team);
+
+check('GZ-23-R1', 'a squad lays a minefield of four charges in 8 seconds, for 150 funds', () => {
+  const { g, a } = oneSquad();
+  g.funds[UA] = 1000;
+  g.apply(UA, { kind: 'mine', ids: [a.id] });
+  expect(doing(a) === 'dig', 'the squad is not at work');
+  const drift = () => g.income(UA) * DT;
+  let earned = 0;
+  run(g, 7, () => (earned += drift()));
+  expect(is(fieldsOf(g, UA).length, 0), 'the field was down before 8 seconds');
+  run(g, 2, () => (earned += drift()));
+  const [field] = fieldsOf(g, UA);
+  expect(field && is(field.charges!, 4) && dist(field, a) < 1, 'no field of four charges under the squad');
+  expect(near(g.funds[UA], 850 + earned, 3), 'the side has ' + g.funds[UA].toFixed(0));
+  expect(
+    field.known[UA] && !field.known[RU] && doing(a) === 'idle',
+    'it is known to the enemy, or the squad is still busy'
+  );
+});
+
+check('GZ-23-R2', 'a bomber drone lays a minefield at a point and cannot lay another for 30 seconds', () => {
+  const { g, a } = oneSquad();
+  g.funds[UA] = 1000;
+  const drone = g.spawn('bomber', UA, a.x + 20, a.y - 20);
+  run(g, 0.5);
+  const at = { x: a.x + 20, y: a.y - 220 };
+  g.apply(UA, { kind: 'mine', ids: [drone.id], x: at.x, y: at.y });
+  expect(drone.layAt, 'the drone took no order: ' + g.drainNotices(UA).join('; '));
+  run(g, 6);
+  const [field] = fieldsOf(g, UA);
+  expect(field && dist(field, at) < 30, 'no field at the point');
+  g.apply(UA, { kind: 'mine', ids: [drone.id], x: at.x + 150, y: at.y });
+  expect(!drone.layAt, 'it took a second order inside 30 seconds');
+  run(g, 31);
+  g.apply(UA, { kind: 'mine', ids: [drone.id], x: at.x + 150, y: at.y });
+  expect(!!drone.layAt, 'it took no order after 30 seconds');
+});
+
+check('GZ-23-R3', 'no minefield beyond twelve, within 70 of another, or without the funds', () => {
+  const { g, field, hq } = fieldLaid();
+  expect(/already/.test(layError(g, UA, field.x + 50, field.y) || ''), 'one could go 50 from another');
+  expect(layError(g, UA, field.x + 80, field.y) === null, 'refused 80 from another');
+  g.funds[UA] = 100;
+  expect(/costs/.test(layError(g, UA, hq.x + 500, hq.y - 700) || ''), 'one could be laid with 100 funds');
+  g.funds[UA] = 9000;
+  for (let i = 1; i < 12; i++) layField(g, UA, hq.x - 600 + i * 90, hq.y - 900);
+  expect(is(fieldsOf(g, UA).length, 12), fieldsOf(g, UA).length + ' fields');
+  expect(/at most/.test(layError(g, UA, hq.x + 700, hq.y - 500) || ''), 'a thirteenth could be laid');
+});
+
+check('GZ-23-R4, GZ-23-R5', 'a minefield is not seen from afar: a squad, a robot or a low recon drone finds it', () => {
+  const far = fieldLaid();
+  const tank = far.g.spawn('tank', RU, far.field.x, far.field.y - 150);
+  run(far.g, 1);
+  expect(far.g.inVision(RU, far.field.x, far.field.y), 'the tank does not see the ground');
+  expect(!far.field.known[RU], 'a tank 150 away knows of the field');
+  expect(!tank.dead, 'the tank died');
+  const found = (type: string, d: number, mode?: string) => {
+    const s = fieldLaid();
+    const u = s.g.spawn(type, RU, s.field.x, s.field.y - d);
+    if (mode) u.mode = mode;
+    run(s.g, 0.3);
+    return s.field.known[RU];
+  };
+  expect(!found('infantry', 60) && found('infantry', 35), 'a squad: not at 60, or not found at 35');
+  expect(found('ugv', 80), 'a robot 80 away did not find it');
+  expect(found('mavic', 120, 'low'), 'a Mavic flying low did not find it');
+  expect(!found('mavic', 120), 'a Mavic flying high found it');
+});
+
+check('GZ-23-R6, GZ-23-R7, GZ-23-R9', 'a vehicle that drives in loses 140 health to one charge and is halted', () => {
+  const { g, field } = fieldLaid();
+  const tank = g.spawn('tank', RU, field.x, field.y - 10);
+  run(g, 0.1);
+  expect(is(tank.hp, UNITS.tank.hp - 140), 'the tank has ' + tank.hp + ' of ' + UNITS.tank.hp);
+  expect(is(field.charges!, 3) && field.known[RU], 'charges ' + field.charges + ', known ' + field.known[RU]);
+  expect((tank.bogT || 0) > 3, 'the tank is not halted');
+  run(g, 1);
+  expect(is(tank.hp, UNITS.tank.hp - 140) && is(field.charges!, 3), 'a second charge went off within 2 seconds');
+  run(g, 1.5);
+  expect(is(field.charges!, 2), 'no second charge after 2 seconds for a vehicle still inside');
+});
+
+check('GZ-23-R8', 'a squad that walks in loses 45 health to one charge', () => {
+  const { g, field } = fieldLaid();
+  const squad = g.spawn('infantry', RU, field.x, field.y - 10);
+  run(g, 0.1);
+  expect(squad.cover === 'open', 'the squad is in cover: ' + squad.cover);
+  expect(is(squad.hp, UNITS.infantry.hp - 45) && is(field.charges!, 3), 'the squad has ' + squad.hp);
+});
+
+check('GZ-23-R10', 'its own side, aircraft and squads riding in a vehicle set nothing off', () => {
+  const { g, field } = fieldLaid();
+  g.spawn('tank', UA, field.x, field.y);
+  // an unarmed drone: a kamikaze one would dive on the tank and its blast would clear the field
+  g.spawn('mavic', RU, field.x + 5, field.y);
+  run(g, 0.5);
+  expect(is(field.charges!, 4), 'a friendly tank or a drone set off a charge');
+  const ifv = g.spawn('ifv', RU, field.x + 400, field.y);
+  const squad = g.spawn('infantry', RU, field.x + 400, field.y + 30);
+  g.apply(RU, { kind: 'board', ids: [squad.id], targetId: ifv.id });
+  run(g, 3);
+  expect(squad.aboard === ifv, 'the squad did not board');
+  ifv.x = field.x;
+  ifv.y = field.y + 5;
+  const hp = squad.hp;
+  run(g, 0.1);
+  expect(
+    is(field.charges!, 3) && ifv.hp < UNITS.ifv.hp,
+    'the IFV set off nothing: charges ' +
+      field.charges +
+      ', hull ' +
+      ifv.hp +
+      ', dead ' +
+      ifv.dead +
+      ', mineT ' +
+      ifv.mineT +
+      ', at ' +
+      dist(ifv, field).toFixed(0)
+  );
+  expect(is(squad.hp, hp), 'the squad inside was hurt');
+});
+
+check('GZ-23-R11, GZ-23-R13', 'a field is gone when its last charge is, or when blast takes its health', () => {
+  const { g, field } = fieldLaid();
+  for (let i = 0; i < 4; i++) {
+    g.spawn('tank', RU, field.x + i * 3, field.y - 6);
+    run(g, 0.1);
+  }
+  run(g, 0.1);
+  expect(field.dead && is(fieldsOf(g, UA).length, 0), 'the field is still there with ' + field.charges + ' charges');
+  const b = fieldLaid();
+  damageArea(b.g, b.field.x, b.field.y, 40, 80, RU, null);
+  b.g.tick(DT);
+  expect(b.field.dead, 'a blast of 80 left it with ' + b.field.hp + ' health');
+});
+
+check('GZ-23-R12', 'a robot in the field sets nothing off and lifts a charge every 2 seconds', () => {
+  const { g, field } = fieldLaid();
+  const robot = g.spawn('ugv', UA, field.x + 600, field.y);
+  robot.team = RU; // an assault robot on the other side for the check
+  robot.seenBy = [false, true];
+  robot.x = field.x;
+  robot.y = field.y;
+  run(g, 2.5);
+  expect(
+    is(robot.hp, UNITS.ugv.hp) && is(field.charges!, 3),
+    'after 2.5 s: health ' + robot.hp + ', charges ' + field.charges
+  );
+  run(g, 6.5);
+  expect(field.dead, 'after 9 s the field still has ' + field.charges + ' charges');
 });
 
 // ---------------------------------------------------------------- the result

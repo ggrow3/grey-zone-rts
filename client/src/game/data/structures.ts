@@ -33,6 +33,8 @@ export interface StructDef {
   site?: 'gas' | 'wheat';
   /** a trench: dug by troops, never bought */
   trench?: boolean;
+  /** a minefield: laid by squads and bomber drones, hidden from the other side until found */
+  mine?: boolean;
   range?: number;
 }
 
@@ -188,6 +190,15 @@ export const STRUCTS: Record<string, StructDef> = {
     vision: 60,
     site: 'wheat',
   },
+  minefield: {
+    label: 'Minefield',
+    hp: 60,
+    r: 26,
+    cost: 150,
+    time: 0,
+    vision: 0,
+    mine: true,
+  },
   trench: {
     label: 'Trench',
     hp: 170,
@@ -289,6 +300,8 @@ export const BUILDING_NOTES: Record<string, string> = {
     'A diesel source of 20 power. Put it beside a forward barracks or radar and that building runs with no line to the grid at all; at home it is insurance against losing the substation.',
   powerPlant:
     'A 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
+  minefield:
+    'Four charges under the ground, laid by an infantry squad where it stands (H) or by a heavy bomber drone at a point. The enemy does not see it: a ground unit that enters sets off a charge. Found by a squad that comes close, a robot, or a recon drone flying low; cleared by a robot driving in, or by shellfire.',
   derrick:
     'Built beside a gas site you hold: the site pays half as much again, which also fuels more vehicles. It stops paying if you lose the site, and it is a target like any building.',
   silo: 'Built beside a wheat field you hold: its grain trucks carry twice the rations to the larder.',

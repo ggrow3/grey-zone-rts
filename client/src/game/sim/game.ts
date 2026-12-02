@@ -78,6 +78,7 @@ import { IDLE } from './orders';
 import { applyCommand } from './commands';
 import { updatePois } from './sharing';
 import { updateWrecks } from './salvage';
+import { updateMines } from './mines';
 import { setup } from './setup';
 import { updateWeather } from './weather';
 import { computeVision, updateKillZone, updateKnown } from './vision';
@@ -305,6 +306,8 @@ export class Game {
   allKnown = false;
   /** for each side, the buildings it saw that were destroyed while it was not looking */
   ghosts: [Ghost[], Ghost[]] = [[], []];
+  /** some unit is still counting down a minefield timer */
+  mineTimers = false;
   /** smoke clouds drifting on the field */
   smokes: Smoke[] = [];
   /** wrecks on the field, worth funds to whoever reaches them */
@@ -417,6 +420,7 @@ export class Game {
         u.carriedBy.carrying = (u.carriedBy.carrying || 0) + 1;
     updateJamming(this, dt);
     updateNets(this, dt);
+    updateMines(this, dt);
     updateCivilians(this, dt);
     updateSwarms(this, dt);
     updateHealing(this, dt);
@@ -1157,8 +1161,9 @@ export class Game {
         return 'That ' + what + ' already has one';
     } else if (dist(hq, { x, y }) > BUILD_RADIUS && !nearTown) return 'Build near headquarters or a town you hold';
     if (x < def.r + 10 || y < def.r + 10 || x > W - def.r - 10) return 'Too close to the map edge';
+    // a minefield is not a building: one of the enemy's must not give itself away by being in the way
     for (const s of this.structs)
-      if (!s.dead && dist(s, { x, y }) < s.r + def.r + 12) return 'Overlaps another building';
+      if (!s.dead && !s.def.mine && dist(s, { x, y }) < s.r + def.r + 12) return 'Overlaps another building';
     if (!def.netR) for (const d of this.depots) if (dist(d, { x, y }) < d.r + def.r + 12) return 'Overlaps a town';
     if (!def.netR && !def.site)
       for (const rs of this.resources)

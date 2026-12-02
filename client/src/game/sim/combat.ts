@@ -48,7 +48,7 @@ export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Enti
   if (T.includes('struct'))
     for (const s of g.structs) {
       // a building its side has never seen is not there to be picked
-      if (s.dead || s.team === src.team || s.team < 0 || !s.known[src.team]) continue;
+      if (s.dead || s.team === src.team || s.team < 0 || !s.known[src.team] || s.def.mine) continue;
       const dd = dist(src, s) - s.r * 0.5;
       if (dd <= maxR && dd >= minR && dd < bd) {
         bd = dd;
@@ -295,7 +295,7 @@ export function applyDamage(g: Game, t: Entity, amt: number, team: number, drone
   if (t.isUnit && t.def.morale) t.morale = clamp((t.morale === undefined ? 90 : t.morale) - amt * 0.25, 0, 100);
   t.hp -= amt;
   t.lastHitBy = team;
-  if (t.isStruct && !t.civ && t.team >= 0 && team !== t.team && !t.def.trench && t.hp > 0)
+  if (t.isStruct && !t.civ && t.team >= 0 && team !== t.team && !t.def.trench && !t.def.mine && t.hp > 0)
     g.alert(t.team, t.x, t.y, t.def.label + ' under attack');
   if (t.hp <= 0) {
     if (t.isUnit) killUnit(g, t, false, team, src);
@@ -485,7 +485,7 @@ export function destroyStruct(g: Game, s: Struct, byTeam: number, by?: Unit) {
   if (s.dead) return;
   s.dead = true;
   // the other side keeps it on its map if it knew of it and was not looking when it went
-  if (s.team >= 0 && !s.def.trench && !g.allKnown) {
+  if (s.team >= 0 && !s.def.trench && !s.def.mine && !g.allKnown) {
     const E = 1 - s.team;
     if (s.known[E] && !g.inVision(E, s.x, s.y))
       g.ghosts[E].push({ type: s.type, x: s.x, y: s.y, r: s.r, team: s.team });
@@ -493,10 +493,10 @@ export function destroyStruct(g: Game, s: Struct, byTeam: number, by?: Unit) {
   explosionFx(g, s.x, s.y, s.r + 30, true);
   g.scorches.push({ x: s.x, y: s.y, r: s.r + 18 });
   if (byTeam >= 0 && byTeam !== s.team) {
-    if (!s.def.trench) g.stats.structsKilled[byTeam]++;
+    if (!s.def.trench && !s.def.mine) g.stats.structsKilled[byTeam]++;
     g.stats.score[byTeam] += s.civ ? SCORE.civSite : structPoints(s.def);
     credit(g, by, s);
-    if (!s.def.trench)
+    if (!s.def.trench && !s.def.mine)
       g.addLog(
         byTeam,
         'struct',
@@ -523,7 +523,7 @@ export function destroyStruct(g: Game, s: Struct, byTeam: number, by?: Unit) {
     const ps = g.pumpSites.find(x => x.struct === s);
     if (ps) ps.rebuildT = 120;
     g.notify(s.team, 'Pumping station destroyed: gas flow stopped');
-  } else if (!s.def.trench) {
+  } else if (!s.def.trench && !s.def.mine) {
     g.notify(s.team, s.def.label + ' destroyed');
     g.alert(s.team, s.x, s.y, s.def.label + ' destroyed');
   }

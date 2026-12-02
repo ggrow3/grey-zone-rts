@@ -368,6 +368,38 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   }
   // attack drones ride with the squads: idle ones stow between sorties, and a squad launches its load
   // when it meets the enemy or comes under fire
+  // a minefield on the road in front of a town it holds, laid by a bomber drone that has nothing else to do
+  bot.mineT = (bot.mineT === undefined ? 120 : bot.mineT) - dt;
+  if (bot.mineT <= 0 && !g.botPassive) {
+    bot.mineT = 75 * (bot.traits?.tempo ?? 1);
+    const layer = g.units.find(
+      u =>
+        !u.dead &&
+        u.team === T &&
+        u.def.minelayer &&
+        !u.landed &&
+        !u.grounded &&
+        !u.layAt &&
+        (u.layT || 0) <= 0 &&
+        u.order.kind === 'idle' &&
+        !u.target
+    );
+    const enemyHq = g.hq(E);
+    if (layer && enemyHq && g.funds[T] >= 500) {
+      // the held town nearest the enemy: the road out of it on the enemy's side
+      const towns = g.depots.filter(d => d.owner === T).sort((a, b) => dist(a, enemyHq) - dist(b, enemyHq));
+      for (const d of towns) {
+        const dd = dist(d, enemyHq) || 1,
+          px = d.x + ((enemyHq.x - d.x) / dd) * 190,
+          py = d.y + ((enemyHq.y - d.y) / dd) * 190;
+        const rh = g.terrain.nearestRoad(px, py);
+        const at = rh && rh.d < 140 ? { x: rh.px, y: rh.py } : { x: px, y: py };
+        if (dist(layer, at) > 700) continue;
+        g.apply(T, { kind: 'mine', ids: [layer.id], x: at.x, y: at.y });
+        if (layer.layAt) break;
+      }
+    }
+  }
   // a derrick on a gas site it holds, a silo on a wheat field: one at a time, when there is money to spare
   bot.siteT = (bot.siteT === undefined ? 150 : bot.siteT) - dt;
   if (bot.siteT <= 0) {
@@ -410,7 +442,7 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
       const contact =
         s.hp < s.def.hp * 0.9 ||
         g.units.some(e => e.team === E && !e.dead && e.seenBy[T] && !e.def.air && dist(e, s) < 450) ||
-        g.structs.some(st => st.team === E && !st.dead && dist(st, s) < 450);
+        g.structs.some(st => st.team === E && !st.dead && st.known[T] && !st.def.mine && dist(st, s) < 450);
       if (contact) launch.push(s.id);
     }
     if (launch.length) g.apply(T, { kind: 'launch', ids: launch });
@@ -422,7 +454,9 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
         v.hp < v.def.hp * 0.75 ||
         v.order.kind === 'idle' ||
         g.units.some(e => e.team === E && !e.dead && e.seenBy[T] && !e.def.air && dist(e, v) < 320) ||
-        g.structs.some(st => st.team === E && !st.dead && !st.def.trench && dist(st, v) < 320);
+        g.structs.some(
+          st => st.team === E && !st.dead && st.known[T] && !st.def.trench && !st.def.mine && dist(st, v) < 320
+        );
       if (contact) unload.push(v.id);
     }
     if (unload.length) g.apply(T, { kind: 'unload', ids: unload });
@@ -445,7 +479,7 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
     const enemyStructs = g.structs.filter(s => !s.dead && s.team === E && s.known[T]);
     if (g.funds[T] >= 800 && g.kabT[T] <= 0) {
       const trenches = enemyStructs.filter(s => s.def.trench),
-        pool = trenches.length ? trenches : enemyStructs.filter(s => !s.def.trench);
+        pool = trenches.length ? trenches : enemyStructs.filter(s => !s.def.trench && !s.def.mine);
       if (pool.length) {
         pool.sort((a, b) => dist(a, bot.staging) - dist(b, bot.staging));
         const t = pool[0];

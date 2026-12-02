@@ -54,6 +54,8 @@ export interface UnitDef {
   robot?: boolean;
   /** squads it can carry inside (the IFV: one) */
   seats?: number;
+  /** an aircraft that can lay a minefield at a point (the heavy bomber) */
+  minelayer?: boolean;
 
   // ---- senses
   /** sight radius */
@@ -414,6 +416,7 @@ export const UNITS: Record<string, UnitDef> = {
   },
   bomber: {
     label: ['Vampire heavy bomber (Baba Yaga)', 'Heavy bomber hexacopter'],
+    minelayer: true,
     shape: 'hexa',
     r: 9,
     factory: 'droneWorks',

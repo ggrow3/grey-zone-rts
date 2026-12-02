@@ -15,6 +15,8 @@ export interface Order {
   amove?: boolean;
   /** a fire mission of one smoke round */
   smoke?: boolean;
+  /** digging in to lay a minefield, not a trench */
+  mine?: boolean;
 }
 
 export interface Unit {
@@ -119,6 +121,11 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** seconds this unit is safe from a second charge after one went off under it */
+  mineT?: number;
+  /** a bomber drone: the point it is flying to lay a minefield at, and seconds until it can lay another */
+  layAt?: Pt | null;
+  layT?: number;
   /** the vehicle this squad rides in, or is walking over to board */
   aboard?: Unit | null;
   boarding?: Unit | null;
@@ -155,6 +162,9 @@ export interface Struct {
   seenBy: [boolean, boolean];
   /** each side knows of this building: it has had eyes on it at some time (its own, the headquarters and civilian sites always) */
   known: [boolean, boolean];
+  /** a minefield: charges left, and how long a robot has been at work lifting the next */
+  charges?: number;
+  clearT?: number;
   heat: number;
   overheated: boolean;
   civ?: boolean;
@@ -398,6 +408,8 @@ export interface Bot {
   carryT?: number;
   /** derricks and silos beside the sites it holds */
   siteT?: number;
+  /** minefields on the roads by its towns */
+  mineT?: number;
 }
 
 /** what makes one game's bot differ from the next: rolled from the seeded generator on its first turn */
@@ -480,6 +492,8 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** squads lay a minefield where they stand; bomber drones fly to the point and lay one there */
+  | { kind: 'mine'; ids: number[]; x?: number; y?: number }
   /** howitzers each fire one smoke round at the point */
   | { kind: 'smoke'; ids: number[]; x: number; y: number }
   /** squads walk to one of their side's vehicles that has seats and get in */

@@ -156,7 +156,7 @@ export function separate(g: Game) {
       }
     }
     for (const s of g.structs) {
-      if (s.dead || s.def.trench) continue;
+      if (s.dead || s.def.trench || s.def.mine) continue;
       const dx = a.x - s.x,
         dy = a.y - s.y,
         min = s.r + a.def.r + 3,

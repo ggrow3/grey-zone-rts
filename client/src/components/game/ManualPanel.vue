@@ -98,6 +98,10 @@ const CONTROLS: [string, string][] = [
     'patrol: units walk between where they stand and the point you click, fighting what they meet, round and round until given another order. Shift-click adds points to the round',
   ],
   [
+    'H',
+    'minefield: a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
+  ],
+  [
     'J, then click',
     'smoke: each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
   ],
@@ -362,8 +366,11 @@ const CONTROLS: [string, string][] = [
           is not on your map until one of your units or buildings has seen it. Send a Mavic. Once seen it stays on your
           map, faded while nobody is looking, and your guns, drones and missiles can be sent at it. If it is destroyed
           while you are not looking, a dashed outline marked "last seen" stays until you look again. The teaching levels
-          show every building from the start. A howitzer can lay smoke (J): for half a minute whatever is on the ground
-          inside the cloud is seen only from very close, and sees little itself.
+          show every building from the start. Minefields are hidden even from eyes that see the ground they lie in: a
+          squad that walks within 40, an assault robot within 90, or a Mavic flying low finds them, and a robot that
+          drives in lifts the charges one by one without setting them off. Shellfire clears a field too. A howitzer can
+          lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only from very close, and
+          sees little itself.
         </p>
         <h4>Weather and night</h4>
         <p>

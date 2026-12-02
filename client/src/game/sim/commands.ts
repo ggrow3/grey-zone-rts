@@ -22,6 +22,7 @@ import {
   PILOT,
   NET_LINE,
   FOOD,
+  MINE,
 } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, dist, clamp, datan2 } from '../dmath';
@@ -29,6 +30,7 @@ import type { Unit, Struct, Entity, Swarm, Command } from '../types';
 import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './sharing';
 import { endStanding, nextPatrol } from './standing';
 import { canBoard, freeSeats, ridersOf, disembark } from './transport';
+import { layError } from './mines';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
 import { scheduleStrike, spawnShaheds } from './strikes';
@@ -86,6 +88,8 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return steerDrone(g, team, cmd);
     case 'wave':
       return launchWave(g, team);
+    case 'mine':
+      return layMines(g, team, cmd);
     case 'smoke':
       return smokeArea(g, team, cmd);
     case 'board':
@@ -452,6 +456,56 @@ function bombardArea(g: Game, team: number, cmd: Cmd<'bombard'>) {
   );
 }
 
+/**
+ * H: squads lay a minefield where they stand, which takes them a few seconds; a bomber drone flies to the point
+ * given and lays one there. The field is paid for when it goes down.
+ */
+function layMines(g: Game, team: number, cmd: Cmd<'mine'>) {
+  const sel = ownUnits(g, team, cmd.ids);
+  const squads = sel.filter(u => u.def.troop && !u.shaken);
+  const hasPoint = Number.isFinite(cmd.x) && Number.isFinite(cmd.y);
+  const bombers = hasPoint ? sel.filter(u => u.def.minelayer && !u.landed && !u.grounded) : [];
+  if (!squads.length && !bombers.length)
+    return g.notify(team, 'Minefields are laid by infantry squads where they stand, or by a heavy bomber at a point');
+  let n = 0,
+    why = '';
+  for (const u of squads) {
+    const err = layError(g, team, u.x, u.y);
+    if (err) {
+      why = err;
+      continue;
+    }
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = { kind: 'dig', x: u.x, y: u.y, target: null, mine: true };
+    u.target = null;
+    u.path = null;
+    u.digT = MINE.layTime;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  for (const u of bombers) {
+    if ((u.layT || 0) > 0) {
+      why = 'That bomber is reloading: ' + Math.ceil(u.layT!) + ' s';
+      continue;
+    }
+    const p = leashPoint(g, u, clamp(cmd.x!, 6, W - 6), clamp(cmd.y!, 6, H_LAND - 6));
+    const err = layError(g, team, p.x, p.y);
+    if (err) {
+      why = err;
+      continue;
+    }
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = MOVE(p.x, p.y);
+    u.target = null;
+    u.layAt = p;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  g.notify(team, n ? plural(n, 'minefield') + ' being laid' : why);
+}
+
 /** J: each howitzer fires one smoke round at the point; rocket launchers carry none */
 function smokeArea(g: Game, team: number, cmd: Cmd<'smoke'>) {
   if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
@@ -716,7 +770,11 @@ export function layNetLine(g: Game, team: number, x: number, y: number): number 
       px = A.x + ux * s,
       py = A.y + uy * s;
     if (px < 24 || py < 24 || px > W - 24 || py > H_LAND - 24) continue;
-    if (g.structs.some(st => !st.dead && !st.def.trench && dist(st, { x: px, y: py }) < st.r + STRUCTS.net.r + 6))
+    if (
+      g.structs.some(
+        st => !st.dead && !st.def.trench && !st.def.mine && dist(st, { x: px, y: py }) < st.r + STRUCTS.net.r + 6
+      )
+    )
       continue;
     g.structs.push(g.makeStruct('net', team, px, py, false));
     n++;

@@ -4,7 +4,7 @@ import type { Struct, Site, Effect, Wreck, Ghost } from '../types';
 import { hpBar } from './shapes';
 
 export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
-  if (s.def.trench || s.def.netR) return;
+  if (s.def.trench || s.def.netR || s.def.mine) return;
   c.save();
   c.translate(s.x + 4, s.y + 7);
   c.globalAlpha = 0.32;
@@ -80,8 +80,42 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct) {
   c.restore();
 }
 
+/** a minefield: a dotted ring in its owner's colour with a mark for each charge left */
+function drawMinefield(c: CanvasRenderingContext2D, s: Struct) {
+  const team = TEAMS[s.team],
+    r = s.r,
+    n = s.charges || 0;
+  c.save();
+  c.translate(s.x, s.y);
+  c.strokeStyle = team.color;
+  c.lineWidth = 1.5;
+  c.setLineDash([3, 4]);
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.stroke();
+  c.setLineDash([]);
+  for (let i = 0; i < n; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4,
+      x = Math.cos(a) * r * 0.5,
+      y = Math.sin(a) * r * 0.5;
+    c.fillStyle = '#ffaa5a';
+    c.strokeStyle = '#2a2621';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(x, y, 3, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+  c.font = '500 9px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.fillStyle = 'rgba(232,228,212,0.85)';
+  c.fillText('mines', 0, r + 10);
+  c.restore();
+}
+
 export function drawStruct(c: CanvasRenderingContext2D, s: Struct) {
   if (s.civ) return drawCiv(c, s);
+  if (s.def.mine) return drawMinefield(c, s);
   drawFootprintShadow(c, s);
   const team = TEAMS[s.team],
     r = s.r;

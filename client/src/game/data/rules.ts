@@ -334,6 +334,31 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
   },
 };
 
+// ---- minefields
+/**
+ * a field costs `cost` and holds `charges`; a squad lays one in `layTime` seconds, a bomber drone one every
+ * `bomberCooldown`; a side keeps `cap` at most, `apart` from each other. A ground unit of the other side that
+ * enters loses `vehicle` or `squad` health to one charge (a vehicle is also halted for `halt` seconds) and is
+ * safe from the next for `again` seconds. It is found by a squad within `findSquad`, a robot within `findRobot`
+ * or a recon drone flying low within `findDrone`; a robot inside lifts a charge every `clearEvery` seconds.
+ */
+export const MINE = {
+  cost: 150,
+  charges: 4,
+  layTime: 8,
+  bomberCooldown: 30,
+  cap: 12,
+  apart: 70,
+  vehicle: 140,
+  squad: 45,
+  halt: 4,
+  again: 2,
+  findSquad: 40,
+  findRobot: 90,
+  findDrone: 150,
+  clearEvery: 2,
+};
+
 // ---- smoke
 /**
  * a howitzer's smoke round makes a cloud of radius `r` for `life` seconds. A ground unit inside is seen only

@@ -398,6 +398,10 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    if (v.mineMode && v.mouse.inside) {
+      const w = toWorld(v, v.mouse.x, v.mouse.y);
+      dashedCircle(ctx, w.x, w.y, STRUCTS.minefield.r, [3, 4], 'rgba(255,170,90,0.9)');
+    }
     if (v.smokeMode && v.mouse.inside) {
       const w = toWorld(v, v.mouse.x, v.mouse.y);
       dashedCircle(ctx, w.x, w.y, SMOKE.r, [6, 6], 'rgba(220,220,220,0.8)');
@@ -812,6 +816,13 @@ export class Renderer {
     }
     for (const s of g.structs) {
       if (s.team >= 0 && s.team !== PL && !s.known[PL]) continue;
+      if (s.def.mine) {
+        // a minefield: a small hollow mark, not a building block
+        mmctx.strokeStyle = '#ffaa5a';
+        mmctx.lineWidth = 1;
+        mmctx.strokeRect(s.x * sx - 1.5, s.y * sy - 1.5, 3, 3);
+        continue;
+      }
       mmctx.fillStyle = s.civ ? '#e8e2cc' : TEAMS[s.team].color;
       mmctx.fillRect(s.x * sx - 2, s.y * sy - 2, s.civ ? 3 : 5, s.civ ? 3 : 5);
     }

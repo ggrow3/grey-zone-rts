@@ -1,6 +1,6 @@
 // One unit's tick: batteries and landing, the link to its squad, ambush, digging, shoot-and-scoot,
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
-import { DIG_TIME, PILOT, SQUAD_SWAP } from '../data';
+import { DIG_TIME, PILOT, SQUAD_SWAP, MINE } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
 import type { Game } from './game';
@@ -10,6 +10,7 @@ import { updateTruck } from './logistics';
 import { planRoute, stepMove, moveToward, moveAway } from './movement';
 import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
 import { ride } from './transport';
+import { finishLaying } from './mines';
 import {
   acquireFor,
   acquirePreferred,
@@ -216,7 +217,11 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   if (u.order.kind === 'dig') {
     u.digT = (u.digT === undefined ? DIG_TIME : u.digT) - dt;
     u.target = null;
-    if (u.digT <= 0) {
+    if (u.digT <= 0 && u.order.mine) {
+      u.digT = undefined;
+      finishLaying(g, u, u.x, u.y);
+      u.order = IDLE();
+    } else if (u.digT <= 0) {
       u.digT = undefined;
       if (!g.trenchAt(u.x, u.y)) {
         const tr = g.makeStruct('trench', u.team, u.x, u.y, true);
@@ -308,6 +313,14 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       const am = u.order.amove;
       u.order = IDLE();
       u.path = null;
+      // a bomber sent to lay a minefield has arrived over its point
+      if (u.layAt) {
+        if (dist(u, u.layAt) < 24) {
+          finishLaying(g, u, u.layAt.x, u.layAt.y);
+          u.layT = MINE.bomberCooldown;
+        }
+        u.layAt = null;
+      }
       nextWaypoint(g, u, am);
       if (u.order.kind === 'idle' && u.patrol) nextPatrol(g, u);
     }

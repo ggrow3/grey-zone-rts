@@ -79,6 +79,7 @@ export class Controller {
       mouse: { x: 0, y: 0, inside: false },
       bombardMode: false,
       smokeMode: false,
+      mineMode: false,
       drag: null,
       marker: null,
       pilot: null,
@@ -438,6 +439,13 @@ export class Controller {
         this.onSelectionChange();
         return;
       }
+      if (this.view.mineMode) {
+        this.view.mineMode = false;
+        const bombers = this.selUnits().filter(u => u.def.minelayer);
+        if (bombers.length) this.submit({ kind: 'mine', ids: this.ids(bombers), x: w.x, y: w.y });
+        this.onSelectionChange();
+        return;
+      }
       if (this.amoveMode) {
         this.amoveMode = false;
         this.attackMove(w.x, w.y, shift);
@@ -608,8 +616,9 @@ export class Controller {
       this.onSelectionChange();
       return;
     }
-    if (this.view.smokeMode) {
+    if (this.view.smokeMode || this.view.mineMode) {
       this.view.smokeMode = false;
+      this.view.mineMode = false;
       this.onSelectionChange();
       return;
     }
@@ -765,7 +774,8 @@ export class Controller {
         }
       }
     if (!best)
-      for (const s of g.structs) if (s.team === PL && !s.dead && !s.def.trench && dist(s, { x, y }) <= s.r) best = s;
+      for (const s of g.structs)
+        if (s.team === PL && !s.dead && !s.def.trench && !s.def.mine && dist(s, { x, y }) <= s.r) best = s;
     return best;
   }
   /** U: the squads riding in the selected vehicles get out */
@@ -879,6 +889,24 @@ export class Controller {
     this.centerOn(a.x, a.y);
     this.onMessage(a.text);
   }
+  /** H: selected squads lay a minefield where they stand; for selected bomber drones the next click is the place */
+  layMines() {
+    const sel = this.selUnits(),
+      squads = sel.filter(u => u.def.troop),
+      bombers = sel.filter(u => u.def.minelayer);
+    if (!squads.length && !bombers.length)
+      return this.onMessage('Select an infantry squad to lay a minefield where it stands, or a heavy bomber drone');
+    if (squads.length) this.submit({ kind: 'mine', ids: this.ids(squads) });
+    if (bombers.length) {
+      this.view.mineMode = !this.view.mineMode;
+      this.view.smokeMode = false;
+      this.view.bombardMode = false;
+      this.amoveMode = false;
+      this.patrolMode = false;
+      if (this.view.mineMode) this.onMessage('Minefield: click where the bomber should lay it.');
+    }
+    this.onSelectionChange();
+  }
   /** J: the next click is where the selected howitzers each put one smoke round */
   startSmoke() {
     const guns = this.selUnits().filter(u => u.def.indirect && !u.def.salvo);
@@ -982,6 +1010,7 @@ export class Controller {
       else if (this.strikeMode) this.strikeMode = null;
       else if (v.bombardMode) v.bombardMode = false;
       else if (v.smokeMode) v.smokeMode = false;
+      else if (v.mineMode) v.mineMode = false;
       else if (v.placing) v.placing = null;
       else this.view.selection = [];
       this.onSelectionChange();
@@ -1024,6 +1053,7 @@ export class Controller {
     else if (e.code === 'KeyX' && !this.selFactories().length) this.startPatrol();
     else if (e.code === 'KeyU' && !this.selFactories().length) this.unloadSelected();
     else if (e.code === 'KeyJ' && !this.selFactories().length) this.startSmoke();
+    else if (e.code === 'KeyH' && !this.selFactories().length) this.layMines();
     else if (e.code === 'Backquote') {
       this.selectArmy();
       return true;

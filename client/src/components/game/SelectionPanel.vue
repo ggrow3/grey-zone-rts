@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { Controller } from '../../game/controller';
 import type { Unit, Struct } from '../../game/types';
-import { UNITS, FORMATIONS, FUEL_USERS, TARGET_WORDS, RANK_NAMES, MODE_SET_OF, MODE_SETS } from '../../game/data';
+import { UNITS, FORMATIONS, FUEL_USERS, TARGET_WORDS, RANK_NAMES, MODE_SET_OF, MODE_SETS, MINE } from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
 import { dist, clamp } from '../../game/dmath';
@@ -407,6 +407,27 @@ function structRows(e: Struct): [string, string][] {
         >
           Dig in (E)
         </button>
+        <button
+          v-if="(one as Unit).def.troop || (one as Unit).def.minelayer"
+          type="button"
+          class="strike"
+          :class="{ on: ctl.view.mineMode }"
+          style="border-color: #7a5a3a"
+          :title="
+            'Four charges the enemy cannot see until it finds them or drives onto them. ' +
+            MINE.cost +
+            ' funds, ' +
+            MINE.cap +
+            ' fields at most. Your own side crosses freely.'
+          "
+          @click="ctl.layMines()"
+        >
+          {{
+            (one as Unit).def.troop
+              ? 'Lay a minefield here (H): ' + MINE.layTime + ' s'
+              : 'Lay a minefield (H, then click)'
+          }}
+        </button>
         <button v-if="(one as Unit).def.indirect" type="button" class="strike" @click="ctl.startBombard()">
           Fire on an area (B)
         </button>
@@ -468,6 +489,17 @@ function structRows(e: Struct): [string, string][] {
         @click="ctl.digIn()"
       >
         Dig in (E): trench in 5 s
+      </button>
+      <button
+        v-if="unitsSel.some(u => u.def.troop || u.def.minelayer)"
+        type="button"
+        class="strike"
+        :class="{ on: ctl.view.mineMode }"
+        style="border-color: #7a5a3a"
+        title="Squads lay a minefield where they stand; bomber drones lay one where you click next"
+        @click="ctl.layMines()"
+      >
+        Lay minefields (H)
       </button>
       <button v-if="unitsSel.some(u => u.def.indirect)" type="button" class="strike" @click="ctl.startBombard()">
         Fire on an area (B, or Ctrl+right-click)

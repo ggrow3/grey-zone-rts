@@ -71,7 +71,8 @@ export function computeVision(g: Game) {
 export function updateKnown(g: Game) {
   if (g.allKnown) return;
   for (const s of g.structs) {
-    if (s.dead || s.team < 0) continue;
+    // a minefield is not seen from afar: it is found (mines.ts)
+    if (s.dead || s.team < 0 || s.def.mine) continue;
     const E = 1 - s.team;
     if (!s.known[E] && g.inVision(E, s.x, s.y)) s.known[E] = true;
   }

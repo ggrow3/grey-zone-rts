@@ -31,6 +31,8 @@ export interface View {
   bombardMode: boolean;
   /** the next click is where the howitzers lay smoke */
   smokeMode: boolean;
+  /** the next click is where the selected bomber drones lay a minefield */
+  mineMode: boolean;
   drag: { x0: number; y0: number; x1: number; y1: number } | null;
   marker: Marker | null;
   /** the drone whose sticks the player holds, and what the pilot has clicked */
