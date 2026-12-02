@@ -135,6 +135,7 @@ export function findEnemy(g: Game, team: number, id: number): Entity | null {
   const e = g.find(id);
   if (!e || e.team === team || e.team < 0) return null;
   if (e.isUnit && (!e.seenBy[team] || e.aboard)) return null;
+  if (e.isStruct && !e.known[team]) return null;
   return e;
 }
 
@@ -853,7 +854,7 @@ function launchMissile(g: Game, team: number, cmd: Cmd<'iskander'>) {
   if (g.funds[RU] < STRIKES.missile.cost)
     return g.notify(team, 'A missile strike costs ' + STRIKES.missile.cost + ' funds');
   const t = g.find(cmd.targetId);
-  if (!t || !t.isStruct || t.team === RU) return g.notify(team, 'Pick an enemy building');
+  if (!t || !t.isStruct || t.team === RU || !t.known[RU]) return g.notify(team, 'Pick an enemy building you have seen');
   g.funds[RU] -= STRIKES.missile.cost;
   g.missileT = STRIKES.missile.cooldown;
   g.stats.missiles++;

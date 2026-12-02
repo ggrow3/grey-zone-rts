@@ -695,7 +695,8 @@ export class Controller {
           best = u;
         }
       }
-    if (!best) for (const s of g.structs) if (s.team === EN && !s.dead && dist(s, { x, y }) <= s.r + 4) best = s;
+    if (!best)
+      for (const s of g.structs) if (s.team === EN && !s.dead && s.known[PL] && dist(s, { x, y }) <= s.r + 4) best = s;
     return best;
   }
   selUnits(): Unit[] {

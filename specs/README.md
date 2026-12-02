@@ -25,6 +25,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-19](GZ-19-warehouses-salvage-derricks-silos.md) | Warehouses, salvage, derricks and silos | 19 | 0 | 15 |
 | [GZ-20](GZ-20-squads-ride-ifvs.md) | Squads ride IFVs | 14 | 0 | 11 |
 | [GZ-21](GZ-21-smoke-screens.md) | Smoke screens | 12 | 0 | 9 |
+| [GZ-22](GZ-22-scouted-buildings-and-ghosts.md) | Scouted buildings and last-seen ghosts | 11 | 0 | 7 |
 
 ## How a requirement is written
 

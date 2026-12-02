@@ -28,7 +28,7 @@ import { altOf, parallaxOf, toWorld } from './view';
 import type { Cam, View } from './view';
 import { hpBar } from './shapes';
 import { drawUnit, drawModeTag } from './units';
-import { drawStruct, drawDepot, drawResource, drawWreck } from './structures';
+import { drawStruct, drawDepot, drawResource, drawWreck, drawGhost } from './structures';
 import { drawEffects, drawProjectiles } from './effects';
 import { drawIncoming, drawPilotHud, drawHover } from './hud';
 import { drawRoute, drawStanding, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
@@ -160,7 +160,20 @@ export class Renderer {
   /** buildings, the power warning over the ones short of it, and the rally line of a selected factory */
   private drawBuildings(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
-    for (const s of g.structs) drawStruct(ctx, s);
+    for (const s of g.structs) {
+      // an enemy building is drawn once it is known, and faded while nobody is looking at it
+      if (s.team >= 0 && s.team !== PL) {
+        if (!s.known[PL]) continue;
+        if (!g.allKnown && !g.inVision(PL, s.x, s.y)) {
+          ctx.globalAlpha = 0.5;
+          drawStruct(ctx, s);
+          ctx.globalAlpha = 1;
+          continue;
+        }
+      }
+      drawStruct(ctx, s);
+    }
+    for (const gh of g.ghosts[PL]) drawGhost(ctx, gh);
     for (const s of g.structs)
       if (!s.dead && s.team === PL && s.build >= 1 && s.def.demand && (s.pow ?? 1) < 1) {
         const p = s.pow ?? 1,
@@ -798,8 +811,14 @@ export class Renderer {
       mmctx.fill();
     }
     for (const s of g.structs) {
+      if (s.team >= 0 && s.team !== PL && !s.known[PL]) continue;
       mmctx.fillStyle = s.civ ? '#e8e2cc' : TEAMS[s.team].color;
       mmctx.fillRect(s.x * sx - 2, s.y * sy - 2, s.civ ? 3 : 5, s.civ ? 3 : 5);
+    }
+    for (const gh of g.ghosts[PL]) {
+      mmctx.strokeStyle = TEAMS[gh.team].color;
+      mmctx.lineWidth = 1;
+      mmctx.strokeRect(gh.x * sx - 2, gh.y * sy - 2, 4, 4);
     }
     for (const u of g.units)
       if ((u.seenBy[PL] || u.team === PL) && !u.aboard) {

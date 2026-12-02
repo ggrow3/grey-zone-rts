@@ -128,7 +128,8 @@ export function swarmStrike(g: Game, sw: Swarm): number {
     if (!e.dead && e.team !== team && e.team >= 0 && e.seenBy[team] && dist(e, T) < 140 && g.canEngage(L.def, e))
       near.push(e);
   for (const st of g.structs)
-    if (!st.dead && st.team === 1 - team && dist(st, T) < 140 && g.canEngage(L.def, st)) near.push(st);
+    if (!st.dead && st.team === 1 - team && st.known[team] && dist(st, T) < 140 && g.canEngage(L.def, st))
+      near.push(st);
   if (!near.includes(T)) near.unshift(T);
   sw.members.forEach((m, i) => {
     if (!m.def.kamikaze) return;

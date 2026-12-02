@@ -1,6 +1,6 @@
 // Drawing buildings, civilian sites, towns, and gas and wheat sites.
-import { UA, RU, TEAMS } from '../data';
-import type { Struct, Site, Effect, Wreck } from '../types';
+import { UA, RU, TEAMS, STRUCTS } from '../data';
+import type { Struct, Site, Effect, Wreck, Ghost } from '../types';
 import { hpBar } from './shapes';
 
 export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
@@ -493,5 +493,25 @@ export function drawWreck(c: CanvasRenderingContext2D, w: Wreck, ttl: number) {
   c.strokeText('salvage ' + w.value, 0, 9);
   c.fillStyle = '#e0c9a0';
   c.fillText('salvage ' + w.value, 0, 9);
+  c.restore();
+}
+
+/** a building last seen standing and destroyed out of sight: a dashed outline and its name, until someone looks */
+export function drawGhost(c: CanvasRenderingContext2D, gh: Ghost) {
+  const team = TEAMS[gh.team],
+    r = gh.r;
+  c.save();
+  c.translate(gh.x, gh.y);
+  c.globalAlpha = 0.55;
+  c.strokeStyle = team.color;
+  c.lineWidth = 1.5;
+  c.setLineDash([4, 4]);
+  c.strokeRect(-r, -r, r * 2, r * 2);
+  c.setLineDash([]);
+  c.font = '500 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.fillStyle = '#d8d4c2';
+  c.fillText((STRUCTS[gh.type]?.label || 'Building') + ' (last seen)', 0, r + 3);
   c.restore();
 }

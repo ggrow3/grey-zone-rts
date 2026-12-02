@@ -356,6 +356,15 @@ const CONTROLS: [string, string][] = [
           guidance lets interceptors hit other drones as well as guns do. From fifteen minutes in, a jet Geran-5 leads
           each wave.
         </p>
+        <h4>Scouting, smoke and what you remember</h4>
+        <p>
+          In a skirmish or an online match you know where the enemy headquarters is and nothing else: an enemy building
+          is not on your map until one of your units or buildings has seen it. Send a Mavic. Once seen it stays on your
+          map, faded while nobody is looking, and your guns, drones and missiles can be sent at it. If it is destroyed
+          while you are not looking, a dashed outline marked "last seen" stays until you look again. The teaching levels
+          show every building from the start. A howitzer can lay smoke (J): for half a minute whatever is on the ground
+          inside the cloud is seen only from very close, and sees little itself.
+        </p>
         <h4>Weather and night</h4>
         <p>
           Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Rain: batteries

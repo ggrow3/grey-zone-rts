@@ -64,6 +64,20 @@ export function computeVision(g: Game) {
   }
 }
 
+/**
+ * what each side knows of the other's buildings: one it sees becomes known and stays known; the memory of one that
+ * was destroyed unseen goes when the side looks at the place again
+ */
+export function updateKnown(g: Game) {
+  if (g.allKnown) return;
+  for (const s of g.structs) {
+    if (s.dead || s.team < 0) continue;
+    const E = 1 - s.team;
+    if (!s.known[E] && g.inVision(E, s.x, s.y)) s.known[E] = true;
+  }
+  for (const T of [UA, RU]) if (g.ghosts[T].length) g.ghosts[T] = g.ghosts[T].filter(gh => !g.inVision(T, gh.x, gh.y));
+}
+
 /** troops and trucks in the open under an armed enemy drone bleed; a friendly net overhead or any cover stops it */
 export function updateKillZone(g: Game, dt: number) {
   g.kzT -= dt;

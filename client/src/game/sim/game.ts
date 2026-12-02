@@ -70,6 +70,7 @@ import type {
   Poi,
   Wreck,
   Smoke,
+  Ghost,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
@@ -79,7 +80,7 @@ import { updatePois } from './sharing';
 import { updateWrecks } from './salvage';
 import { setup } from './setup';
 import { updateWeather } from './weather';
-import { computeVision, updateKillZone } from './vision';
+import { computeVision, updateKillZone, updateKnown } from './vision';
 import { powerReach, updatePower, updateSupply } from './economy';
 import { updateHold, updateMissions } from './goals';
 import { updateFood } from './food';
@@ -110,6 +111,11 @@ export interface GameOptions {
   scenario?: (g: Game) => void;
   /** skirmish starting conditions: night, winter, or a Russian rush */
   start?: string;
+  /**
+   * every building is known to both sides from the start, as in the teaching levels; left out or false, an enemy
+   * building must be seen once before it is known
+   */
+  scouted?: boolean;
 }
 
 /** seconds between two shouts of the same kind from the same side */
@@ -295,6 +301,10 @@ export class Game {
   incoming: Incoming[] = [];
   /** one-line toasts, drained by the view every frame */
   notices: Notice[] = [];
+  /** true in the teaching levels: nothing has to be scouted, every building is known to both sides */
+  allKnown = false;
+  /** for each side, the buildings it saw that were destroyed while it was not looking */
+  ghosts: [Ghost[], Ghost[]] = [[], []];
   /** smoke clouds drifting on the field */
   smokes: Smoke[] = [];
   /** wrecks on the field, worth funds to whoever reaches them */
@@ -317,6 +327,7 @@ export class Game {
     this.terrain = getTerrain(this.map);
     this.isBot = opts.bots;
     this.difficulty = opts.difficulty;
+    this.allKnown = !!opts.scouted;
     this.botPassive = !!opts.passive;
     this.noGerans = !!opts.noGerans;
     setup(this);
@@ -342,6 +353,7 @@ export class Game {
     if (opts.scenario) {
       opts.scenario(this);
       computeVision(this);
+      updateKnown(this);
       updatePower(this);
       updateSupply(this);
     }
@@ -384,6 +396,7 @@ export class Game {
       );
     }
     computeVision(this);
+    updateKnown(this);
     this.powerT -= dt;
     if (this.powerT <= 0) {
       this.powerT = 0.5;
@@ -565,6 +578,8 @@ export class Game {
       cool: 0,
       dead: false,
       seenBy: [true, true],
+      // the other side learns of it when it sees it; everyone knows where the headquarters are
+      known: this.allKnown || type === 'hq' ? [true, true] : [team === UA, team === RU],
       heat: 0,
       overheated: false,
     };
@@ -595,6 +610,7 @@ export class Game {
       cool: 0,
       dead: false,
       seenBy: [true, true],
+      known: [true, true],
       lastHitBy: -1,
       heat: 0,
       overheated: false,

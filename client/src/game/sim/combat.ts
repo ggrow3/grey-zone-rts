@@ -47,7 +47,8 @@ export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Enti
   }
   if (T.includes('struct'))
     for (const s of g.structs) {
-      if (s.dead || s.team === src.team || s.team < 0) continue;
+      // a building its side has never seen is not there to be picked
+      if (s.dead || s.team === src.team || s.team < 0 || !s.known[src.team]) continue;
       const dd = dist(src, s) - s.r * 0.5;
       if (dd <= maxR && dd >= minR && dd < bd) {
         bd = dd;
@@ -483,6 +484,12 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
 export function destroyStruct(g: Game, s: Struct, byTeam: number, by?: Unit) {
   if (s.dead) return;
   s.dead = true;
+  // the other side keeps it on its map if it knew of it and was not looking when it went
+  if (s.team >= 0 && !s.def.trench && !g.allKnown) {
+    const E = 1 - s.team;
+    if (s.known[E] && !g.inVision(E, s.x, s.y))
+      g.ghosts[E].push({ type: s.type, x: s.x, y: s.y, r: s.r, team: s.team });
+  }
   explosionFx(g, s.x, s.y, s.r + 30, true);
   g.scorches.push({ x: s.x, y: s.y, r: s.r + 18 });
   if (byTeam >= 0 && byTeam !== s.team) {

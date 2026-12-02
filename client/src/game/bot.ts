@@ -222,7 +222,7 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
         const rng = g.rangeOf(u),
           minR = u.def.minRange || 0;
         const known = g.structs
-          .filter(st => st.team === E && !st.dead)
+          .filter(st => st.team === E && !st.dead && st.known[T])
           .map(st => ({ x: st.x, y: st.y, w: st.type === 'pump' ? 3 : st.type === 'hq' ? 2 : 1 }))
           .concat(g.depots.filter(dp => dp.owner === E).map(dp => ({ x: dp.x, y: dp.y, w: 2 })))
           // counter-battery: enemy guns caught firing by radar
@@ -442,7 +442,7 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   bot.strikeT = (bot.strikeT === undefined ? 90 : bot.strikeT) - dt;
   if (bot.strikeT <= 0 && !g.botPassive) {
     bot.strikeT = (T === RU ? g.rand(60, 90) : g.rand(110, 150)) * tr.tempo;
-    const enemyStructs = g.structs.filter(s => !s.dead && s.team === E);
+    const enemyStructs = g.structs.filter(s => !s.dead && s.team === E && s.known[T]);
     if (g.funds[T] >= 800 && g.kabT[T] <= 0) {
       const trenches = enemyStructs.filter(s => s.def.trench),
         pool = trenches.length ? trenches : enemyStructs.filter(s => !s.def.trench);
@@ -456,7 +456,11 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
       const prio = ['powerPlant', 'power', 'droneWorks', 'artyDepot', 'armorPlant'];
       const targets = g.structs
         .filter(
-          s => !s.dead && (s.team === E || (s.civ && s.nation === E && s.type === 'power')) && prio.includes(s.type)
+          s =>
+            !s.dead &&
+            s.known[T] &&
+            (s.team === E || (s.civ && s.nation === E && s.type === 'power')) &&
+            prio.includes(s.type)
         )
         .sort((a, b) => prio.indexOf(a.type) - prio.indexOf(b.type));
       if (targets.length) g.apply(RU, { kind: 'iskander', targetId: targets[0].id });
@@ -532,8 +536,12 @@ function botSpend(g: Game, bot: Bot) {
     eGuns = seen.filter(u => u.def.indirect).length,
     eAA = seen.filter(u => u.def.targets && u.def.targets.includes('air') && !u.def.air).length,
     eJam = seen.filter(u => u.def.jam).length,
-    eNets = g.structs.filter(st => st.team === E && !st.dead && (st.type === 'net' || st.type === 'netLine')).length,
-    eGrid = g.structs.some(st => st.team === E && !st.dead && (st.type === 'powerPlant' || st.type === 'pump'));
+    eNets = g.structs.filter(
+      st => st.team === E && !st.dead && st.known[T] && (st.type === 'net' || st.type === 'netLine')
+    ).length,
+    eGrid = g.structs.some(
+      st => st.team === E && !st.dead && st.known[T] && (st.type === 'powerPlant' || st.type === 'pump')
+    );
   const mine = g.units.filter(u => u.team === T && !u.dead);
   const recon = mine.filter(u => u.def.recon).length,
     myGuns = mine.filter(u => u.def.indirect).length,
@@ -541,7 +549,7 @@ function botSpend(g: Game, bot: Bot) {
     myAA = mine.filter(u => u.type === 'aa').length,
     myInt = mine.filter(u => u.type === 'interceptor').length;
   const enemyEW =
-    g.structs.some(st => st.team === E && !st.dead && st.build >= 1 && st.def.jam) ||
+    g.structs.some(st => st.team === E && !st.dead && st.known[T] && st.build >= 1 && st.def.jam) ||
     g.units.some(u => u.team === E && !u.dead && u.def.jam);
   const autonomous = !g.needsOperator(UNITS.fpv, T);
   const slots = autonomous ? 99 : g.freeSlots(T),
@@ -643,7 +651,7 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
     target = contested[i];
     name = contested[i].name;
   } else {
-    const es = g.structs.filter(s => s.team === E && !s.dead);
+    const es = g.structs.filter(s => s.team === E && !s.dead && s.known[T]);
     if (!es.length) return;
     es.sort((a, b) => dist(a, bot.staging) - dist(b, bot.staging));
     target = es[0];

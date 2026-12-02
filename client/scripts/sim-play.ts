@@ -148,6 +148,7 @@ if (command === 'list') {
     passive: 0 < l.passiveUntil,
     noGerans: 0 < l.noGeransUntil,
     scenario: l.scenario,
+    scouted: true,
     map: l.map,
     start: l.start,
   });

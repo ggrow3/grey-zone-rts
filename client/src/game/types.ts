@@ -153,6 +153,8 @@ export interface Struct {
   cool: number;
   dead: boolean;
   seenBy: [boolean, boolean];
+  /** each side knows of this building: it has had eyes on it at some time (its own, the headquarters and civilian sites always) */
+  known: [boolean, boolean];
   heat: number;
   overheated: boolean;
   civ?: boolean;
@@ -189,6 +191,16 @@ export interface Site {
   /** seconds the present owner has held it unbroken, and seconds until its next cash truck */
   heldT: number;
   cashT: number;
+}
+
+/** a building a side saw and that was destroyed out of its sight: it stays on that side's map until someone looks */
+export interface Ghost {
+  type: string;
+  x: number;
+  y: number;
+  r: number;
+  /** the side that owned it */
+  team: number;
 }
 
 /** a smoke cloud: it hides ground units inside it and blinds them, for both sides alike */

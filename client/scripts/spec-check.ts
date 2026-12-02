@@ -13,7 +13,7 @@ import type { GameOptions } from '../src/game/sim';
 import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD, SNOW, MUD } from '../src/game/data';
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
-import { applyDamage, killUnit, damageArea } from '../src/game/sim/combat';
+import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/sim/combat';
 import { powerLinked } from '../src/game/sim/economy';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
@@ -1786,6 +1786,93 @@ check('GZ-21-R8, GZ-21-R9', 'no smoke from rockets, from an empty gun, or from a
   g.apply(UA, { kind: 'smoke', ids: [gun.id], x: at.x, y: at.y }, 0);
   run(g, 4);
   expect(is(g.smokes.length, 1), 'the holder could not lay smoke');
+});
+
+// ================================================================== GZ-22 scouted buildings and ghosts
+console.log('GZ-22 scouted buildings and last-seen ghosts');
+
+/** a Russian net out in the open, far from anything Ukrainian */
+function hiddenNet() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const net = g.makeStruct('net', RU, hq.x + 200, hq.y - 1100, true);
+  g.structs.push(net);
+  run(g, 0.2);
+  return { g, net, hq };
+}
+
+check(
+  'GZ-22-R1, GZ-22-R7',
+  'a side starts knowing its own buildings, both headquarters and the civilian sites; a level knows all',
+  () => {
+    const g = quiet();
+    const of = (team: number, type: string) => g.structs.find(s => s.team === team && s.type === type)!;
+    expect(
+      of(UA, 'barracks').known[UA] && of(RU, 'hq').known[UA] && of(UA, 'hq').known[RU],
+      'something of its own or a headquarters is unknown'
+    );
+    expect(!of(RU, 'barracks').known[UA] && !of(UA, 'barracks').known[RU], 'an enemy barracks is known from the start');
+    expect(
+      g.structs.filter(s => s.civ).every(s => s.known[UA] && s.known[RU]),
+      'a civilian site is unknown'
+    );
+    const level = quiet({ scouted: true });
+    expect(
+      level.structs.every(s => s.known[UA] && s.known[RU]),
+      'a teaching level hides a building'
+    );
+  }
+);
+
+check('GZ-22-R2', 'a building seen once is known from then on', () => {
+  const { g, net } = hiddenNet();
+  expect(!net.known[UA], 'the net is known before anyone has seen it');
+  const drone = g.spawn('mavic', UA, net.x, net.y + 60);
+  run(g, 0.2);
+  expect(net.known[UA], 'the drone over it did not make it known');
+  killUnit(g, drone, true);
+  run(g, 1);
+  expect(!g.inVision(UA, net.x, net.y) && net.known[UA], 'it was forgotten once out of sight');
+});
+
+check(
+  'GZ-22-R3, GZ-22-R4',
+  'units neither pick nor take an order against a building their side does not know of',
+  () => {
+    const { g, net } = hiddenNet();
+    // a howitzer reaches 430 and sees 130: the net is in range and out of its sight
+    const gun = g.spawn('howitzer', UA, net.x, net.y + 300);
+    const hp = net.hp,
+      shells = gun.ammo!;
+    run(g, 8);
+    expect(!net.known[UA], 'the net became known with nobody looking');
+    expect(is(net.hp, hp) && is(gun.ammo!, shells), 'the gun fired on a building it does not know of');
+    g.apply(UA, { kind: 'attack', ids: [gun.id], targetId: net.id });
+    expect(doing(gun) === 'idle', 'an attack order on an unknown building was taken');
+    g.spawn('mavic', UA, net.x, net.y + 40);
+    run(g, 8);
+    expect(net.known[UA], 'the drone over it did not make it known');
+    expect(gun.ammo! < shells, 'the gun did not fire once the building was known');
+  }
+);
+
+check('GZ-22-R5, GZ-22-R6', 'a known building destroyed unseen is remembered until its place is looked at', () => {
+  const { g, net } = hiddenNet();
+  net.known[UA] = true;
+  destroyStruct(g, net, RU);
+  expect(is(g.ghosts[UA].length, 1) && is(g.ghosts[UA][0].x, net.x), 'no memory of it: ' + g.ghosts[UA].length);
+  expect(is(g.ghosts[RU].length, 0), 'its own side remembers it too');
+  run(g, 2);
+  expect(is(g.ghosts[UA].length, 1), 'the memory went with nobody looking');
+  g.spawn('mavic', UA, net.x, net.y + 60);
+  run(g, 0.2);
+  expect(is(g.ghosts[UA].length, 0), 'the memory stayed after a drone looked');
+  const seen = hiddenNet();
+  seen.g.spawn('mavic', UA, seen.net.x, seen.net.y + 60);
+  run(seen.g, 0.2);
+  destroyStruct(seen.g, seen.net, RU);
+  expect(is(seen.g.ghosts[UA].length, 0), 'a building destroyed in plain sight left a memory');
 });
 
 // ---------------------------------------------------------------- the result

@@ -207,6 +207,7 @@ function setupSolo() {
         passive: !!l && 0 < l.passiveUntil,
         noGerans: !!l && 0 < l.noGeransUntil,
         scenario: l?.scenario,
+        scouted: !!l,
         start: saved.start,
         map: saved.map,
       })
@@ -237,6 +238,7 @@ function setupSolo() {
       passive,
       noGerans,
       scenario: level.value?.scenario,
+      scouted: props.mode === 'level',
       start: props.mode === 'level' ? level.value?.start : props.start,
       map: level.value?.map ?? props.map,
     })
