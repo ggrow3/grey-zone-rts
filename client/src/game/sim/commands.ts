@@ -474,6 +474,7 @@ function bombardArea(g: Game, team: number, cmd: Cmd<'bombard'>) {
  * given and lays one there. The field is paid for when it goes down.
  */
 function layMines(g: Game, team: number, cmd: Cmd<'mine'>) {
+  if (!g.upgrades[team].engineers) return g.notify(team, 'Minefields need Combat engineers: research it (T)');
   const sel = ownUnits(g, team, cmd.ids);
   const squads = sel.filter(u => u.def.troop && !u.shaken);
   const hasPoint = Number.isFinite(cmd.x) && Number.isFinite(cmd.y);
@@ -549,6 +550,7 @@ function changeKit(g: Game, team: number, cmd: Cmd<'kit'>) {
 
 /** V: a squad on a river bank puts a pontoon bridge across; it is paid for when the work is done */
 function buildPontoon(g: Game, team: number, cmd: Cmd<'pontoon'>) {
+  if (!g.upgrades[team].engineers) return g.notify(team, 'Pontoon bridges need Combat engineers: research it (T)');
   const squads = ownUnits(g, team, cmd.ids).filter(u => u.def.troop && !u.shaken);
   if (!squads.length) return g.notify(team, 'Select a squad on a river bank first');
   let why = 'No river within ' + BRIDGE.squadReach + ' of the squad';
@@ -601,6 +603,7 @@ function improveBuilding(g: Game, team: number, cmd: Cmd<'improve'>) {
 /** J: each howitzer fires one smoke round at the point; rocket launchers carry none */
 function smokeArea(g: Game, team: number, cmd: Cmd<'smoke'>) {
   if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
+  if (!g.upgrades[team].smoke) return g.notify(team, 'Smoke needs Smoke rounds: research it (T)');
   const guns = ownUnits(g, team, cmd.ids).filter(e => e.def.indirect && !e.def.salvo);
   if (!guns.length) return g.notify(team, 'Select howitzers first: only they carry smoke');
   const ready = guns.filter(u => !u.def.ammo || (u.ammo || 0) > 0);

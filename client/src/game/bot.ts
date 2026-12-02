@@ -416,7 +416,7 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
         !u.target
     );
     const enemyHq = g.hq(E);
-    if (layer && enemyHq && g.funds[T] >= 500) {
+    if (layer && enemyHq && g.funds[T] >= 500 && g.upgrades[T].engineers) {
       // the held town nearest the enemy: the road out of it on the enemy's side
       const towns = g.depots.filter(d => d.owner === T).sort((a, b) => dist(a, enemyHq) - dist(b, enemyHq));
       for (const d of towns) {
@@ -552,35 +552,29 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   if (bot.resT <= 0) {
     bot.resT = 90 * tr.tempo;
     const prio = [
-      'launchRail',
-      'auto1',
-      'training',
-      'armorDrone',
+      'aaKits',
+      'relay',
       'cages',
+      'atKits',
       'auto2',
       'aaRange',
-      'repeaters',
+      'engineers',
+      'smoke',
       'logistics',
       'medevac',
-      'evasion',
-      'ammo',
-      'ugvLogistics',
-      'gunnery',
-      'relay',
       'thermal',
-      'aiIntercept',
-      'auto3',
-      'nightOps',
-      'ewPlus',
-      'shells',
-      'mobilization',
       'freqHop',
+      'launchRail',
+      'auto3',
+      'mobilization',
       'aid',
       'samNet',
     ];
     // short of pilots: the autonomy branch comes first
     const shortOfPilots = g.needsOperator(UNITS.fpv, T) && g.freeSlots(T) < 3;
-    const order = shortOfPilots ? ['auto1', 'auto2', 'auto3', ...prio.filter(k => !k.startsWith('auto'))] : prio;
+    const order = shortOfPilots
+      ? ['relay', 'auto2', 'auto3', ...prio.filter(k => !['relay', 'auto2', 'auto3'].includes(k))]
+      : prio;
     // not always the first thing on the list: one of the next three it can afford
     const ready = order.filter(k => g.upgAvailable(T, k) && g.funds[T] >= UPGRADES[k].cost * 0.6).slice(0, 3);
     const pick = ready.length ? ready[Math.floor(g.rng.next() * ready.length)] : undefined;
@@ -750,7 +744,7 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
       dist(u, target!) <= g.rangeOf(u) - 60 &&
       dist(u, target!) >= (u.def.minRange || 0) + 160
   );
-  if (gun && group.some(u => u.def.troop)) {
+  if (gun && group.some(u => u.def.troop) && g.upgrades[T].smoke) {
     const dd = dist(bot.staging, target) || 1,
       k = Math.min(1, 150 / dd);
     g.apply(T, {

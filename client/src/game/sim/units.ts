@@ -139,7 +139,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       u.operator = null;
       if (!g.relink(u)) {
         u.lostT = (u.lostT || 0) + dt;
-        if (u.lostT > (g.upgrades[u.team].auto1 ? 10 : 4) && !(d.kamikaze && u.target && !u.target.dead)) {
+        if (u.lostT > (g.upgrades[u.team].relay ? 10 : 4) && !(d.kamikaze && u.target && !u.target.dead)) {
           u.grounded = true;
           u.order = IDLE();
           u.target = null;
@@ -302,7 +302,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   if (u.order.kind === 'attack') tgt = u.order.target;
   else if (d.dmg > 0) {
     // a guarding interceptor only looks a short way out; a piloted drone shoots what its pilot brings it to
-    let hunt = d.acquire ? (d.acquire + (g.upgrades[u.team].repeaters ? 120 : 0)) * (d.air ? g.huntMul() : 1) : range;
+    let hunt = d.acquire ? (d.acquire + (g.upgrades[u.team].relay ? 120 : 0)) * (d.air ? g.huntMul() : 1) : range;
     if (mode === 'guard') hunt = Math.min(hunt, PILOT.guardReach);
     if (piloted) hunt = range;
     if (u.target && dist(u, u.target) <= Math.max(range, hunt) && g.canSee(u, u.target)) tgt = u.target;
@@ -407,7 +407,7 @@ export function updateKamikaze(g: Game, u: Unit, dt: number) {
     }
     // Hunt mode (and every drone without modes) picks its own targets; Hold and Ambush wait for orders unless attack-moving, and a pilot chooses
     if (d.acquire! > 0 && (mode === 'hunt' || mode === '' || (u.order.kind === 'move' && u.order.amove)) && !piloted) {
-      const reach = (d.acquire! + (g.upgrades[u.team].repeaters ? 120 : 0)) * g.huntMul();
+      const reach = (d.acquire! + (g.upgrades[u.team].relay ? 120 : 0)) * g.huntMul();
       const t = (d.prefer && acquirePreferred(g, u, reach)) || acquireFor(g, u, reach, 0);
       if (t && g.inLink(u, t)) {
         u.target = t;

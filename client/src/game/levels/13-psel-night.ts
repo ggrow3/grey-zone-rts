@@ -41,7 +41,7 @@ export const level13: Level = {
     squads(g, UA, 'infantry', Y.x, Y.y + 30, 3);
     g.spawn('jammer', UA, Y.x + 60, Y.y + 70);
     g.funds[UA] = 3600;
-    g.grant(UA, 'auto1');
+    g.grant(UA, 'relay');
     g.capture('Sudzha', RU);
     const S = g.site('Sudzha');
     squads(g, RU, 'infantry', S.x, S.y + 30, 2, true);
@@ -86,8 +86,8 @@ export const level13: Level = {
     },
     {
       title: 'Thermal cameras',
-      text: 'On the Airframes branch, research Hardened airframes, Evasive flight profiles, and Thermal cameras (2900 in all): your drones see 30% farther, and at night they see as well as by day.',
-      done: researched(UA, 'nightOps'),
+      text: 'On the Economy branch, research Thermal cameras (1100): everything sees 25% farther, your drones 30% farther again, and at night they see as well as by day.',
+      done: researched(UA, 'thermal'),
     },
     {
       title: 'Take the sticks',

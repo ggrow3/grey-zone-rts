@@ -717,7 +717,7 @@ table.log th {
 }
 #techGrid {
   display: grid;
-  grid-template-columns: repeat(8, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 8px;
 }
 .branch h4 {

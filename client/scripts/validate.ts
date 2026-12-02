@@ -5,6 +5,8 @@
 //   npm run validate
 //
 // Exit code 1 and a list of problems if anything is wrong; nothing but "ok" otherwise.
+// the page's own tables, which read the unit and research tables when they load: a name removed there fails here
+import { factionFacts } from '../src/game/factions';
 import {
   UNITS,
   STRUCTS,
@@ -79,6 +81,14 @@ for (const b of BUILDABLE) if (!STRUCTS[b] && !BUILD_PSEUDO[b]) bad("BUILDABLE n
 for (const [from, to] of Object.entries(UPGRADES_TO))
   if (!STRUCTS[from] || !STRUCTS[to]) bad('UPGRADES_TO names an unknown building: ' + from + ' to ' + to);
 // ---------------------------------------------------------------- maps
+// the faction comparison on the home page: it reads the tables, and throws if it names something removed
+for (const m of Object.values(MAPS)) {
+  try {
+    factionFacts(m);
+  } catch (e) {
+    bad('factionFacts(' + m.id + ') threw: ' + (e as Error).message);
+  }
+}
 for (const [id, m] of Object.entries(MAPS)) {
   const at = 'map ' + id;
   const placeNames = new Set(m.places.map(p => p[0]));

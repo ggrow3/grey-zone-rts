@@ -17,7 +17,7 @@ import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/si
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
-import { BRIDGE, BUILDABLE, kitDef } from '../src/game/data';
+import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES } from '../src/game/data';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
 import { H_LAND } from '../src/game/map';
@@ -727,7 +727,7 @@ check('GZ-12-R1, GZ-12-R2, GZ-12-R3, GZ-12-R5', 'veterans, research and a harder
   const vet = first.units.find(u => u.team === UA && u.type === 'infantry')!;
   vet.kills = 5;
   vet.history = ['took Lyptsi'];
-  first.upgrades[UA].auto1 = true;
+  first.upgrades[UA].relay = true;
   recordCampaign(first, UA, 'boots', false);
   const saved = loadCampaign(UA);
   expect(saved && saved.vets.length === 1 && saved.lastLost, 'nothing was saved');
@@ -739,7 +739,7 @@ check('GZ-12-R1, GZ-12-R2, GZ-12-R3, GZ-12-R5', 'veterans, research and a harder
     'no squad carries the kills, callsign and tour'
   );
   expect(carried.history![0] === 'took Lyptsi', 'its record was not carried');
-  expect(next.upgrades[UA].auto1, 'the research was not carried');
+  expect(next.upgrades[UA].relay, 'the research was not carried');
   expect(
     near(next.difficulty, 0.5 + LOSS_PENALTY, 1e-9) && LOSS_PENALTY === 0.15,
     'the opponent is at ' + next.difficulty
@@ -1701,6 +1701,7 @@ function gunAndPoint() {
   clearSquads(g, UA);
   const hq = hqOf(g, UA);
   const gun = g.spawn('howitzer', UA, hq.x, hq.y - 500);
+  g.grant(UA, 'smoke');
   const at = { x: hq.x, y: hq.y - 800 };
   run(g, 0.2);
   return { g, gun, at, hq };
@@ -1899,6 +1900,7 @@ const fieldsOf = (g: Game, team: number) => g.structs.filter(s => !s.dead && s.d
 
 check('GZ-23-R1', 'a squad lays a minefield of four charges in 8 seconds, for 150 funds', () => {
   const { g, a } = oneSquad();
+  g.grant(UA, 'engineers');
   g.funds[UA] = 1000;
   g.apply(UA, { kind: 'mine', ids: [a.id] });
   expect(doing(a) === 'dig', 'the squad is not at work');
@@ -1918,6 +1920,7 @@ check('GZ-23-R1', 'a squad lays a minefield of four charges in 8 seconds, for 15
 
 check('GZ-23-R2', 'a bomber drone lays a minefield at a point and cannot lay another for 30 seconds', () => {
   const { g, a } = oneSquad();
+  g.grant(UA, 'engineers');
   g.funds[UA] = 1000;
   const drone = g.spawn('bomber', UA, a.x + 20, a.y - 20);
   run(g, 0.5);
@@ -2223,6 +2226,7 @@ check(
     const g = quiet();
     clearSquads(g, UA);
     g.funds[UA] = 5000;
+    g.grant(UA, 'engineers');
     const T = g.terrain;
     // the middle of a stretch of river with no crossing for 260 around and no reservoir
     const seg = T.waterSegs
@@ -2509,6 +2513,127 @@ check(
     expect(is(g.linkRange(m), link + 450), 'its link is ' + g.linkRange(m) + ', was ' + link);
   }
 );
+
+// ================================================================== GZ-27 research that grants abilities
+console.log('GZ-27 research that grants abilities');
+
+check('GZ-27-R1', 'seventeen items in five branches, each requirement naming a real item', () => {
+  expect(
+    TECH_BRANCHES.join() === 'Drones,Infantry,Guns and armour,Air defence,Economy',
+    'branches: ' + TECH_BRANCHES.join(', ')
+  );
+  const keys = Object.keys(UPGRADES);
+  expect(is(keys.length, 17), keys.length + ' items: ' + keys.join(', '));
+  for (const [k, u] of Object.entries(UPGRADES)) {
+    expect(TECH_BRANCHES.includes(u.branch), k + ' is on no branch');
+    expect(!u.requires || !!UPGRADES[u.requires], k + ' requires an unknown item');
+  }
+});
+
+check('GZ-27-R2', 'Signal relay: 400 more control range, 120 more hunting reach, 10 seconds without a squad', () => {
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  const fpv = g.spawn('fpv', UA, hq.x, hq.y - 300);
+  const link = g.linkRange(fpv);
+  g.grant(UA, 'relay');
+  expect(is(g.linkRange(fpv), link + 400), 'control range ' + g.linkRange(fpv) + ', was ' + link);
+  // a drone whose only squad is lost: grounded after 4 seconds without the research, after 10 with it
+  const lost = (withRelay: boolean) => {
+    const h = quiet();
+    clearSquads(h, UA);
+    if (withRelay) h.grant(UA, 'relay');
+    const p = hqOf(h, UA);
+    const squad = h.spawn('infantry', UA, p.x + 200, p.y - 560);
+    const d = h.spawn('fpv', UA, p.x + 200, p.y - 600);
+    d.mode = 'hold';
+    run(h, 1);
+    expect(!d.grounded && d.operator === squad, 'the drone did not link to its squad');
+    killUnit(h, squad, true);
+    let t = 0;
+    while (!d.grounded && t < 20) {
+      h.tick(DT);
+      t += DT;
+    }
+    return t;
+  };
+  const without = lost(false),
+    withIt = lost(true);
+  expect(
+    without < 6 && withIt > 9,
+    'grounded after ' + without.toFixed(1) + ' s, and ' + withIt.toFixed(1) + ' s with Signal relay'
+  );
+});
+
+check('GZ-27-R3', 'Integrated air defence: anti-air 40 farther against drones, jammers 60 farther', () => {
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  const aa = g.spawn('aa', UA, hq.x, hq.y - 300);
+  const range = g.rangeOf(aa);
+  g.grant(UA, 'aaRange');
+  expect(is(g.rangeOf(aa), range + 40), 'air defense reaches ' + g.rangeOf(aa) + ', was ' + range);
+  const jam = g.spawn('jammer', UA, hq.x + 100, hq.y - 600);
+  const drone = g.spawn('fpv', RU, jam.x, jam.y - UNITS.jammer.jam! - 40);
+  drone.mode = 'hold';
+  const hp = drone.hp;
+  run(g, 1, () => {
+    drone.x = jam.x;
+    drone.y = jam.y - UNITS.jammer.jam! - 40;
+  });
+  expect(drone.hp < hp, 'a drone 40 beyond the jammer was not jammed with the research');
+});
+
+check(
+  'GZ-27-R4, GZ-27-R5',
+  'Logistics reform: trucks need no crew; Thermal cameras: drones see farther and the same at night',
+  () => {
+    const g = quiet();
+    expect(g.crewOf(UNITS.truck, UA) > 0, 'a truck needs no crew before the research');
+    g.grant(UA, 'logistics');
+    expect(is(g.crewOf(UNITS.truck, UA), 0), 'a truck needs crew with Logistics reform');
+    const hq = hqOf(g, UA);
+    const m = g.spawn('mavic', UA, hq.x, hq.y - 300);
+    const day = g.visionR(m);
+    g.grant(UA, 'thermal');
+    expect(
+      near(g.visionR(m), day * 1.25 * 1.3, 0.01),
+      'a drone sees ' + g.visionR(m).toFixed(0) + ', was ' + day.toFixed(0)
+    );
+    const night = quiet({ start: 'night' });
+    night.grant(UA, 'thermal');
+    const m2 = night.spawn('mavic', UA, hq.x, hq.y - 300);
+    expect(night.isNight() && near(night.visionR(m2), g.visionR(m), 0.01), 'a drone with thermal sees less at night');
+  }
+);
+
+check('GZ-27-R7, GZ-27-R8', 'no minefield or pontoon without Combat engineers, no smoke without Smoke rounds', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  g.funds[UA] = 5000;
+  const hq = hqOf(g, UA);
+  const a = g.spawn('infantry', UA, hq.x, hq.y - 500);
+  const gun = g.spawn('howitzer', UA, hq.x + 60, hq.y - 400);
+  g.apply(UA, { kind: 'mine', ids: [a.id] });
+  g.apply(UA, { kind: 'pontoon', ids: [a.id] });
+  g.apply(UA, { kind: 'smoke', ids: [gun.id], x: hq.x, y: hq.y - 800 });
+  const told = g.drainNotices(UA).join(' | ');
+  expect(doing(a) === 'idle' && doing(gun) === 'idle', 'an order went through without its research');
+  expect(/Combat engineers/.test(told) && /Smoke rounds/.test(told), 'the messages were: ' + told);
+});
+
+check('GZ-27-R9', 'research carried under old names becomes what it merged into; what was cut is dropped', () => {
+  const g = quiet();
+  const camp = {
+    side: UA,
+    vets: [],
+    support: 70,
+    lastLost: false,
+    levels: [],
+    upgrades: ['auto1', 'training', 'armorDrone'],
+  };
+  applyCampaign(g, 0, camp);
+  expect(!!g.upgrades[UA].relay && !!g.upgrades[UA].medevac, 'the merged items were not granted');
+  expect(!g.upgrades[UA].armorDrone && !g.upgrades[UA].auto1, 'an old or cut name was granted');
+});
 
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));

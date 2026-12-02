@@ -153,7 +153,7 @@ export function updateJamming(g: Game, dt: number) {
     if (u.dead || !u.def.air || !u.def.jammable || u.landed || u.ambushed) continue;
     for (const j of src) {
       if (j.team === u.team) continue;
-      if (dist(u, j) <= j.r + (g.upgrades[j.team].ewPlus ? 60 : 0)) {
+      if (dist(u, j) <= j.r + (g.upgrades[j.team].aaRange ? 60 : 0)) {
         u.hp -= 30 * (g.upgrades[u.team].freqHop ? 0.5 : 1) * dt;
         u.jamT = 0.2;
         if (u.hp <= 0) {

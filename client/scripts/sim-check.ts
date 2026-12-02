@@ -171,7 +171,7 @@ const uaScript: Script = (g, t) => {
       return [{ kind: 'place', type: 'netLine', x: lyptsi.x, y: lyptsi.y + 60 }];
     case 4000:
       return [
-        { kind: 'upgrade', key: 'auto1' },
+        { kind: 'upgrade', key: 'relay' },
         { kind: 'mode', ids: ids(own(g, UA, 'tank')), mode: 'hullDown' },
       ];
     case 4500:

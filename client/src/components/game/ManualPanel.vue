@@ -102,7 +102,7 @@ const CONTROLS: [string, string][] = [
   ],
   [
     'H',
-    'minefield: a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
+    'minefield (needs Combat engineers): a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
   ],
   [
     'Kit buttons (squads)',
@@ -110,12 +110,12 @@ const CONTROLS: [string, string][] = [
   ],
   [
     'V',
-    'with a squad on a river bank: it puts a pontoon bridge across in 8 seconds of work (300 funds), which both sides can use',
+    'with a squad on a river bank (needs Combat engineers): it puts a pontoon bridge across in 8 seconds of work (300 funds), which both sides can use',
   ],
   ['Ctrl-click (placing a net)', 'lays the road net tunnel: five nets along the nearest road in one order'],
   [
     'J, then click',
-    'smoke: each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
+    'smoke (needs Smoke rounds): each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
   ],
   [
     'Right-click an IFV with infantry selected',
@@ -366,7 +366,7 @@ const CONTROLS: [string, string][] = [
           any strike; a red ring under every enemy drone you can see marks its zone, and cover or a friendly net stops
           it. A Road net tunnel strings five nets along the nearest road in one order. Ukraine's armor plant builds
           assault robots (capture towns, nobody aboard, drones hit them 40% less, cannot dig in) and relay carriers
-          (your squads' drones are in control range anywhere within 520 of one). Robot logistics research makes every
+          (your squads' drones are in control range anywhere within 520 of one). Logistics reform research makes every
           truck unmanned. Launch rails research lets the drone works build the fixed-wing aircraft, and AI terminal
           guidance lets interceptors hit other drones as well as guns do. From fifteen minutes in, a jet Geran-5 leads
           each wave.

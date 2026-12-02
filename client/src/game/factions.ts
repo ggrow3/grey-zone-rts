@@ -10,7 +10,7 @@ export interface FactionFact {
   source: string;
 }
 
-const autoCost = UPGRADES.auto1.cost + UPGRADES.auto2.cost + UPGRADES.auto3.cost;
+const autoCost = UPGRADES.relay.cost + UPGRADES.auto2.cost + UPGRADES.auto3.cost;
 const side = (s: number) =>
   Object.entries(UNITS)
     .filter(([, d]) => d.side === s)

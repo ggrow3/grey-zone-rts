@@ -51,7 +51,7 @@ export const level11: Level = {
     const Y = g.site('Yunakivka');
     squads(g, UA, 'infantry', Y.x, Y.y + 30, 3);
     g.funds[UA] = 3000;
-    g.grant(UA, 'auto1');
+    g.grant(UA, 'relay');
     g.capture('Sudzha', RU);
     const S = g.site('Sudzha');
     squads(g, RU, 'infantry', S.x, S.y + 30, 3, true);

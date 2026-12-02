@@ -340,7 +340,7 @@ export class Renderer {
         ctx.setLineDash([4, 8]);
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(e.x, e.y, 650 + (g.upgrades[PL].auto1 ? 150 : 0), 0, Math.PI * 2);
+        ctx.arc(e.x, e.y, 650 + (g.upgrades[PL].relay ? 400 : 0), 0, Math.PI * 2);
         ctx.stroke();
         for (const dr of e.drones || [])
           if (!dr.dead) {

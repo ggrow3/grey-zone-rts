@@ -22,7 +22,7 @@ export const level09: Level = {
     'Fuel for vehicles',
     'Hull down',
     'Assault robots',
-    'Robot logistics',
+    'Logistics reform',
     'Deep strikes follow the economy',
   ],
   briefing: [
@@ -113,9 +113,9 @@ export const level09: Level = {
       marker: g => ring(at(g, 'Kozacha Lopan'), 80),
     },
     {
-      title: 'Robot logistics',
-      text: 'On the Economy branch, research Logistics reform and then Robot logistics: every supply, ammunition, and trade truck becomes an unmanned ground robot. No driver needed, and a lost truck loses nobody from your pool.',
-      done: researched(UA, 'ugvLogistics'),
+      title: 'Logistics reform',
+      text: 'On the Economy branch, research Logistics reform: trucks carry half as much again, and every supply, ammunition, and trade truck becomes an unmanned ground robot. No driver needed, and a lost truck loses nobody from your pool.',
+      done: researched(UA, 'logistics'),
     },
   ],
 };

@@ -401,7 +401,7 @@ export class Game {
         200,
         this.people[T].total +
           (1 / 15 + towns / 60 + (this.wheatHeld(T) * 1.5) / 60) *
-            (this.upgrades[T].training ? 2 : 1) *
+            (this.upgrades[T].medevac ? 2 : 1) *
             (this.isBot[T] ? this.difficulty : 1) *
             this.supply[T].food *
             dt
@@ -549,7 +549,7 @@ export class Game {
       team,
       x,
       y,
-      hp: def.hp * (def.air && team >= 0 && this.upgrades[team].armorDrone ? 1.5 : 1),
+      hp: def.hp,
       order: IDLE(),
       target: null,
       cool: this.rng.next() * 0.5,
@@ -842,7 +842,7 @@ export class Game {
   /** people a unit of this type takes from the pool; aircraft need fewer as automation research comes in */
   crewOf(def: UnitDef, team: number): number {
     if (!def.crew) return 0;
-    if (def.auto && team >= 0 && this.upgrades[team].ugvLogistics) return 0;
+    if (def.auto && team >= 0 && this.upgrades[team].logistics) return 0;
     if (!def.air) return def.crew;
     return def.crew / (def.large ? AUTO_LARGE : AUTO_SMALL)[this.autoTier(team)];
   }
@@ -867,7 +867,7 @@ export class Game {
       : c + ' crew';
   }
   autoTier(team: number): number {
-    return this.upgrades[team].auto3 ? 3 : this.upgrades[team].auto2 ? 2 : this.upgrades[team].auto1 ? 1 : 0;
+    return this.upgrades[team].auto3 ? 3 : this.upgrades[team].auto2 ? 2 : this.upgrades[team].relay ? 1 : 0;
   }
   /** drones on both sides need a squad on the sticks until that side researches Full autonomy */
   needsOperator(def: UnitDef, team: number): boolean {
@@ -893,12 +893,7 @@ export class Game {
     return n;
   }
   linkRange(u: Unit): number {
-    return (
-      (u.def.link || 650) +
-      (this.upgrades[u.team].auto1 ? 150 : 0) +
-      (this.upgrades[u.team].relay ? 250 : 0) +
-      (this.longRecon(u) ? LONG_RECON.link : 0)
-    );
+    return (u.def.link || 650) + (this.upgrades[u.team].relay ? 400 : 0) + (this.longRecon(u) ? LONG_RECON.link : 0);
   }
   /** a recon drone of a side with Launch rails: it sees farther and flies farther from its squad */
   longRecon(u: Unit): boolean {
@@ -994,7 +989,6 @@ export class Game {
   /** weapon reach after research and posture */
   rangeOf(u: Unit): number {
     let r = u.def.range || 0;
-    if (u.def.indirect && this.upgrades[u.team].shells) r += 90;
     if (!u.def.air && u.def.targets && u.def.targets.includes('air') && this.upgrades[u.team].aaRange) r += 40;
     const m = this.modeOf(u);
     if (m === 'passive') r *= 0.6;
@@ -1071,7 +1065,7 @@ export class Game {
   visionMul(u: { def: UnitDef; team: number } | null): number {
     const k = this.weather.kind;
     let m = k === 'fog' ? 0.45 : k === 'snow' ? 0.7 : k === 'rain' ? 0.85 : 1;
-    if (this.isNight()) m *= u && u.def.air ? (this.upgrades[u.team].nightOps ? 1 : 0.85) : 0.6;
+    if (this.isNight()) m *= u && u.def.air ? (this.upgrades[u.team].thermal ? 1 : 0.85) : 0.6;
     return m;
   }
   /** drones hunt a shorter way in fog and at night */
@@ -1107,7 +1101,7 @@ export class Game {
     return (
       (this.longRecon(u) ? Math.max(u.def.vision, LONG_RECON.vision) : u.def.vision) *
       this.visMul(u.team) *
-      (u.def.air && this.upgrades[u.team].nightOps ? 1.3 : 1) *
+      (u.def.air && this.upgrades[u.team].thermal ? 1.3 : 1) *
       this.visionMul(u) *
       (low ? 0.65 : 1)
     );
