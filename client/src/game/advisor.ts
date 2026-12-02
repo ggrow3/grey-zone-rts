@@ -1,6 +1,7 @@
 // The commander's advisor: one sentence about the most pressing gap, built from the same situation read the
 // bot uses. Nothing here touches the simulation; it only looks.
 import type { Game } from './sim';
+import { dist, hyp } from './dmath';
 
 /** the advice for this moment, or null when nothing needs saying */
 export function advise(g: Game, T: number): string | null {
@@ -22,6 +23,50 @@ export function advise(g: Game, T: number): string | null {
   const idleFactory = g.structs.some(
     s => s.team === T && !s.dead && s.build >= 1 && s.def.produces && s.queue.length === 0
   );
+  // the urgent warnings, said before anything else
+  const aaNear = (u: (typeof mine)[number]) =>
+    mine.some(a => (a.type === 'aa' || a.kit === 'aa' || a.type === 'interceptor') && dist(a, u) < 220);
+  const hunters = seen.filter(e => e.def.air && (e.def.kamikaze || e.def.bombs));
+  const exposed = mine.filter(
+    u => !u.def.air && !u.aboard && u.cover === 'open' && hunters.some(d => dist(d, u) < 260) && !aaNear(u)
+  );
+  const goal = (u: (typeof mine)[number]) =>
+    u.order.kind === 'attack' && u.order.target ? u.order.target : u.order.kind === 'move' ? u.order : null;
+  const blind = mine.filter(u => {
+    const p = goal(u);
+    return !u.def.air && !!p && hyp(p.x - u.x, p.y - u.y) > 300 && !g.inVision(T, p.x, p.y);
+  });
+  const dugIn = seen
+    .filter(e => !e.def.air && e.def.troop && e.cover && e.cover !== 'open')
+    .map(e => ({ x: e.x, y: e.y }))
+    .concat(
+      g.structs.filter(s => s.team === E && !s.dead && s.def.trench && s.known[T]).map(s => ({ x: s.x, y: s.y }))
+    );
+  const headOn = mine.filter(u => {
+    const p = goal(u);
+    return !u.def.air && !!p && dugIn.filter(d => dist(d, p) < 260).length >= 2;
+  });
+  const urgent: [boolean, string][] = [
+    [
+      exposed.length >= 2,
+      'Enemy drones are hunting ' +
+        exposed.length +
+        ' of your units in the open with no air defence over them. Get them into woods, a town or a trench, under a net, or bring an air-defence squad or a Sting.',
+    ],
+    [
+      headOn.length >= 4,
+      'You are sending ' +
+        headOn.length +
+        ' units straight at a dug-in position. Shell it first, lay smoke with a howitzer (J), or come in from the side: a frontal rush into trenches is how a column dies.',
+    ],
+    [
+      blind.length >= 3,
+      blind.length +
+        ' units are heading into ground nobody of yours can see. Send a Mavic ahead first: a column that walks in blind walks into the ambush.',
+    ],
+  ];
+  const now = urgent.filter(t => t[0]).map(t => t[1]);
+  if (now.length) return now[Math.floor(g.gameTime / 15) % now.length];
   const tips: [boolean, string][] = [
     [
       sp.hungry > 0,

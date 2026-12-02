@@ -8,6 +8,7 @@ import type { View } from './view';
 import { shapePath, shapeDetail } from './shapes';
 import { GFX } from './quality';
 import { hasArt, drawVehicle } from './vehicles';
+import { drawSquad } from './soldiers';
 // the drones and Gerans register their airframes
 import './aircraft';
 
@@ -167,6 +168,8 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
   if (hasArt(u.type)) {
     // a real vehicle or aircraft: it turns its own hull and turret
     drawVehicle(c, u, r, now, v ? v.cam.z : 1, !!d.air, v ? v.dpr : 1);
+  } else if (d.troop && drawSquad(c, u, r, now, v ? v.cam.z : 1, v ? v.dpr : 1)) {
+    // a squad drawn as its soldiers
   } else {
     c.rotate(u.angle);
     const body =

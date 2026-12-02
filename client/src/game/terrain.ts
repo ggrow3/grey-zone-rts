@@ -457,6 +457,15 @@ export class Terrain {
     for (const [a, b] of this.waterSegs) bd = Math.min(bd, distToSeg({ x, y }, a, b));
     return bd;
   }
+  /** the wood a point is in, or null (woods are ellipses half again as wide as they are tall) */
+  forestAt(x: number, y: number): { x: number; y: number; r: number } | null {
+    for (const f of this.forestPx) {
+      const dx = (x - f.x) / (f.r * 1.3),
+        dy = (y - f.y) / f.r;
+      if (dx * dx + dy * dy <= 1) return f;
+    }
+    return null;
+  }
   coverOf(x: number, y: number): 'forest' | 'urban' | 'open' {
     for (const f of this.forestPx) {
       const dx = (x - f.x) / (f.r * 1.3),

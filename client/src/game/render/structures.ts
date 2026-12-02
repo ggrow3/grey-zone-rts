@@ -3,6 +3,7 @@ import { UA, RU, TEAMS, STRUCTS } from '../data';
 import type { Struct, Site, Effect, Wreck, Ghost, Bridge } from '../types';
 import { hpBar } from './shapes';
 import { softShadow } from './units';
+import { drawBuildingArt } from './buildings';
 import { Rng } from '../rng';
 
 /** the drawing's own random source: never the simulation's */
@@ -217,247 +218,249 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
   c.strokeStyle = team.color;
   c.lineWidth = 2;
   if (s.build < 1) c.setLineDash([6, 5]);
-  switch (s.type) {
-    case 'hq':
-      c.fillRect(-r, -r, r * 2, r * 2);
-      c.strokeRect(-r, -r, r * 2, r * 2);
-      c.strokeRect(-r * 0.55, -r * 0.55, r * 1.1, r * 1.1);
-      c.fillStyle = team.stroke;
-      c.fillRect(-r * 0.2, -r * 0.2, r * 0.4, r * 0.4);
-      break;
-    case 'barracks':
-      c.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.strokeRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.beginPath();
-      c.moveTo(-r, 0);
-      c.lineTo(r, 0);
-      c.stroke();
-      break;
-    case 'droneWorks':
-      c.fillRect(-r, -r, r * 2, r * 2);
-      c.strokeRect(-r, -r, r * 2, r * 2);
-      c.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3;
-        const px = Math.cos(a) * r * 0.55,
-          py = Math.sin(a) * r * 0.55;
-        if (i) c.lineTo(px, py);
-        else c.moveTo(px, py);
-      }
-      c.closePath();
-      c.stroke();
-      break;
-    case 'armorPlant':
-      c.fillRect(-r, -r * 0.8, r * 2, r * 1.6);
-      c.strokeRect(-r, -r * 0.8, r * 2, r * 1.6);
-      c.strokeRect(-r * 0.7, -r * 0.4, r * 0.6, r * 0.8);
-      c.strokeRect(r * 0.1, -r * 0.4, r * 0.6, r * 0.8);
-      break;
-    case 'artyDepot':
-      c.fillRect(-r, -r * 0.8, r * 2, r * 1.6);
-      c.strokeRect(-r, -r * 0.8, r * 2, r * 1.6);
-      c.fillStyle = team.color;
-      for (const x of [-r * 0.5, 0, r * 0.5]) {
+  // the buildings with real art; the rest (trenches, nets, pontoons) keep their plan symbols
+  if (!drawBuildingArt(c, s, now))
+    switch (s.type) {
+      case 'hq':
+        c.fillRect(-r, -r, r * 2, r * 2);
+        c.strokeRect(-r, -r, r * 2, r * 2);
+        c.strokeRect(-r * 0.55, -r * 0.55, r * 1.1, r * 1.1);
+        c.fillStyle = team.stroke;
+        c.fillRect(-r * 0.2, -r * 0.2, r * 0.4, r * 0.4);
+        break;
+      case 'barracks':
+        c.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
+        c.strokeRect(-r, -r * 0.7, r * 2, r * 1.4);
         c.beginPath();
-        c.arc(x, 0, r * 0.14, 0, Math.PI * 2);
-        c.fill();
-      }
-      break;
-    case 'radar':
-      c.beginPath();
-      c.arc(0, 0, r, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
-      c.beginPath();
-      c.arc(0, r * 0.2, r * 0.6, Math.PI * 1.15, Math.PI * 1.85);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(0, r * 0.2);
-      c.lineTo(0, -r * 0.6);
-      c.stroke();
-      break;
-    case 'ewStation':
-      c.beginPath();
-      c.arc(0, 0, r, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
-      c.beginPath();
-      c.arc(0, 0, r * 0.55, 0, Math.PI * 2);
-      c.stroke();
-      c.beginPath();
-      c.arc(0, 0, r * 0.2, 0, Math.PI * 2);
-      c.stroke();
-      break;
-    case 'pontoon':
-      // planks on floats
-      c.fillStyle = '#8a7a5a';
-      c.fillRect(-r, -r * 0.45, r * 2, r * 0.9);
-      c.strokeRect(-r, -r * 0.45, r * 2, r * 0.9);
-      c.strokeStyle = '#2a2621';
-      c.lineWidth = 1;
-      c.beginPath();
-      for (let i = -2; i <= 2; i++) {
-        c.moveTo(i * r * 0.4, -r * 0.45);
-        c.lineTo(i * r * 0.4, r * 0.45);
-      }
-      c.stroke();
-      break;
-    case 'derrick':
-      // a lattice tower on a plinth
-      c.strokeStyle = team.color;
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(-r * 0.8, r);
-      c.lineTo(0, -r * 1.3);
-      c.lineTo(r * 0.8, r);
-      c.moveTo(-r * 0.5, r * 0.2);
-      c.lineTo(r * 0.5, r * 0.2);
-      c.moveTo(-r * 0.25, -r * 0.5);
-      c.lineTo(r * 0.25, -r * 0.5);
-      c.stroke();
-      c.fillStyle = team.dark;
-      c.fillRect(-r, r * 0.6, r * 2, r * 0.5);
-      c.strokeRect(-r, r * 0.6, r * 2, r * 0.5);
-      break;
-    case 'silo':
-      // a grain bin with a cap
-      c.fillStyle = '#c9b06a';
-      c.beginPath();
-      c.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
-      c.fillStyle = '#8a7a58';
-      c.beginPath();
-      c.ellipse(0, -r * 0.8, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
-      c.fill();
-      c.stroke();
-      break;
-    case 'trench':
-      c.strokeStyle = '#3a2f1e';
-      c.lineWidth = 5;
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(-20, -4);
-      c.lineTo(-10, 4);
-      c.lineTo(0, -4);
-      c.lineTo(10, 4);
-      c.lineTo(20, -4);
-      c.stroke();
-      c.strokeStyle = '#8a7a58';
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.moveTo(-20, -8);
-      c.lineTo(-10, 0);
-      c.lineTo(0, -8);
-      c.lineTo(10, 0);
-      c.lineTo(20, -8);
-      c.stroke();
-      break;
-    case 'pylon':
-      c.strokeStyle = team.color;
-      c.lineWidth = 2;
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(-7, 9);
-      c.lineTo(0, -11);
-      c.lineTo(7, 9);
-      c.moveTo(-8, -4);
-      c.lineTo(8, -4);
-      c.moveTo(-5, 3);
-      c.lineTo(5, 3);
-      c.stroke();
-      c.fillStyle = team.stroke;
-      c.beginPath();
-      c.arc(0, -11, 2, 0, Math.PI * 2);
-      c.fill();
-      break;
-    case 'powerPlant':
-      c.fillRect(-r, -r * 0.75, r * 2, r * 1.5);
-      c.strokeRect(-r, -r * 0.75, r * 2, r * 1.5);
-      c.fillStyle = '#8a8a80';
-      for (const x of [-r * 0.55, -r * 0.15]) {
+        c.moveTo(-r, 0);
+        c.lineTo(r, 0);
+        c.stroke();
+        break;
+      case 'droneWorks':
+        c.fillRect(-r, -r, r * 2, r * 2);
+        c.strokeRect(-r, -r, r * 2, r * 2);
         c.beginPath();
-        c.arc(x, -r * 0.2, r * 0.2, 0, Math.PI * 2);
+        for (let i = 0; i < 6; i++) {
+          const a = (i * Math.PI) / 3;
+          const px = Math.cos(a) * r * 0.55,
+            py = Math.sin(a) * r * 0.55;
+          if (i) c.lineTo(px, py);
+          else c.moveTo(px, py);
+        }
+        c.closePath();
+        c.stroke();
+        break;
+      case 'armorPlant':
+        c.fillRect(-r, -r * 0.8, r * 2, r * 1.6);
+        c.strokeRect(-r, -r * 0.8, r * 2, r * 1.6);
+        c.strokeRect(-r * 0.7, -r * 0.4, r * 0.6, r * 0.8);
+        c.strokeRect(r * 0.1, -r * 0.4, r * 0.6, r * 0.8);
+        break;
+      case 'artyDepot':
+        c.fillRect(-r, -r * 0.8, r * 2, r * 1.6);
+        c.strokeRect(-r, -r * 0.8, r * 2, r * 1.6);
+        c.fillStyle = team.color;
+        for (const x of [-r * 0.5, 0, r * 0.5]) {
+          c.beginPath();
+          c.arc(x, 0, r * 0.14, 0, Math.PI * 2);
+          c.fill();
+        }
+        break;
+      case 'radar':
+        c.beginPath();
+        c.arc(0, 0, r, 0, Math.PI * 2);
         c.fill();
         c.stroke();
-      }
-      c.strokeStyle = '#ffd60a';
-      c.lineWidth = 2.5;
-      c.beginPath();
-      c.moveTo(r * 0.55, -r * 0.55);
-      c.lineTo(r * 0.25, 0);
-      c.lineTo(r * 0.55, 0);
-      c.lineTo(r * 0.25, r * 0.55);
-      c.stroke();
-      break;
-    case 'generator':
-      c.fillStyle = '#5a5a52';
-      c.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.strokeRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.strokeStyle = '#ffd60a';
-      c.lineWidth = 2;
-      c.beginPath();
-      c.moveTo(r * 0.2, -r * 0.6);
-      c.lineTo(-r * 0.25, 0);
-      c.lineTo(r * 0.2, 0);
-      c.lineTo(-r * 0.2, r * 0.6);
-      c.stroke();
-      break;
-    case 'aidPost':
-      c.fillStyle = '#efeadf';
-      c.fillRect(-r, -r * 0.8, r * 2, r * 1.6);
-      c.strokeRect(-r, -r * 0.8, r * 2, r * 1.6);
-      c.fillStyle = '#c1121f';
-      c.fillRect(-r * 0.15, -r * 0.5, r * 0.3, r);
-      c.fillRect(-r * 0.5, -r * 0.15, r, r * 0.3);
-      break;
-    case 'pump':
-      c.fillRect(-r, -r, r * 2, r * 2);
-      c.strokeRect(-r, -r, r * 2, r * 2);
-      c.beginPath();
-      c.arc(0, 0, r * 0.5, 0, Math.PI * 2);
-      c.stroke();
-      c.beginPath();
-      c.moveTo(-r * 0.5, 0);
-      c.lineTo(r * 0.5, 0);
-      c.stroke();
-      break;
-    case 'net': {
-      const nr = s.def.netR!;
-      c.save();
-      c.beginPath();
-      c.arc(0, 0, nr, 0, Math.PI * 2);
-      c.clip();
-      c.fillStyle = 'rgba(230,226,205,0.10)';
-      c.fillRect(-nr, -nr, nr * 2, nr * 2);
-      c.strokeStyle = 'rgba(230,226,205,0.35)';
-      c.lineWidth = 1;
-      for (let k = -nr; k <= nr; k += 12) {
         c.beginPath();
-        c.moveTo(k, -nr);
-        c.lineTo(k, nr);
+        c.arc(0, r * 0.2, r * 0.6, Math.PI * 1.15, Math.PI * 1.85);
         c.stroke();
         c.beginPath();
-        c.moveTo(-nr, k);
-        c.lineTo(nr, k);
+        c.moveTo(0, r * 0.2);
+        c.lineTo(0, -r * 0.6);
         c.stroke();
+        break;
+      case 'ewStation':
+        c.beginPath();
+        c.arc(0, 0, r, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 0, r * 0.55, 0, Math.PI * 2);
+        c.stroke();
+        c.beginPath();
+        c.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+        c.stroke();
+        break;
+      case 'pontoon':
+        // planks on floats
+        c.fillStyle = '#8a7a5a';
+        c.fillRect(-r, -r * 0.45, r * 2, r * 0.9);
+        c.strokeRect(-r, -r * 0.45, r * 2, r * 0.9);
+        c.strokeStyle = '#2a2621';
+        c.lineWidth = 1;
+        c.beginPath();
+        for (let i = -2; i <= 2; i++) {
+          c.moveTo(i * r * 0.4, -r * 0.45);
+          c.lineTo(i * r * 0.4, r * 0.45);
+        }
+        c.stroke();
+        break;
+      case 'derrick':
+        // a lattice tower on a plinth
+        c.strokeStyle = team.color;
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-r * 0.8, r);
+        c.lineTo(0, -r * 1.3);
+        c.lineTo(r * 0.8, r);
+        c.moveTo(-r * 0.5, r * 0.2);
+        c.lineTo(r * 0.5, r * 0.2);
+        c.moveTo(-r * 0.25, -r * 0.5);
+        c.lineTo(r * 0.25, -r * 0.5);
+        c.stroke();
+        c.fillStyle = team.dark;
+        c.fillRect(-r, r * 0.6, r * 2, r * 0.5);
+        c.strokeRect(-r, r * 0.6, r * 2, r * 0.5);
+        break;
+      case 'silo':
+        // a grain bin with a cap
+        c.fillStyle = '#c9b06a';
+        c.beginPath();
+        c.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = '#8a7a58';
+        c.beginPath();
+        c.ellipse(0, -r * 0.8, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        break;
+      case 'trench':
+        c.strokeStyle = '#3a2f1e';
+        c.lineWidth = 5;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-20, -4);
+        c.lineTo(-10, 4);
+        c.lineTo(0, -4);
+        c.lineTo(10, 4);
+        c.lineTo(20, -4);
+        c.stroke();
+        c.strokeStyle = '#8a7a58';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.moveTo(-20, -8);
+        c.lineTo(-10, 0);
+        c.lineTo(0, -8);
+        c.lineTo(10, 0);
+        c.lineTo(20, -8);
+        c.stroke();
+        break;
+      case 'pylon':
+        c.strokeStyle = team.color;
+        c.lineWidth = 2;
+        c.lineCap = 'round';
+        c.beginPath();
+        c.moveTo(-7, 9);
+        c.lineTo(0, -11);
+        c.lineTo(7, 9);
+        c.moveTo(-8, -4);
+        c.lineTo(8, -4);
+        c.moveTo(-5, 3);
+        c.lineTo(5, 3);
+        c.stroke();
+        c.fillStyle = team.stroke;
+        c.beginPath();
+        c.arc(0, -11, 2, 0, Math.PI * 2);
+        c.fill();
+        break;
+      case 'powerPlant':
+        c.fillRect(-r, -r * 0.75, r * 2, r * 1.5);
+        c.strokeRect(-r, -r * 0.75, r * 2, r * 1.5);
+        c.fillStyle = '#8a8a80';
+        for (const x of [-r * 0.55, -r * 0.15]) {
+          c.beginPath();
+          c.arc(x, -r * 0.2, r * 0.2, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+        }
+        c.strokeStyle = '#ffd60a';
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.moveTo(r * 0.55, -r * 0.55);
+        c.lineTo(r * 0.25, 0);
+        c.lineTo(r * 0.55, 0);
+        c.lineTo(r * 0.25, r * 0.55);
+        c.stroke();
+        break;
+      case 'generator':
+        c.fillStyle = '#5a5a52';
+        c.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
+        c.strokeRect(-r, -r * 0.7, r * 2, r * 1.4);
+        c.strokeStyle = '#ffd60a';
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(r * 0.2, -r * 0.6);
+        c.lineTo(-r * 0.25, 0);
+        c.lineTo(r * 0.2, 0);
+        c.lineTo(-r * 0.2, r * 0.6);
+        c.stroke();
+        break;
+      case 'aidPost':
+        c.fillStyle = '#efeadf';
+        c.fillRect(-r, -r * 0.8, r * 2, r * 1.6);
+        c.strokeRect(-r, -r * 0.8, r * 2, r * 1.6);
+        c.fillStyle = '#c1121f';
+        c.fillRect(-r * 0.15, -r * 0.5, r * 0.3, r);
+        c.fillRect(-r * 0.5, -r * 0.15, r, r * 0.3);
+        break;
+      case 'pump':
+        c.fillRect(-r, -r, r * 2, r * 2);
+        c.strokeRect(-r, -r, r * 2, r * 2);
+        c.beginPath();
+        c.arc(0, 0, r * 0.5, 0, Math.PI * 2);
+        c.stroke();
+        c.beginPath();
+        c.moveTo(-r * 0.5, 0);
+        c.lineTo(r * 0.5, 0);
+        c.stroke();
+        break;
+      case 'net': {
+        const nr = s.def.netR!;
+        c.save();
+        c.beginPath();
+        c.arc(0, 0, nr, 0, Math.PI * 2);
+        c.clip();
+        c.fillStyle = 'rgba(230,226,205,0.10)';
+        c.fillRect(-nr, -nr, nr * 2, nr * 2);
+        c.strokeStyle = 'rgba(230,226,205,0.35)';
+        c.lineWidth = 1;
+        for (let k = -nr; k <= nr; k += 12) {
+          c.beginPath();
+          c.moveTo(k, -nr);
+          c.lineTo(k, nr);
+          c.stroke();
+          c.beginPath();
+          c.moveTo(-nr, k);
+          c.lineTo(nr, k);
+          c.stroke();
+        }
+        c.restore();
+        c.setLineDash(s.build < 1 ? [6, 5] : [3, 5]);
+        c.strokeStyle = 'rgba(230,226,205,0.7)';
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.arc(0, 0, nr, 0, Math.PI * 2);
+        c.stroke();
+        c.setLineDash([]);
+        c.fillStyle = team.dark;
+        c.strokeStyle = team.color;
+        c.lineWidth = 2;
+        c.fillRect(-r, -r, r * 2, r * 2);
+        c.strokeRect(-r, -r, r * 2, r * 2);
+        break;
       }
-      c.restore();
-      c.setLineDash(s.build < 1 ? [6, 5] : [3, 5]);
-      c.strokeStyle = 'rgba(230,226,205,0.7)';
-      c.lineWidth = 1.5;
-      c.beginPath();
-      c.arc(0, 0, nr, 0, Math.PI * 2);
-      c.stroke();
-      c.setLineDash([]);
-      c.fillStyle = team.dark;
-      c.strokeStyle = team.color;
-      c.lineWidth = 2;
-      c.fillRect(-r, -r, r * 2, r * 2);
-      c.strokeRect(-r, -r, r * 2, r * 2);
-      break;
     }
-  }
   c.setLineDash([]);
   if (s.build < 1) scaffold(c, r);
   else if (!s.def.trench && !s.def.pylon) damage(c, s.id, r, s.hp / s.def.hp, now);

@@ -128,6 +128,27 @@ export const MODE_SETS: Record<string, ModeDef[]> = {
       desc: 'Stops in a scrape: takes 30% less damage and reaches 10% farther until it gets a move order',
     },
   ],
+  // a tank can also plough a way through the woods that stop every other vehicle
+  tank: [
+    {
+      key: 'mobile',
+      label: 'Mobile',
+      short: '',
+      desc: 'Moves and fights normally; goes round woods',
+    },
+    {
+      key: 'hullDown',
+      label: 'Hull down',
+      short: 'HULL DOWN',
+      desc: 'Stops in a scrape: takes 30% less damage and reaches 10% farther until it gets a move order',
+    },
+    {
+      key: 'plow',
+      label: 'Plow',
+      short: 'PLOW',
+      desc: 'Pushes straight through woods, flattening the trees, at 55% speed everywhere',
+    },
+  ],
 };
 
 export const MODE_SET_OF: Record<string, string> = {
@@ -143,7 +164,7 @@ export const MODE_SET_OF: Record<string, string> = {
   merc: 'troop',
   dprk: 'troop',
   defector: 'troop',
-  tank: 'armor',
+  tank: 'tank',
   ifv: 'armor',
 };
 

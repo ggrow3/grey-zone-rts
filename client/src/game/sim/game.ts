@@ -11,6 +11,7 @@
 //   * nothing may branch on which side the local player is; the sim does not know
 //   * cosmetics (barks, callsigns) use plain counters so they never touch the RNG
 import {
+  WOODS,
   ACCURACY,
   HEIGHT,
   UA,
@@ -1096,7 +1097,12 @@ export class Game {
   /** ground speed off the roads in the mud */
   moveMul(u: Unit): number {
     if (u.def.air) return 1;
-    return (!u.onRoad && this.weather.kind === 'rain' ? 0.8 : 1) * this.snowMul(u) * this.mudMul(u);
+    return (
+      (!u.onRoad && this.weather.kind === 'rain' ? 0.8 : 1) *
+      this.snowMul(u) *
+      this.mudMul(u) *
+      (this.modeOf(u) === 'plow' ? WOODS.plowSpeed : 1)
+    );
   }
   /** the share of its speed a wheeled vehicle keeps in the mud of low ground */
   mudMul(u: Unit): number {

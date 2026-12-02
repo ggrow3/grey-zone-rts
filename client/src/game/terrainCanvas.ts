@@ -1,7 +1,7 @@
 // The painted map (fields, forests, rivers, roads, towns, border) and the optional real map tiles under it.
 // Visual only: uses its own seeded random so it never touches the simulation's RNG.
 import { W, H, H_LAND, MM_W, MM_H, MAP_SCALE, px } from './map';
-import { drawRelief } from './render/relief';
+import { drawLowGround, drawHills } from './render/relief';
 import { paintLand, paintFeatures } from './render/ground';
 import type { LatLon, WorldMap } from './map';
 import { getTerrain } from './terrain';
@@ -134,7 +134,7 @@ export class TerrainCanvas {
     // fields, hedgerows and woods
     paintLand(t, R, map);
     // high and low ground
-    drawRelief(t, T);
+    drawLowGround(t, T);
     // water, roads, railways, bridges, towns, and the grain over all of it
     paintFeatures(t, R, map, T.bridges);
     // the state border and the scorched ground along it
@@ -179,6 +179,12 @@ export class TerrainCanvas {
     this.mm.width = MM_W;
     this.mm.height = MM_H;
     this.mm.getContext('2d')!.drawImage(this.terrain, 0, 0, MM_W, MM_H);
+    // the hills are drawn live on the big map; the minimap gets them baked in
+    const mmc = this.mm.getContext('2d')!;
+    mmc.save();
+    mmc.scale(MM_W / W, MM_H / H);
+    drawHills(mmc, T, 0.2);
+    mmc.restore();
   }
 
   scorch(x: number, y: number, r: number) {
