@@ -56,7 +56,6 @@ export const level14: Level = {
     squads(g, UA, 'infantry', Y.x, Y.y + 20, 3, true);
     g.build('barracks', UA, Y.x - 80, Y.y + 100);
     g.build('radar', UA, Y.x + 100, Y.y + 80);
-    g.build('ewStation', UA, Y.x + 20, Y.y + 150);
     // the pylon line from Sumy: two pylons across the fields
     const H = hqOf(g, UA);
     for (const k of [0.36, 0.68]) g.build('pylon', UA, H.x + (Y.x - H.x) * k, H.y + (Y.y - H.y) * k);
@@ -93,7 +92,7 @@ export const level14: Level = {
     },
     {
       title: 'A power plant',
-      text: 'Place a Power plant (900): 90 power, enough for a second base and forty battery drones, and the biggest target after the headquarters. Put it behind Sudzha with a Yolka on guard over it.',
+      text: 'Select your generator set and upgrade it to a Power plant (600 more): it gives no power for twenty seconds, then 90, enough for a second base and forty battery drones, and the biggest target after the headquarters. Put it behind Sudzha with a Yolka on guard over it.',
       done: g => g.structs.some(s => s.team === RU && s.type === 'powerPlant' && !s.dead),
       marker: town('Sudzha'),
     },

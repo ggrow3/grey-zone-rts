@@ -96,16 +96,6 @@ export const STRUCTS: Record<string, StructDef> = {
     vision: 380,
     demand: 4,
   },
-  ewStation: {
-    label: 'EW station',
-    hp: 320,
-    r: 18,
-    cost: 450,
-    time: 10,
-    vision: 200,
-    demand: 8,
-    jam: 240,
-  },
   net: {
     label: 'Anti-drone net',
     hp: 220,
@@ -175,7 +165,7 @@ export const STRUCTS: Record<string, StructDef> = {
     label: 'Gas derrick',
     hp: 200,
     r: 12,
-    cost: 400,
+    cost: 350,
     time: 12,
     vision: 60,
     site: 'gas',
@@ -184,8 +174,8 @@ export const STRUCTS: Record<string, StructDef> = {
     label: 'Grain silo',
     hp: 175,
     r: 12,
-    cost: 300,
-    time: 10,
+    cost: 350,
+    time: 12,
     vision: 60,
     site: 'wheat',
   },
@@ -219,23 +209,33 @@ export const STRUCTS: Record<string, StructDef> = {
 };
 
 /** the Build tab, in order */
+/**
+ * the Build tab: ten entries. `siteWorks` is not a building of its own: it becomes a derrick beside a gas site and a
+ * silo beside a wheat field. A net placed with Ctrl held is the road net tunnel; a generator is upgraded in place to
+ * a power plant; pontoons are built by squads.
+ */
 export const BUILDABLE = [
-  'pylon',
   'generator',
-  'powerPlant',
+  'pylon',
   'net',
-  'netLine',
-  'derrick',
-  'silo',
-  'pontoon',
+  'siteWorks',
   'aidPost',
   'radar',
-  'ewStation',
   'barracks',
   'droneWorks',
   'armorPlant',
   'artyDepot',
 ];
+/** Build-tab entries that stand for another building, with what the button shows */
+export const BUILD_PSEUDO: Record<string, { label: string; cost: number; time: number; r: number }> = {
+  siteWorks: { label: 'Site works', cost: 350, time: 12, r: 12 },
+};
+/** what a Build-tab button shows: a building's own entry, or a stand-in's */
+export function buildMeta(type: string): { label: string; cost: number; time: number; r: number } {
+  return STRUCTS[type] || BUILD_PSEUDO[type];
+}
+/** a generator can be upgraded in place to this, paying the difference */
+export const UPGRADES_TO: Record<string, string> = { generator: 'powerPlant' };
 
 /** civilian sites: belong to a nation (0 Ukrainian, 1 Russian), never to a side */
 export const CIV_TYPES: Record<string, StructDef> = {
@@ -300,7 +300,6 @@ export const BUILDING_NOTES: Record<string, string> = {
     'Tanks, IFVs, mobile air defense, jammers, and for Ukraine assault robots and relay carriers. Vehicles need fuel from the gas supply.',
   artyDepot: 'Howitzers and rocket launchers. Fuel users too.',
   radar: 'Sees far and shoots nothing. Put your shooters under it.',
-  ewStation: 'Drops radio-controlled drones inside its bubble. Fiber FPVs and frequency hopping get through.',
   net: 'Catches 85% of the FPVs that fly into it. Bombers and Gerans go over. Steel cable on poles: drone warheads and dropped bombs do a quarter damage to it; a howitzer, rockets, a tank, or a glide bomb bring it down. The cable works both ways: a gun parked under a net cannot fire. A damaged net is mended only by a repair crew from the headquarters.',
   netLine:
     'Five nets strung along the nearest road in one order: a safe corridor for trucks through the kill zone, as both armies now build by the kilometer.',
@@ -308,7 +307,7 @@ export const BUILDING_NOTES: Record<string, string> = {
   generator:
     'A diesel source of 20 power. Put it beside a forward barracks or radar and that building runs with no line to the grid at all; at home it is insurance against losing the substation.',
   powerPlant:
-    'A 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
+    'A generator upgraded in place (select it): a 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
   pontoon:
     'A floating bridge on a river: ground units cross there, yours and the enemy alike. Build it by a river near your base, a town you hold, or a squad of yours. It is easily destroyed. Road and rail bridges themselves can be brought down by a glide bomb, a missile or sustained shelling, and engineers rebuild one near ground you hold in about a minute.',
   minefield:

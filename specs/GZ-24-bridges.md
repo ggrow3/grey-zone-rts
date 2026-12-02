@@ -36,7 +36,7 @@ that rivers shape the campaign and supply lines can be broken and mended.
 
 ### Pontoon bridges
 
-- **GZ-24-R10** (Ubiquitous) The game shall let a side build a pontoon bridge only within 40 of a river, and only near its headquarters, a town it holds, or within 250 of one of its squads.
+- **GZ-24-R10** (Event-driven) When a player orders a squad within 90 of a river to put a pontoon across, the game shall keep the squad at work for 8 seconds and then start a pontoon bridge on the nearest point of the river (GZ-25).
 - **GZ-24-R11** (State-driven) While a finished pontoon bridge stands, the game shall let ground units of both sides cross the river there.
 - **GZ-24-R12** (Event-driven) When a pontoon bridge is destroyed, the game shall close the crossing it made.
 
@@ -56,7 +56,7 @@ Run by `npm run spec:check` in `client/`:
 - Given a bridge with no other crossing near, then a step across the river beside it is allowed while it stands and refused while it is down; a tank sent across arrives while it stands and does not while it is down (GZ-24-R5).
 - Given a route planned across that bridge, when the bridge is down, then no route planned between the same points passes over it (GZ-24-R6, GZ-24-R7).
 - Given a fallen bridge within 600 of a headquarters, then it stands again after 60 seconds; with an enemy tank beside it, it does not (GZ-24-R8, GZ-24-R9).
-- Given a point on a river far from any bridge, then a pontoon is refused away from the water and far from any squad, and allowed on the water beside a squad; once built, a step across there is allowed, and refused again when the pontoon is destroyed (GZ-24-R10, GZ-24-R11, GZ-24-R12).
+- Given a river far from any bridge, then a squad 200 from it cannot put a pontoon across and a squad 30 from it can; once built, a step across there is allowed, and refused again when the pontoon is destroyed (GZ-24-R10, GZ-24-R11, GZ-24-R12).
 
 Seen in the browser: a fallen bridge is drawn broken with "bridge down" and a progress bar, and marked on the
 minimap (GZ-24-R13).

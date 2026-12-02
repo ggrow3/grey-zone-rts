@@ -105,6 +105,11 @@ const CONTROLS: [string, string][] = [
     'minefield: a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
   ],
   [
+    'V',
+    'with a squad on a river bank: it puts a pontoon bridge across in 8 seconds of work (300 funds), which both sides can use',
+  ],
+  ['Ctrl-click (placing a net)', 'lays the road net tunnel: five nets along the nearest road in one order'],
+  [
     'J, then click',
     'smoke: each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
   ],

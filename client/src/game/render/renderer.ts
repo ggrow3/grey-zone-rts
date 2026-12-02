@@ -569,7 +569,9 @@ export class Renderer {
   private drawPlacementGhost(ctx: Ctx, g: Game, v: View) {
     const PL = v.team;
     const w = toWorld(v, v.mouse.x, v.mouse.y),
-      def = STRUCTS[v.placing!];
+      resolved = g.resolveBuild(v.placing!, w.x, w.y),
+      // site works away from any site: show it as a derrick to place
+      def = STRUCTS[resolved === 'siteWorks' ? 'derrick' : resolved];
     const hq = g.hq(PL);
     if (hq) dashedCircle(ctx, hq.x, hq.y, BUILD_RADIUS, [6, 8], 'rgba(255,214,10,0.35)', 1);
     for (const d of g.depots)

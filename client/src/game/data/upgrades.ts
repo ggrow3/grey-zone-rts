@@ -100,7 +100,7 @@ export const UPGRADES: Record<string, UpgradeDef> = {
   },
   ewPlus: {
     label: 'Stronger jammers',
-    desc: 'Your jammers and EW stations reach 60 farther',
+    desc: 'Your jammers reach 60 farther',
     cost: 1000,
     requires: 'gunnery',
     branch: 'Air defense',

@@ -31,7 +31,6 @@ As a commander, I want an enemy headquarters to fall to a real assault in a coup
 | Armor plant | 700 |
 | Artillery depot | 520 |
 | Radar post | 340 |
-| EW station | 320 |
 | Anti-drone net | 220 |
 | Road net tunnel | 220 |
 | Pumping station | 260 |

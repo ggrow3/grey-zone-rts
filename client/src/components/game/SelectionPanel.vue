@@ -2,7 +2,18 @@
 import { computed } from 'vue';
 import type { Controller } from '../../game/controller';
 import type { Unit, Struct } from '../../game/types';
-import { UNITS, FORMATIONS, FUEL_USERS, TARGET_WORDS, RANK_NAMES, MODE_SET_OF, MODE_SETS, MINE } from '../../game/data';
+import {
+  UNITS,
+  FORMATIONS,
+  FUEL_USERS,
+  TARGET_WORDS,
+  RANK_NAMES,
+  MODE_SET_OF,
+  MODE_SETS,
+  MINE,
+  STRUCTS,
+  UPGRADES_TO,
+} from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
 import { dist, clamp } from '../../game/dmath';
@@ -295,7 +306,24 @@ function structRows(e: Struct): [string, string][] {
         ><div class="row" v-for="r in structRows(one as Struct)" :key="r[0]">
           <span>{{ r[0] }}</span
           ><b>{{ r[1] }}</b>
-        </div></template
+        </div>
+        <button
+          v-if="UPGRADES_TO[one.type] && one.team === ctl.team && (one as Struct).build >= 1"
+          type="button"
+          class="strike"
+          style="border-color: #ffd60a"
+          :title="
+            'Upgrade in place to a ' +
+            STRUCTS[UPGRADES_TO[one.type]].label.toLowerCase() +
+            ' (' +
+            STRUCTS[UPGRADES_TO[one.type]].power +
+            ' power). It gives no power while the work goes on.'
+          "
+          @click="ctl.improve(one as Struct)"
+        >
+          Upgrade to {{ STRUCTS[UPGRADES_TO[one.type]].label }}:
+          {{ STRUCTS[UPGRADES_TO[one.type]].cost - one.def.cost }} funds
+        </button></template
       >
       <template v-else>
         <template v-for="grp in modeGroups" :key="grp.label">
@@ -427,6 +455,16 @@ function structRows(e: Struct): [string, string][] {
               ? 'Lay a minefield here (H): ' + MINE.layTime + ' s'
               : 'Lay a minefield (H, then click)'
           }}
+        </button>
+        <button
+          v-if="(one as Unit).def.troop"
+          type="button"
+          class="strike"
+          style="border-color: #8a7a5a"
+          title="On a river bank: the squad works for a few seconds and a pontoon bridge goes across (300 funds). Both sides can use it."
+          @click="ctl.buildPontoon()"
+        >
+          Pontoon bridge here (V)
         </button>
         <button v-if="(one as Unit).def.indirect" type="button" class="strike" @click="ctl.startBombard()">
           Fire on an area (B)

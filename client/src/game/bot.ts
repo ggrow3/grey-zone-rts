@@ -406,8 +406,9 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
     bot.siteT = 60;
     for (const rs of g.resources) {
       if (rs.owner !== T || !rs.kind || rs.burnT > 0) continue;
-      const type = rs.kind === 'gas' ? 'derrick' : 'silo';
-      if (g.funds[T] < STRUCTS[type].cost + 400) continue;
+      // site works: a derrick beside gas, a silo beside wheat
+      const type = 'siteWorks';
+      if (g.funds[T] < STRUCTS[rs.kind === 'gas' ? 'derrick' : 'silo'].cost + 400) continue;
       // beside the site, on the side away from the enemy first
       const away = T === UA ? 1 : -1;
       const spots = [

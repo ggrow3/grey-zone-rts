@@ -14,7 +14,7 @@ types:
   Place: [Airborne, OnGround, OnSquad]
   Drone: [Fpv, FiberFpv, Mavic, Interceptor, HeavyBomber]
   SquadKind: [Infantry, Mercenary, ForeignVolunteer, NorthKorean, FireGroup, Motorcycle]
-  Building: [Headquarters, Barracks, DroneWorks, ArmorPlant, ArtilleryDepot, RadarPost, EwStation, Net, NetTunnel,
+  Building: [Headquarters, Barracks, DroneWorks, ArmorPlant, ArtilleryDepot, RadarPost, Net, NetTunnel,
              PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, GasDerrick, GrainSilo, PontoonBridge, Minefield, Trench, Apartments, Hospital, School,
              Substation, Market]
 
@@ -45,7 +45,6 @@ symbols:
   - {name: powerPercent, type: Int, derived: true, min: 0, max: 100, meaning: "the share of full power the building runs at"}
   - {name: productionPercent, type: Int, output: true, meaning: "the share of full speed a factory builds at"}
   - {name: hospitalHealPercent, type: Int, output: true, meaning: "the share of full healing a field hospital gives"}
-  - {name: jamming, type: Bool, output: true, meaning: "the EW station is jamming"}
   - {name: gapBetween, type: Int, meaning: "the distance between the edges of two buildings of one side"}
   - {name: eitherIsPylon, type: Bool, meaning: "one of the two buildings is a pylon"}
   - {name: linked, type: Bool, derived: true, meaning: "the two buildings are on one grid through each other"}

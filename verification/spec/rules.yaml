@@ -29,7 +29,6 @@
 - {id: TABLE-health-armor-plant, source: GZ-8 durability table, condition: building == ArmorPlant, response: maxHealth == 700}
 - {id: TABLE-health-artillery-depot, source: GZ-8 durability table, condition: building == ArtilleryDepot, response: maxHealth == 520}
 - {id: TABLE-health-radar-post, source: GZ-8 durability table, condition: building == RadarPost, response: maxHealth == 340}
-- {id: TABLE-health-ew-station, source: GZ-8 durability table, condition: building == EwStation, response: maxHealth == 320}
 - {id: TABLE-health-net, source: GZ-8 durability table, condition: building == Net, response: maxHealth == 220}
 - {id: TABLE-health-net-tunnel, source: GZ-8 durability table, condition: building == NetTunnel, response: maxHealth == 220}
 - {id: TABLE-health-pumping-station, source: GZ-8 durability table, condition: building == PumpingStation, response: maxHealth == 260}

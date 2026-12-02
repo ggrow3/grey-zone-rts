@@ -10,6 +10,8 @@ import {
   STRUCTS,
   CIV_TYPES,
   BUILDABLE,
+  BUILD_PSEUDO,
+  UPGRADES_TO,
   UPGRADES,
   TECH_BRANCHES,
   MODE_SETS,
@@ -73,7 +75,9 @@ for (const [key, s] of Object.entries(STRUCTS)) {
   if (s.heal && !s.healRate) bad(at + ': heal needs healRate');
   if (s.tunnel && !s.netR) bad(at + ': a net tunnel needs netR');
 }
-for (const b of BUILDABLE) if (!STRUCTS[b]) bad("BUILDABLE names unknown building '" + b + "'");
+for (const b of BUILDABLE) if (!STRUCTS[b] && !BUILD_PSEUDO[b]) bad("BUILDABLE names unknown building '" + b + "'");
+for (const [from, to] of Object.entries(UPGRADES_TO))
+  if (!STRUCTS[from] || !STRUCTS[to]) bad('UPGRADES_TO names an unknown building: ' + from + ' to ' + to);
 // ---------------------------------------------------------------- maps
 for (const [id, m] of Object.entries(MAPS)) {
   const at = 'map ' + id;

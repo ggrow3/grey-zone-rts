@@ -17,6 +17,7 @@ import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/si
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
+import { BRIDGE, BUILDABLE } from '../src/game/data';
 import { H_LAND } from '../src/game/map';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
@@ -563,7 +564,6 @@ check('GZ-8-R1', 'the durability table', () => {
     armorPlant: 700,
     artyDepot: 520,
     radar: 340,
-    ewStation: 320,
     net: 220,
     netLine: 220,
     pump: 260,
@@ -1524,7 +1524,7 @@ check(
     expect(at, 'no place for a derrick: ' + why('derrick', spot[0].x, spot[0].y));
     const before = g.gasIncome(UA);
     expect(before > 0, 'the site pays nothing: is the pipeline whole?');
-    g.apply(UA, { kind: 'place', type: 'derrick', x: at.x, y: at.y });
+    g.apply(UA, { kind: 'place', type: 'siteWorks', x: at.x, y: at.y });
     const other = spot.find(p => p !== at)!;
     expect(
       /already has one/.test(why('derrick', other.x, other.y)),
@@ -1550,8 +1550,8 @@ check('GZ-19-R16', 'a grain truck from a field with a silo brings 200 rations', 
     .map(i => ({ x: field.x + [0, 1, -1, 0][i] * (field.r + 20), y: field.y + [1, 0, 0, -1][i] * (field.r + 20) }))
     .find(p => !g.placementError(UA, 'silo', p.x, p.y))!;
   expect(spot, 'no place for a silo beside ' + field.name);
-  g.apply(UA, { kind: 'place', type: 'silo', x: spot.x, y: spot.y });
-  run(g, 11);
+  g.apply(UA, { kind: 'place', type: 'siteWorks', x: spot.x, y: spot.y });
+  run(g, 13);
   expect(g.siteBoost(field, UA), 'the silo is not finished');
   const hq = hqOf(g, UA);
   const truck = g.spawn('truck', UA, hq.x + 60, hq.y - hq.r - 60, MOVE(hq.x, hq.y - hq.r - 24));
@@ -2240,15 +2240,24 @@ check(
     const here = { x: seg.m.x + nx * 45, y: seg.m.y + ny * 45 },
       there = { x: seg.m.x - nx * 45, y: seg.m.y - ny * 45 };
     expect(blocked(g, here, there), 'the river can be crossed there with no bridge');
-    const why = (x: number, y: number) => g.placementError(UA, 'pontoon', x, y) || 'allowed';
-    expect(/squads/.test(why(seg.m.x, seg.m.y)), 'far from any squad: ' + why(seg.m.x, seg.m.y));
-    g.spawn('infantry', UA, here.x + nx * 40, here.y + ny * 40);
-    expect(
-      /on a river/.test(why(here.x + nx * 60, here.y + ny * 60)),
-      'away from the water: ' + why(here.x + nx * 60, here.y + ny * 60)
-    );
-    expect(why(seg.m.x, seg.m.y) === 'allowed', 'on the water beside a squad: ' + why(seg.m.x, seg.m.y));
-    g.apply(UA, { kind: 'place', type: 'pontoon', x: seg.m.x, y: seg.m.y });
+    // a squad far from the river cannot; a squad on the bank can, and the pontoon goes in where it works
+    // a spot well away from every river: step outward from the bank until nothing is within 130
+    let away = { x: here.x, y: here.y };
+    for (let k = 1; k < 40; k++) {
+      const p = { x: here.x + nx * 20 * k, y: here.y + ny * 20 * k };
+      const r = T.nearestRiverPoint(p.x, p.y);
+      if (r && r.d > 130 && !T.inWater(p.x, p.y)) {
+        away = p;
+        break;
+      }
+    }
+    const far = g.spawn('infantry', UA, away.x, away.y);
+    g.apply(UA, { kind: 'pontoon', ids: [far.id] });
+    expect(doing(far) === 'idle', 'a squad more than 130 from any river started a pontoon');
+    const squad = g.spawn('infantry', UA, here.x + nx * 30, here.y + ny * 30);
+    g.apply(UA, { kind: 'pontoon', ids: [squad.id] });
+    expect(doing(squad) === 'dig', 'a squad on the bank did not start work: ' + g.drainNotices(UA).join('; '));
+    run(g, BRIDGE.squadTime + 0.5);
     const pontoon = g.structs.find(s => s.type === 'pontoon')!;
     expect(pontoon, 'no pontoon was placed');
     run(g, 1);
@@ -2260,6 +2269,97 @@ check(
     expect(blocked(g, here, there), 'the crossing outlived the pontoon');
   }
 );
+
+// ================================================================== GZ-25 ten buildings
+console.log('GZ-25 ten buildings');
+
+check('GZ-25-R1, GZ-25-R2', 'the Build tab has ten entries, and nothing off it can be ordered', () => {
+  expect(
+    BUILDABLE.join() === 'generator,pylon,net,siteWorks,aidPost,radar,barracks,droneWorks,armorPlant,artyDepot',
+    'the Build tab is ' + BUILDABLE.join(', ')
+  );
+  const g = quiet();
+  g.funds[UA] = 9000;
+  const hq = hqOf(g, UA);
+  const n = g.structs.length;
+  for (const type of ['powerPlant', 'derrick', 'pontoon', 'hq', 'ewStation'])
+    g.apply(UA, { kind: 'place', type, x: hq.x + 160, y: hq.y - 160 });
+  expect(is(g.structs.length, n) && is(g.funds[UA], 9000), 'a building off the Build tab was placed');
+  g.apply(UA, { kind: 'place', type: 'generator', x: hq.x + 160, y: hq.y - 160 });
+  expect(is(g.structs.length, n + 1), 'a generator from the Build tab was not placed');
+});
+
+check(
+  'GZ-25-R3, GZ-25-R4',
+  'site works become a derrick by gas and a silo by wheat, and nothing in an open field',
+  () => {
+    const g = quiet();
+    g.funds[UA] = 9000;
+    const beside = (kind: 'gas' | 'wheat') => {
+      const rs = g.resources.find(r => r.kind === kind)!;
+      g.capture(rs.name, UA);
+      return [0, 1, 2, 3]
+        .map(i => ({ x: rs.x + [0, 1, -1, 0][i] * (rs.r + 20), y: rs.y + [1, 0, 0, -1][i] * (rs.r + 20) }))
+        .find(p => !g.placementError(UA, 'siteWorks', p.x, p.y))!;
+    };
+    for (const [kind, type] of [
+      ['gas', 'derrick'],
+      ['wheat', 'silo'],
+    ] as const) {
+      const p = beside(kind);
+      expect(p, 'no place beside ' + kind);
+      g.apply(UA, { kind: 'place', type: 'siteWorks', x: p.x, y: p.y });
+      expect(
+        g.structs.some(s => s.type === type && dist(s, p) < 1),
+        'site works by ' + kind + ' did not become a ' + type
+      );
+    }
+    const hq = hqOf(g, UA);
+    const err = g.placementError(UA, 'siteWorks', hq.x + 150, hq.y - 150) || '';
+    expect(/gas site or a wheat field/.test(err), 'in an open field: ' + err);
+  }
+);
+
+/** a building's type as a plain string: an order has just changed it */
+const typeOf = (s: Struct): string => s.type;
+check(
+  'GZ-25-R6, GZ-25-R7, GZ-25-R8',
+  'a generator upgrades in place to a power plant, dark while the work goes on',
+  () => {
+    const g = quiet();
+    const hq = hqOf(g, UA);
+    const gen = g.makeStruct('generator', UA, hq.x + 200, hq.y - 120, false);
+    g.structs.push(gen);
+    g.funds[UA] = 1000;
+    g.apply(UA, { kind: 'improve', id: gen.id });
+    expect(typeOf(gen) === 'generator' && is(g.funds[UA], 1000), 'an unfinished generator was upgraded');
+    run(g, 9);
+    g.funds[UA] = 100;
+    g.apply(UA, { kind: 'improve', id: gen.id });
+    expect(typeOf(gen) === 'generator', 'it was upgraded with 100 funds');
+    g.funds[UA] = 1000;
+    g.apply(UA, { kind: 'claim', ids: [gen.id] }, 0);
+    g.apply(UA, { kind: 'improve', id: gen.id }, 1);
+    expect(typeOf(gen) === 'generator', 'the other player upgraded a held generator');
+    const supply = () =>
+      g.structs.filter(s => s.team === UA && !s.dead && s.build >= 1).reduce((a, s) => a + (s.def.power || 0), 0);
+    const before = supply();
+    g.apply(UA, { kind: 'improve', id: gen.id }, 0);
+    expect(
+      typeOf(gen) === 'powerPlant' && is(g.funds[UA], 400) && gen.build < 1,
+      'not a power plant under construction for 600'
+    );
+    expect(is(supply(), before - 20), 'it still gives power while the work goes on');
+    run(g, 21);
+    expect(gen.build >= 1 && is(supply(), before - 20 + 90), 'the finished plant gives ' + (supply() - before + 20));
+  }
+);
+
+check('GZ-25-R9', 'there is no EW station', () => {
+  expect(!STRUCTS.ewStation, 'the tables still hold an EW station');
+  for (const map of ['kharkiv', 'sumy'])
+    expect(!quiet({ map }).structs.some(s => s.type === 'ewStation'), 'a new game on ' + map + ' starts with one');
+});
 
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));

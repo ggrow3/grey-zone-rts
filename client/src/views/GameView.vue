@@ -444,7 +444,7 @@ function attach() {
     if (result.value) return;
     const p = pos(e);
     poiPick.value = null;
-    controller.mouseDown(p.x, p.y, e.button, e.shiftKey, e.altKey);
+    controller.mouseDown(p.x, p.y, e.button, e.shiftKey, e.altKey, e.ctrlKey);
     if (e.button === 1 || e.altKey) e.preventDefault();
   });
   on(c, 'mousemove', e => {

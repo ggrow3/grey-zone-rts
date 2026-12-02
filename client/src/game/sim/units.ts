@@ -11,6 +11,7 @@ import { planRoute, stepMove, moveToward, moveAway } from './movement';
 import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
 import { ride } from './transport';
 import { finishLaying } from './mines';
+import { finishPontoon } from './commands';
 import {
   acquireFor,
   acquirePreferred,
@@ -220,6 +221,10 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     if (u.digT <= 0 && u.order.mine) {
       u.digT = undefined;
       finishLaying(g, u, u.x, u.y);
+      u.order = IDLE();
+    } else if (u.digT <= 0 && u.order.bridge) {
+      u.digT = undefined;
+      finishPontoon(g, u, u.order.bridge);
       u.order = IDLE();
     } else if (u.digT <= 0) {
       u.digT = undefined;

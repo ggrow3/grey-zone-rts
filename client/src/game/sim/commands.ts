@@ -23,10 +23,13 @@ import {
   NET_LINE,
   FOOD,
   MINE,
+  BRIDGE,
+  BUILDABLE,
+  UPGRADES_TO,
 } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, dist, clamp, datan2 } from '../dmath';
-import type { Unit, Struct, Entity, Swarm, Command } from '../types';
+import type { Unit, Struct, Entity, Swarm, Command, Pt } from '../types';
 import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './sharing';
 import { endStanding, nextPatrol } from './standing';
 import { canBoard, freeSeats, ridersOf, disembark } from './transport';
@@ -90,6 +93,10 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return launchWave(g, team);
     case 'mine':
       return layMines(g, team, cmd);
+    case 'pontoon':
+      return buildPontoon(g, team, cmd);
+    case 'improve':
+      return improveBuilding(g, team, cmd);
     case 'smoke':
       return smokeArea(g, team, cmd);
     case 'board':
@@ -506,6 +513,57 @@ function layMines(g: Game, team: number, cmd: Cmd<'mine'>) {
   g.notify(team, n ? plural(n, 'minefield') + ' being laid' : why);
 }
 
+/** V: a squad on a river bank puts a pontoon bridge across; it is paid for when the work is done */
+function buildPontoon(g: Game, team: number, cmd: Cmd<'pontoon'>) {
+  const squads = ownUnits(g, team, cmd.ids).filter(u => u.def.troop && !u.shaken);
+  if (!squads.length) return g.notify(team, 'Select a squad on a river bank first');
+  let why = 'No river within ' + BRIDGE.squadReach + ' of the squad';
+  for (const u of squads) {
+    const p = g.terrain.nearestRiverPoint(u.x, u.y);
+    if (!p || p.d > BRIDGE.squadReach) continue;
+    const err = g.placementError(team, 'pontoon', p.x, p.y);
+    if (err) {
+      why = err;
+      continue;
+    }
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = { kind: 'dig', x: u.x, y: u.y, target: null, bridge: { x: p.x, y: p.y } };
+    u.target = null;
+    u.path = null;
+    u.digT = BRIDGE.squadTime;
+    if (g.seat >= 0) u.by = g.seat;
+    return g.notify(team, 'The squad is putting a pontoon across: ' + BRIDGE.squadTime + ' seconds');
+  }
+  g.notify(team, why);
+}
+
+/** the squad's work on the bank is done: the pontoon goes in, to be built over its own time */
+export function finishPontoon(g: Game, u: Unit, at: Pt) {
+  const err = g.placementError(u.team, 'pontoon', at.x, at.y);
+  if (err) return g.notify(u.team, err);
+  g.funds[u.team] -= STRUCTS.pontoon.cost;
+  g.structs.push(g.makeStruct('pontoon', u.team, at.x, at.y, false));
+}
+
+/** a generator is upgraded in place to a power plant, for the difference in cost; it is out while the work goes on */
+function improveBuilding(g: Game, team: number, cmd: Cmd<'improve'>) {
+  const s = g.find(cmd.id);
+  if (!s || !s.isStruct || s.dead || s.team !== team || heldByOther(g, s)) return;
+  const to = UPGRADES_TO[s.type];
+  if (!to) return;
+  if (s.build < 1) return g.notify(team, 'Finish building it first');
+  const cost = STRUCTS[to].cost - s.def.cost;
+  if (g.funds[team] < cost) return g.notify(team, 'The upgrade costs ' + cost + ' funds');
+  g.funds[team] -= cost;
+  s.type = to;
+  s.def = STRUCTS[to];
+  s.r = s.def.r;
+  s.build = 0;
+  s.hp = s.def.hp * 0.1;
+  g.notify(team, 'Upgrading to a ' + s.def.label.toLowerCase() + ': ' + s.def.time + ' seconds without its power');
+}
+
 /** J: each howitzer fires one smoke round at the point; rocket launchers carry none */
 function smokeArea(g: Game, team: number, cmd: Cmd<'smoke'>) {
   if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
@@ -743,8 +801,11 @@ function setRally(g: Game, team: number, cmd: Cmd<'rally'>) {
 }
 
 function placeBuilding(g: Game, team: number, cmd: Cmd<'place'>) {
+  // only what the Build tab offers (and the road net tunnel, a net placed with Ctrl)
+  if (!BUILDABLE.includes(cmd.type) && cmd.type !== 'netLine') return;
   const err = g.placementError(team, cmd.type, cmd.x, cmd.y);
   if (err) return g.notify(team, err);
+  cmd = { ...cmd, type: g.resolveBuild(cmd.type, cmd.x, cmd.y) };
   g.funds[team] -= STRUCTS[cmd.type].cost;
   if (STRUCTS[cmd.type].tunnel) {
     const n = layNetLine(g, team, cmd.x, cmd.y);

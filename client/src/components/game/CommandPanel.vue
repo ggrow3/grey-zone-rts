@@ -5,6 +5,7 @@ import {
   UNITS,
   STRUCTS,
   BUILDABLE,
+  buildMeta,
   UPGRADES,
   HOTKEYS,
   POWER,
@@ -51,6 +52,8 @@ function crewText(type: string) {
       : g().crewLabel(d, props.ctl.team);
 }
 function buildTitle(type: string) {
+  if (type === 'siteWorks')
+    return 'Beside a gas site you hold it is a derrick (the site pays half as much again); beside a wheat field it is a silo (grain trucks carry twice the rations).';
   const d = STRUCTS[type];
   return d.bridge
     ? 'On a river, near your base, a town you hold, or one of your squads: ground units cross there. So do the enemy.'
@@ -159,9 +162,9 @@ function setTab(t: 'build' | 'procure') {
           :title="buildTitle(type)"
           @click="ctl.startPlacing(type)"
         >
-          <div class="name">{{ STRUCTS[type].label }}</div>
+          <div class="name">{{ buildMeta(type).label }}</div>
           <div class="meta">
-            <span>{{ STRUCTS[type].cost }} funds</span><span>{{ STRUCTS[type].time }}s</span>
+            <span>{{ buildMeta(type).cost }} funds</span><span>{{ buildMeta(type).time }}s</span>
           </div>
         </button>
         <button

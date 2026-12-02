@@ -1143,7 +1143,23 @@ export class Game {
 
   // ================================================================== queries: building
   /** why a building cannot go here, or null if it can */
+  /** the building a Build-tab entry becomes at a point: site works is a derrick by gas and a silo by wheat */
+  resolveBuild(type: string, x: number, y: number): string {
+    if (type !== 'siteWorks') return type;
+    let best: Site | null = null,
+      bd = Infinity;
+    for (const r of this.resources) {
+      const d = dist(r, { x, y });
+      if (d <= r.r + 40 && d < bd) {
+        bd = d;
+        best = r;
+      }
+    }
+    return best ? (best.kind === 'gas' ? 'derrick' : 'silo') : type;
+  }
   placementError(team: number, type: string, x: number, y: number): string | null {
+    type = this.resolveBuild(type, x, y);
+    if (type === 'siteWorks') return 'Site works go beside a gas site or a wheat field you hold';
     const def = STRUCTS[type];
     if (!def) return 'Unknown building';
     if (def.tunnel) {

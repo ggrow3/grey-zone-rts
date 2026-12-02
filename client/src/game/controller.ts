@@ -1,5 +1,5 @@
 // Player input: camera, selection, hotkeys, and turning clicks into simulation commands.
-import { UNITS, STRUCTS, HOTKEYS, drawR, MODE_SET_OF, MODE_SETS, POI_KINDS } from './data';
+import { UNITS, STRUCTS, HOTKEYS, drawR, MODE_SET_OF, MODE_SETS, POI_KINDS, buildMeta, UPGRADES_TO } from './data';
 import type { FormationType } from './data';
 import { W, H } from './map';
 import { clamp, dist } from './dmath';
@@ -405,7 +405,7 @@ export class Controller {
   }
 
   // ---- mouse
-  mouseDown(px: number, py: number, button: number, shift: boolean, alt = false) {
+  mouseDown(px: number, py: number, button: number, shift: boolean, alt = false, ctrl = false) {
     const w = this.toWorld(px, py);
     if (button === 0) {
       if (alt && !this.view.pilot) {
@@ -460,7 +460,7 @@ export class Controller {
         return;
       }
       if (this.view.placing) {
-        this.tryPlace(w.x, w.y, shift);
+        this.tryPlace(w.x, w.y, shift, ctrl);
         return;
       }
       this.view.drag = { x0: w.x, y0: w.y, x1: w.x, y1: w.y };
@@ -778,6 +778,17 @@ export class Controller {
         if (s.team === PL && !s.dead && !s.def.trench && !s.def.mine && dist(s, { x, y }) <= s.r) best = s;
     return best;
   }
+  /** V: a selected squad on a river bank puts a pontoon bridge across */
+  buildPontoon() {
+    const squads = this.selUnits().filter(u => u.def.troop);
+    if (!squads.length) return this.onMessage('Select a squad on a river bank first');
+    this.submit({ kind: 'pontoon', ids: this.ids(squads) });
+  }
+  /** upgrade the selected building in place, when it has an upgrade */
+  improve(s: Struct) {
+    if (!UPGRADES_TO[s.type]) return;
+    this.submit({ kind: 'improve', id: s.id });
+  }
   /** U: the squads riding in the selected vehicles get out */
   unloadSelected() {
     const carriers = this.selUnits().filter(u => u.def.seats);
@@ -933,14 +944,24 @@ export class Controller {
     }
   }
   startPlacing(type: string | null) {
-    if (type && this.game.funds[this.team] < STRUCTS[type].cost) return this.onMessage('Not enough funds');
+    if (type && this.game.funds[this.team] < buildMeta(type).cost) return this.onMessage('Not enough funds');
     this.view.placing = this.view.placing === type ? null : type;
-    if (this.view.placing) this.onMessage('Click the map to place. Right-click to cancel.');
+    if (this.view.placing)
+      this.onMessage(
+        type === 'net'
+          ? 'Click to place a net. Ctrl-click near a road lays five along it (' +
+              STRUCTS.netLine.cost +
+              '). Right-click to cancel.'
+          : type === 'siteWorks'
+            ? 'Click beside a gas site (derrick) or a wheat field (silo) you hold. Right-click to cancel.'
+            : 'Click the map to place. Right-click to cancel.'
+      );
     this.onSelectionChange();
   }
-  tryPlace(x: number, y: number, keep: boolean) {
-    const type = this.view.placing;
-    if (!type) return;
+  tryPlace(x: number, y: number, keep: boolean, ctrl = false) {
+    const placing = this.view.placing;
+    if (!placing) return;
+    const type = placing === 'net' && ctrl ? 'netLine' : placing;
     const err = this.game.placementError(this.team, type, x, y);
     if (err) {
       this.onMessage(err);
@@ -1054,6 +1075,8 @@ export class Controller {
     else if (e.code === 'KeyU' && !this.selFactories().length) this.unloadSelected();
     else if (e.code === 'KeyJ' && !this.selFactories().length) this.startSmoke();
     else if (e.code === 'KeyH' && !this.selFactories().length) this.layMines();
+    else if (e.code === 'KeyV' && !this.selFactories().length && this.selUnits().some(u => u.def.troop))
+      this.buildPontoon();
     else if (e.code === 'Backquote') {
       this.selectArmy();
       return true;

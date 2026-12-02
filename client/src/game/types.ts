@@ -17,6 +17,8 @@ export interface Order {
   smoke?: boolean;
   /** digging in to lay a minefield, not a trench */
   mine?: boolean;
+  /** working on the bank to put a pontoon bridge across the river here */
+  bridge?: Pt;
 }
 
 export interface Unit {
@@ -503,6 +505,10 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** a squad puts a pontoon bridge across the river beside it */
+  | { kind: 'pontoon'; ids: number[] }
+  /** a building is upgraded in place: a generator becomes a power plant */
+  | { kind: 'improve'; id: number }
   /** squads lay a minefield where they stand; bomber drones fly to the point and lay one there */
   | { kind: 'mine'; ids: number[]; x?: number; y?: number }
   /** howitzers each fire one smoke round at the point */

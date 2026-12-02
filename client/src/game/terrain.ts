@@ -350,6 +350,21 @@ export class Terrain {
       }
     return best;
   }
+  /** the nearest point on a river (not a reservoir) */
+  nearestRiverPoint(x: number, y: number): { x: number; y: number; d: number } | null {
+    let best: { x: number; y: number; d: number } | null = null;
+    for (const [a, b] of this.waterSegs) {
+      const dx = b.x - a.x,
+        dy = b.y - a.y,
+        l2 = dx * dx + dy * dy || 1,
+        t = clamp(((x - a.x) * dx + (y - a.y) * dy) / l2, 0, 1),
+        px = a.x + t * dx,
+        py = a.y + t * dy,
+        d = hyp(x - px, y - py);
+      if (!best || d < best.d) best = { x: px, y: py, d };
+    }
+    return best;
+  }
   /** distance from a point to the nearest river (not a reservoir), for placing a pontoon bridge */
   riverDist(x: number, y: number): number {
     let bd = Infinity;

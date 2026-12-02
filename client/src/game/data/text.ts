@@ -85,7 +85,7 @@ export const COUNTERS: [string, string][] = [
     'Liutyi, Geran',
     'beats buildings (x1.3 / x1.2); cannot hit units at all; machine guns, interceptors, and air defense all get them',
   ],
-  ['Jammer, EW station', 'beats radio drones outright; beaten by fiber FPVs and by anything that shoots the jammer'],
+  ['Jammer', 'beats radio drones outright; beaten by fiber FPVs and by anything that shoots the jammer'],
   ['Motorcycles', 'beat empty towns (speed 105); beaten by everything that shoots back'],
   [
     'Assault robot',
@@ -118,7 +118,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Air defense',
-    'Drones dodge bullets, so guns need volume and research. Jammers and EW stations do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs over a spot, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stings hunt on their own. Layer them.',
+    'Drones dodge bullets, so guns need volume and research. Jammers do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs over a spot, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stings hunt on their own. Layer them.',
   ],
   [
     'Ground and cover',

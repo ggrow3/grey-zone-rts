@@ -351,6 +351,9 @@ export const BRIDGE = {
   enemyNear: 250,
   pontoonRiver: 40,
   pontoonTroop: 250,
+  /** a squad builds a pontoon on a river within `squadReach` of it, working `squadTime` seconds before it goes in */
+  squadReach: 90,
+  squadTime: 8,
 };
 
 // ---- minefields
