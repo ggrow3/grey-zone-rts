@@ -20,7 +20,7 @@ export function updateFood(g: Game, dt: number) {
   let firstHungry: [{ x: number; y: number } | null, { x: number; y: number } | null] = [null, null];
   const firstDry: [{ x: number; y: number } | null, { x: number; y: number } | null] = [null, null];
   // the headquarters' own kitchens
-  for (const T of [UA, RU]) g.food[T] += FOOD.kitchens * dt;
+  for (const T of [UA, RU]) g.food[T] += FOOD.kitchens[T] * dt;
   for (const u of g.units) {
     if (u.dead || u.team < 0) continue;
     const troop = !!u.def.troop;
@@ -122,7 +122,7 @@ export function foodRate(g: Game, team: number): number {
       else if (FUEL_USERS.has(u.type)) vehicles++;
     }
   return (
-    FOOD.kitchens +
+    FOOD.kitchens[team] +
     ((fields + wells) * FOOD.grainLoad * g.logiMul(team)) / FOOD.grainPeriod -
     squads * FOOD.eat -
     vehicles * SUPPLY.idleUse

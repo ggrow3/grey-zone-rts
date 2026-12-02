@@ -80,9 +80,10 @@ export const FOOD = {
   /** supplies a squad carries; it eats `eat` a second, so a full squad lasts five minutes in the field */
   rations: 100,
   eat: 1 / 3,
-  /** the headquarters stock at the start, and what its kitchens add a second */
-  start: 300,
-  kitchens: 1.5,
+  /** the headquarters stock at the start, and what its kitchens add a second, for Ukraine and for Russia: Russia's
+   * army is fed by rail from its own interior, so its stock starts bigger and fills faster */
+  start: [300, 450] as [number, number],
+  kitchens: [1.5, 3] as [number, number],
   /** supplies a grain or oil truck brings from a wheat field or gas site (one every grainPeriod seconds), and a supply truck carries to a town */
   grainLoad: 100,
   grainPeriod: 40,

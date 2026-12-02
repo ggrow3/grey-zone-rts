@@ -119,30 +119,34 @@ const power = computed(() => {
     color: sp.power < 1 ? 'var(--ru)' : sp.powerUsed >= sp.powerCap - 2 ? 'var(--warn)' : '',
   };
 });
-const supplyTitle =
-  'Supplies: one stock at the headquarters runs the whole front. Wheat fields and gas sites each send a truck of ' +
-  FOOD.grainLoad +
-  ' every ' +
-  FOOD.grainPeriod +
-  ' s, and the kitchens add ' +
-  FOOD.kitchens +
-  ' a second. A new squad takes ' +
-  FOOD.rations +
-  ' and a new vehicle ' +
-  SUPPLY.vehicleMax +
-  '; every shell costs ' +
-  SUPPLY.perShell +
-  ' and every bomb ' +
-  SUPPLY.perBomb +
-  '. Squads eat and vehicles burn supplies as they drive; both refill within ' +
-  FOOD.hqRange +
-  ' of the headquarters or within ' +
-  FOOD.townRange +
-  ' of a town your supply trucks have stocked. Out of supplies, a squad fights at ' +
-  Math.round(FOOD.hungryFire * 100) +
-  '% and a vehicle crawls at ' +
-  Math.round(SUPPLY.emptySpeed * 100) +
-  '%. Cut the enemy trucks and a whole front starves.';
+const supplyTitle = computed(
+  () =>
+    'Supplies: one stock at the headquarters runs the whole front. Wheat fields and gas sites each send a truck of ' +
+    FOOD.grainLoad +
+    ' every ' +
+    FOOD.grainPeriod +
+    ' s, and the kitchens add ' +
+    FOOD.kitchens[PL()] +
+    ' a second' +
+    (PL() === 1 ? ' (Russia is fed by rail from its interior: more than Ukraine)' : '') +
+    '. A new squad takes ' +
+    FOOD.rations +
+    ' and a new vehicle ' +
+    SUPPLY.vehicleMax +
+    '; every shell costs ' +
+    SUPPLY.perShell +
+    ' and every bomb ' +
+    SUPPLY.perBomb +
+    '. Squads eat and vehicles burn supplies as they drive; both refill within ' +
+    FOOD.hqRange +
+    ' of the headquarters or within ' +
+    FOOD.townRange +
+    ' of a town your supply trucks have stocked. Out of supplies, a squad fights at ' +
+    Math.round(FOOD.hungryFire * 100) +
+    '% and a vehicle crawls at ' +
+    Math.round(SUPPLY.emptySpeed * 100) +
+    '%. Cut the enemy trucks and a whole front starves.'
+);
 const powerTitle =
   'Power: battery drones in the air or charging, of the spare power your grids have after the buildings draw theirs (headquarters ' +
   POWER.hq +

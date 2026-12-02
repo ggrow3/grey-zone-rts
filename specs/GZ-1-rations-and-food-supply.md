@@ -36,8 +36,8 @@ much as winning fights.
 
 ### The larder
 
-- **GZ-1-R16** (Event-driven) When a game starts, the game shall put 300 rations in each side's larder.
-- **GZ-1-R20** (Ubiquitous) The game shall add 1.5 rations a second to each larder from the headquarters kitchens.
+- **GZ-1-R16** (Event-driven) When a game starts, the game shall put 300 rations in Ukraine's larder.
+- **GZ-1-R20** (Ubiquitous) The game shall add 1.5 rations a second to Ukraine's larder from the headquarters kitchens.
 - **GZ-1-R12** (Ubiquitous) The game shall send one grain truck every 40 seconds from each unburnt wheat field a side holds.
 - **GZ-1-R11** (Event-driven) When a grain truck reaches its headquarters, the game shall add 100 rations to the larder, and 150 if the side has researched Logistics, and twice that if a silo stands by its field (GZ-19).
 
@@ -72,7 +72,7 @@ flowchart LR
 
 ## Acceptance criteria
 
-- Given a new game, then each larder holds 300 rations (GZ-1-R16).
+- Given a new game, then Ukraine's larder holds 300 rations (GZ-1-R16). Russia's start and kitchens are in GZ-31.
 - Given a larder of 300, when a squad is recruited, then the larder holds 200 (GZ-1-R2).
 - Given a larder of 50, when a squad is ordered, then nothing joins the queue and the larder still holds 50 (GZ-1-R3).
 - Given a computer opponent, when it queues a squad, then its larder falls by 100 (GZ-1-R4).

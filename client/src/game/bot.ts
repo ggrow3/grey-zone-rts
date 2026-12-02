@@ -9,6 +9,19 @@ import { embark, freeSeats } from './sim/transport';
 import { canRearmAt } from './sim/kits';
 import { supplyPack } from './sim/food';
 import { buyPrice, offersOf, techPrice } from './sim/trade';
+
+/** how the computer trades supplies: every `period` seconds it sells above `sellAbove`, buys below `buyBelow` while
+ * it keeps `keep` funds after the price (two lots when it has more than `rich`); it builds no bomber with less than
+ * `bomberStock` in the stock, and holds at most `bomberCap` of them */
+export const BOT_TRADE = {
+  period: 12,
+  sellAbove: 900,
+  buyBelow: 250,
+  keep: 150,
+  rich: 800,
+  bomberStock: 200,
+  bomberCap: 6,
+};
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
@@ -404,10 +417,15 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   // trade: sell surplus supplies, buy when short, sell licences when broke, and buy an offered item it would want
   bot.tradeT = (bot.tradeT === undefined ? 90 : bot.tradeT) - dt;
   if (bot.tradeT <= 0) {
-    bot.tradeT = 25;
+    bot.tradeT = BOT_TRADE.period;
     const stock = g.food[T];
-    if (stock > 700) g.apply(T, { kind: 'trade', act: 'sell' });
-    else if (stock < 120 && g.funds[T] >= buyPrice(g, T) + 250) g.apply(T, { kind: 'trade', act: 'buy' });
+    if (stock > BOT_TRADE.sellAbove) g.apply(T, { kind: 'trade', act: 'sell' });
+    else if (stock < BOT_TRADE.buyBelow) {
+      // short of supplies with money in hand: buy a lot, two when rich
+      const lots = g.funds[T] > BOT_TRADE.rich ? 2 : 1;
+      for (let i = 0; i < lots && g.funds[T] >= buyPrice(g, T) + BOT_TRADE.keep; i++)
+        g.apply(T, { kind: 'trade', act: 'buy' });
+    }
     if (g.funds[T] < 150) {
       const lic = Object.keys(g.upgrades[T]).find(k => g.upgrades[T][k] && !g.licences[T][k] && UPGRADES[k]);
       if (lic) g.apply(T, { kind: 'licence', key: lic });
@@ -673,7 +691,13 @@ function botSpend(g: Game, bot: Bot) {
       ['interceptor', ((t > 120 ? 1 : 0) + Math.min(3, eAir / 3) - (myInt > eAir ? 1 : 0)) * hasOp],
       ['aa', (t > 90 ? 1.2 : 0.7) + (eAir >= 6 && myAA < 4 ? 1.5 : 0) + (eHeavyAir >= 1 ? 1 : 0)],
       // bombers and rockets crack dug-in infantry and nets
-      ['bomber', ((t > 180 ? 1 : 0) + (eDug >= 3 || eNets >= 2 ? 1.5 : 0)) * hasOp],
+      // every bomb is paid from the stock: no bombers it cannot arm, and no more than a handful
+      [
+        'bomber',
+        g.food[T] < BOT_TRADE.bomberStock || g.typeCount(T, 'bomber') >= BOT_TRADE.bomberCap
+          ? 0
+          : ((t > 180 ? 1 : 0) + (eDug >= 3 || eNets >= 2 ? 1.5 : 0)) * hasOp,
+      ],
       ['mlrs', (t > 300 ? 0.5 : 0) + (eInf >= 8 || eDug >= 4 ? 1.5 : 0)],
       // howitzers for trench lines and buildings near the front, and to answer enemy guns
       [

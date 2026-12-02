@@ -175,7 +175,7 @@ export class Game {
     {
       food: 1,
       power: 1,
-      foodStock: FOOD.start,
+      foodStock: FOOD.start[0],
       foodRate: 0,
       hungry: 0,
       dry: 0,
@@ -185,7 +185,7 @@ export class Game {
     {
       food: 1,
       power: 1,
-      foodStock: FOOD.start,
+      foodStock: FOOD.start[1],
       foodRate: 0,
       hungry: 0,
       dry: 0,
@@ -195,7 +195,7 @@ export class Game {
   ];
   /** supplies in each headquarters stock; grain and oil trucks fill it, supply trucks, squads, vehicles, shells and
    * bombs draw on it */
-  food = [FOOD.start, FOOD.start];
+  food = [FOOD.start[0], FOOD.start[1]];
   foodWarnT = [0, 0];
   dryWarnT = [0, 0];
   /** seconds until the next repair crew may leave */
