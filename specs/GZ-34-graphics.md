@@ -45,6 +45,15 @@ I can still read it at a glance.
 - **GZ-34-R12** (Ubiquitous) The page shall draw a building with a soft footprint shadow and a roof shaded from the north-west, with scaffolding while it is being built, cracks and thin smoke below two-thirds health, and flames and thick smoke below one-third.
 - **GZ-34-R13** (State-driven) While a vehicle drives off the road, the page shall draw dust behind it.
 
+### Combat effects
+
+- **GZ-34-R14** (Event-driven) When something explodes, the page shall draw a flash, a fireball, sparks, flying debris and a column of smoke that drifts with the wind for four to six seconds.
+- **GZ-34-R15** (Event-driven) When a round strikes the ground, the page shall throw up dirt, a spark and a little dust.
+- **GZ-34-R16** (Event-driven) When a gun fires, the page shall draw a flash at its muzzle and a glowing tracer.
+- **GZ-34-R17** (State-driven) While a wreck is under 20 seconds old, the page shall draw it burning and smoking, and smouldering until 40 seconds.
+- **GZ-34-R18** (Ubiquitous) The page shall draw scorch marks with ragged edges and thrown clods.
+- **GZ-34-R19** (Ubiquitous) The page shall keep at most 700 particles at once, letting smoke go first, and shake the view less the farther it is zoomed out.
+
 ## Acceptance criteria
 
 - `npm run sim:check -- --compare` against a digest saved on main reports that the digests match (GZ-34-R1).
@@ -58,6 +67,8 @@ I can still read it at a glance.
   | 0.4 | 0.53 | 0.62 | 0.78 |
   | 1 | 0.39 | 0.46 | 0.56 |
   | 2.5 | 0.36 | 0.42 | 0.56 |
+
+  With 690 particles on screen at once (batch 3), a frame takes 0.98 ms of script.
 
 ## Notes
 

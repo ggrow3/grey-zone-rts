@@ -5,6 +5,7 @@
 import { drawRelief, HillShadows } from './relief';
 
 import { fineGrain } from './ground';
+import { Particles } from './particles';
 import {
   UA,
   RU,
@@ -55,6 +56,8 @@ export class Renderer {
   private fctx: Ctx;
   /** the ground hills hide from the player's side, laid over the fog */
   private shadows = new HillShadows();
+  /** flashes, fire, sparks, debris and smoke from the fighting: drawing only */
+  fx = new Particles();
   private mmFog: HTMLCanvasElement;
   private mmFogCtx: Ctx;
   /** visual-only effects (burning fields) kept apart from the simulation's list */
@@ -76,6 +79,8 @@ export class Renderer {
     // a hidden or collapsed stage has no size: drawing into a zero-sized canvas throws
     if (ctx.canvas.width <= 0 || ctx.canvas.height <= 0) return;
     let cam: Cam = v.cam;
+    // shaking a far view would shake the whole front: less of it the farther out
+    shake *= Math.min(1, v.cam.z);
     if (shake > 0) {
       cam = {
         x: cam.x + ((Math.random() * 2 - 1) * shake) / cam.z,
@@ -263,6 +268,10 @@ export class Renderer {
     for (const u of g.units) if (u.def.air && u.seenBy[PL] && !u.carriedBy && altOf(u) === 2) drawUnit(ctx, u, now, v);
     drawEffects(ctx, g.effects, PL, g);
     drawEffects(ctx, this.localFx, PL);
+    this.fx.ingest(g.effects);
+    const dt = this.fx.update(now);
+    this.fx.wrecks(g.wrecks, dt);
+    this.fx.draw(ctx);
   }
 
   /** the selected entities: ring, health, shells, ranges, routes, waypoints, links, postures, fire missions */

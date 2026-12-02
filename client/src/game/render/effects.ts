@@ -71,14 +71,22 @@ export function drawEffects(c: CanvasRenderingContext2D, effects: Effect[], team
       c.stroke();
       c.globalAlpha = 1;
     } else if (e.kind === 'tracer') {
-      c.globalAlpha = 1 - k;
-      c.strokeStyle = e.team === UA ? '#ffe680' : '#ff9a80';
-      c.lineWidth = 1.5;
+      // a glow around a bright core
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.globalAlpha = (1 - k) * 0.35;
+      c.strokeStyle = e.team === UA ? '#ffcf40' : '#ff6a40';
+      c.lineWidth = 4.5;
+      c.lineCap = 'round';
       c.beginPath();
       c.moveTo(e.x, e.y);
       c.lineTo(e.tx!, e.ty!);
       c.stroke();
-      c.globalAlpha = 1;
+      c.globalAlpha = 1 - k;
+      c.strokeStyle = e.team === UA ? '#fff2b0' : '#ffc0a8';
+      c.lineWidth = 1.4;
+      c.stroke();
+      c.restore();
     } else if (e.kind === 'hit') {
       c.globalAlpha = 1 - k;
       c.fillStyle = '#fff2c0';

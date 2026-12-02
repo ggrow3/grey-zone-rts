@@ -55,14 +55,30 @@ export function drawPipelines(c: CanvasRenderingContext2D, map: WorldMap) {
     }
   }
 }
+const scorchRng = new Rng(0x5c0c);
+/** a burnt patch with ragged edges: several overlapping blots, darkest in the middle, and a few thrown clods */
 export function scorch(t: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  const g = t.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, 'rgba(25,22,16,0.75)');
-  g.addColorStop(1, 'rgba(25,22,16,0)');
-  t.fillStyle = g;
-  t.beginPath();
-  t.arc(x, y, r, 0, Math.PI * 2);
-  t.fill();
+  const R = scorchRng;
+  for (let i = 0; i < 5; i++) {
+    const a = R.next() * Math.PI * 2,
+      d = i ? r * (0.2 + R.next() * 0.45) : 0,
+      cx = x + Math.cos(a) * d,
+      cy = y + Math.sin(a) * d,
+      rr = r * (i ? 0.45 + R.next() * 0.4 : 0.8);
+    const g = t.createRadialGradient(cx, cy, 0, cx, cy, rr);
+    g.addColorStop(0, i ? 'rgba(30,26,18,0.45)' : 'rgba(22,19,14,0.8)');
+    g.addColorStop(1, 'rgba(30,26,18,0)');
+    t.fillStyle = g;
+    t.beginPath();
+    t.arc(cx, cy, rr, 0, Math.PI * 2);
+    t.fill();
+  }
+  t.fillStyle = 'rgba(52,42,28,0.7)';
+  for (let i = 0; i < Math.round(r / 3); i++) {
+    const a = R.next() * Math.PI * 2,
+      d = r * (0.7 + R.next() * 0.6);
+    t.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.5, 1.5);
+  }
 }
 
 export type BasemapMode = 'drawn' | 'street' | 'satellite';
