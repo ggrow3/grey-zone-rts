@@ -83,6 +83,8 @@ export function missionStat(g: Game, T: number, key: string): number {
       return g.capturesN[T];
     case 'trucks':
       return g.stats.deliveries[T];
+    case 'salvage':
+      return g.stats.salvage[T];
   }
   return 0;
 }

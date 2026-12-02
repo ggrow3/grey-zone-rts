@@ -2,7 +2,7 @@
 // the larder fills the supply trucks that stock the held towns, and every squad eats from what is near it:
 // the larder within reach of the headquarters, a town's stores at the front, nothing in between. A squad
 // carries five minutes of rations; when they run out it fights and moves worse and loses heart.
-import { UA, RU, FOOD } from '../data';
+import { UA, RU, FOOD, SITE_BOOST } from '../data';
 import { dist } from '../dmath';
 import type { Game } from './game';
 
@@ -71,7 +71,10 @@ export function updateFood(g: Game, dt: number) {
 
 /** rations a side's larder gains a second from its kitchens and its wheat fields, minus what its squads eat */
 export function foodRate(g: Game, team: number): number {
-  const fields = g.resources.filter(r => r.kind === 'wheat' && r.owner === team && r.burnT <= 0).length;
+  // a field with a silo counts double
+  let fields = 0;
+  for (const r of g.resources)
+    if (r.kind === 'wheat' && r.owner === team && r.burnT <= 0) fields += g.siteBoost(r, team) ? SITE_BOOST.grain : 1;
   let squads = 0;
   for (const u of g.units) if (u.team === team && !u.dead && u.def.troop) squads++;
   return FOOD.kitchens + (fields * FOOD.grainLoad * g.logiMul(team)) / FOOD.grainPeriod - squads * FOOD.eat;

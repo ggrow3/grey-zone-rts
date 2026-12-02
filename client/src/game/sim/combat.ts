@@ -19,6 +19,7 @@ import { hyp, dist, clamp, dsin, dcos, datan2 } from '../dmath';
 import type { Unit, Struct, Entity, Projectile } from '../types';
 import type { Game } from './game';
 import { remember } from './entity';
+import { leaveWreck } from './salvage';
 import { rankOf, isVehicle, matchup, ADJ } from './entity';
 
 export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Entity | null {
@@ -384,6 +385,7 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
         );
     }
     credit(g, by, u);
+    leaveWreck(g, u);
     if (!u.def.auto) {
       const shouter = g.nearestTroop(byTeam, u.x, u.y, 260);
       if (shouter) g.bark('kill', shouter);

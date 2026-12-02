@@ -29,6 +29,8 @@ export interface StructDef {
   /** heals troops within this radius, at healRate of their hp per second */
   heal?: number;
   healRate?: number;
+  /** built beside a resource site you hold: a derrick on gas, a silo on wheat */
+  site?: 'gas' | 'wheat';
   /** a trench: dug by troops, never bought */
   trench?: boolean;
   range?: number;
@@ -168,6 +170,24 @@ export const STRUCTS: Record<string, StructDef> = {
     vision: 40,
     pylon: true,
   },
+  derrick: {
+    label: 'Gas derrick',
+    hp: 200,
+    r: 12,
+    cost: 400,
+    time: 12,
+    vision: 60,
+    site: 'gas',
+  },
+  silo: {
+    label: 'Grain silo',
+    hp: 175,
+    r: 12,
+    cost: 300,
+    time: 10,
+    vision: 60,
+    site: 'wheat',
+  },
   trench: {
     label: 'Trench',
     hp: 170,
@@ -186,6 +206,8 @@ export const BUILDABLE = [
   'powerPlant',
   'net',
   'netLine',
+  'derrick',
+  'silo',
   'aidPost',
   'radar',
   'ewStation',
@@ -267,6 +289,9 @@ export const BUILDING_NOTES: Record<string, string> = {
     'A diesel source of 20 power. Put it beside a forward barracks or radar and that building runs with no line to the grid at all; at home it is insurance against losing the substation.',
   powerPlant:
     'A 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
+  derrick:
+    'Built beside a gas site you hold: the site pays half as much again, which also fuels more vehicles. It stops paying if you lose the site, and it is a target like any building.',
+  silo: 'Built beside a wheat field you hold: its grain trucks carry twice the rations to the larder.',
   pylon:
     'Forty funds of steel that carries the grid 190 farther. A line of them powers a forward base; two FPVs or one shell break one, and a broken line stalls everything past it. A repair crew drives out from the headquarters to mend a damaged pylon; kill the truck and the line stays broken.',
   pump: 'Part of the pipeline: while any pump is down, gas income and fuel stop. Repair crews rebuild it after the area is quiet.',

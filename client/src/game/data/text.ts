@@ -130,7 +130,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Logistics and trade',
-    'Supply trucks bring 100 funds and 100 rations to each town you hold, grain trucks carry rations from the fields to the larder and oil trucks funds from the wells, and every 75 seconds a trade convoy goes to the border and comes back with aid. A squad standing over an unescorted truck takes it and its cargo.',
+    'A town you hold fills its warehouse, 2 funds a second rising to 3.5 after three minutes of unbroken holding, up to 400; every 40 seconds a cash truck leaves the town with the lot and pays when it reaches your headquarters. Kill the truck and the money is gone; capture it and it is yours; take the town and you loot half the warehouse on the spot, which is why the number under a town name matters to both sides. A destroyed vehicle or gun leaves a wreck worth a quarter of its cost for two minutes: whichever side walks a squad or a robot over it takes the salvage. A derrick beside a gas site you hold makes it pay half as much again, and a silo beside a wheat field doubles its grain. Supply trucks carry 100 rations to each town you hold, grain trucks carry rations from the fields to the larder and oil trucks funds from the wells, and every 75 seconds a trade convoy goes to the border and comes back with aid. A squad standing over an unescorted truck takes it and its cargo.',
   ],
   [
     'Civilians, morale, defectors',

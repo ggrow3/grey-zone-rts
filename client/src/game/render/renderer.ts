@@ -16,6 +16,7 @@ import {
   SNOW,
   MUD,
   MATE_COLOR,
+  SALVAGE,
 } from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
@@ -26,7 +27,7 @@ import { altOf, parallaxOf, toWorld } from './view';
 import type { Cam, View } from './view';
 import { hpBar } from './shapes';
 import { drawUnit, drawModeTag } from './units';
-import { drawStruct, drawDepot, drawResource } from './structures';
+import { drawStruct, drawDepot, drawResource, drawWreck } from './structures';
 import { drawEffects, drawProjectiles } from './effects';
 import { drawIncoming, drawPilotHud, drawHover } from './hud';
 import { drawRoute, drawStanding, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
@@ -137,6 +138,7 @@ export class Renderer {
     this.drawSnow(ctx, g, v);
     for (const rs of g.resources) drawResource(ctx, rs, this.localFx);
     for (const d of g.depots) drawDepot(ctx, d);
+    for (const w of g.wrecks) if (g.inVision(v.team, w.x, w.y)) drawWreck(ctx, w, SALVAGE.ttl);
     // the grids: own lines in yellow, the enemy's in red, drawn under the buildings
     const PL = v.team;
     for (const T of [PL, 1 - PL]) {

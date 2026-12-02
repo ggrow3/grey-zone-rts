@@ -568,6 +568,8 @@ check('GZ-8-R1', 'the durability table', () => {
     generator: 170,
     powerPlant: 450,
     pylon: 120,
+    derrick: 200,
+    silo: 175,
     trench: 170,
   };
   const civilian: Record<string, number> = { apartments: 320, hospital: 270, school: 230, power: 240, market: 200 };
@@ -1352,6 +1354,211 @@ check('GZ-18-R10', "a teammate's held unit takes no patrol or follow order from 
   expect(!a.patrol && !a.escort && doing(a) === 'idle', 'the other player gave it a standing order');
   g.apply(UA, { kind: 'follow', ids: [a.id], targetId: tank.id }, 0);
   expect(following(a) === tank && a.by === 0, 'the holder could not order it to follow');
+});
+
+// ================================================================== GZ-19 warehouses, salvage, derricks, silos
+console.log('GZ-19 warehouses, salvage, derricks and silos');
+
+/** a quiet game with Lyptsi in Ukrainian hands and no trucks on the road */
+function heldTown() {
+  const g = quiet();
+  g.capture('Lyptsi', UA);
+  const town = g.site('Lyptsi');
+  return { g, town };
+}
+const trucksWith = (g: Game, cargo: string) => g.units.filter(u => !u.dead && u.cargo === cargo);
+/** run until the unit is gone and return how much the side's funds rose on that very tick */
+function paidWhenGone(g: Game, u: Unit, team: number, seconds: number): number {
+  let prev = g.funds[team],
+    paid = NaN;
+  run(g, seconds, () => {
+    if (Number.isNaN(paid) && u.dead) paid = g.funds[team] - prev;
+    prev = g.funds[team];
+  });
+  return paid;
+}
+
+check('GZ-19-R1', 'a warehouse fills at 2 a second rising to 3.5 over three minutes, to 400 at most', () => {
+  const { g, town } = heldTown();
+  g.people[UA].total = 0; // nobody to drive, so nothing leaves
+  expect(near(g.townRate(town), 2, 0.01), 'a town just taken pays ' + g.townRate(town));
+  run(g, 90);
+  expect(near(g.townRate(town), 2.75, 0.02), 'after 90 seconds it pays ' + g.townRate(town).toFixed(2));
+  expect(near(town.stock, 2 * 90 + (0.75 * 90) / 2, 2), 'after 90 seconds it holds ' + town.stock.toFixed(1));
+  run(g, 200);
+  expect(near(g.townRate(town), 3.5, 0.001) && is(town.stock, 400), 'it holds ' + town.stock + ' at the end');
+});
+
+check('GZ-19-R2', 'taking a town loots half its warehouse and empties it', () => {
+  const { g, town } = heldTown();
+  g.people[UA].total = 0;
+  town.stock = 301;
+  town.heldT = 100;
+  clearSquads(g, UA);
+  g.spawn('infantry', RU, town.x, town.y);
+  let held = town.stock;
+  run(g, 6, () => {
+    if (town.owner === UA) held = town.stock;
+  });
+  expect(town.owner === RU, 'the town was not taken: owner ' + town.owner);
+  expect(is(g.stats.looted[RU], Math.floor(held * 0.5)), 'looted ' + g.stats.looted[RU] + ' of ' + held.toFixed(1));
+  expect(g.stats.looted[RU] >= 150 && town.stock < 5 && town.heldT < 2, 'the warehouse holds ' + town.stock.toFixed(1));
+});
+
+check(
+  'GZ-19-R3, GZ-19-R4, GZ-19-R5',
+  'a cash truck carries the warehouse home, and a destroyed one pays nobody',
+  () => {
+    const { g, town } = heldTown();
+    const send = () => {
+      for (const t of trucksWith(g, 'cash')) killUnit(g, t, true);
+      town.stock = 100;
+      town.cashT = 0.05;
+      run(g, 0.2);
+      return trucksWith(g, 'cash')[0];
+    };
+    const truck = send();
+    expect(truck && is(truck.value!, 100), 'no cash truck with 100 aboard');
+    expect(town.stock < 2 && truck.dest === hqOf(g, UA), 'the warehouse was not emptied onto the truck');
+    const paid = paidWhenGone(g, truck, UA, 120);
+    const due = 100 * g.teamMul(UA) * g.logiMul(UA);
+    expect(truck.dead && near(paid, due, 2), 'on arrival it paid ' + paid.toFixed(1) + ', not ' + due);
+    const second = send();
+    expect(second && second !== truck, 'no second cash truck');
+    const before = g.funds[UA];
+    killUnit(g, second);
+    g.tick(DT);
+    expect(g.funds[UA] - before < 2, 'a destroyed truck paid ' + (g.funds[UA] - before).toFixed(0));
+  }
+);
+
+check('GZ-19-R6, GZ-19-R7', 'a supply truck brings rations and no funds, and stays home with nothing to carry', () => {
+  const { g, town } = heldTown();
+  town.cashT = 1e9; // no cash truck in this check
+  run(g, 7);
+  const [truck] = trucksWith(g, 'supply');
+  expect(truck && truck.food! > 0, 'no supply truck left with rations');
+  const paid = paidWhenGone(g, truck, UA, 100);
+  expect(truck.dead && (town.food || 0) > 0, 'the truck did not deliver its rations');
+  expect(paid < 2, 'its arrival paid ' + paid.toFixed(1));
+  // full stores: nothing to carry
+  for (const t of trucksWith(g, 'supply')) killUnit(g, t, true);
+  town.food = FOOD.townCap;
+  town.supplyT = 0.1;
+  run(g, 0.5);
+  expect(is(trucksWith(g, 'supply').length, 0), 'a truck left for a town whose stores are full');
+});
+
+check(
+  'GZ-19-R9, GZ-19-R10',
+  'a destroyed tank leaves a wreck worth a quarter of its cost; squads, trucks, robots and drones none',
+  () => {
+    const g = quiet();
+    const hq = hqOf(g, UA);
+    const killer = g.spawn('infantry', RU, hq.x, hq.y - 900);
+    const kill = (type: string) => {
+      const u = g.spawn(type, UA, hq.x + 300, hq.y - 700);
+      killUnit(g, u, false, RU, killer);
+      return u;
+    };
+    kill('tank');
+    expect(is(g.wrecks.length, 1) && is(g.wrecks[0].value, 225), 'a tank left ' + JSON.stringify(g.wrecks));
+    for (const type of ['infantry', 'truck', 'ugv', 'fpv', 'liutyi']) {
+      kill(type);
+      expect(is(g.wrecks.length, 1), 'a ' + type + ' left a wreck');
+    }
+    kill('howitzer');
+    expect(is(g.wrecks.length, 2) && is(g.wrecks[1].value, 175), 'a howitzer left ' + g.wrecks[1]?.value);
+  }
+);
+
+check(
+  'GZ-19-R11, GZ-19-R12',
+  'the first squad to reach a wreck is paid for it, and a wreck rusts away in two minutes',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    g.wrecks.push({ x: hq.x, y: hq.y - 600, value: 225, t: 0, label: 'Main battle tank', team: UA });
+    g.wrecks.push({ x: hq.x + 900, y: hq.y - 600, value: 100, t: 0, label: 'EW jammer', team: RU });
+    run(g, 5);
+    expect(is(g.wrecks.length, 2), 'a wreck went with nobody near');
+    const funds = g.funds[RU];
+    g.spawn('infantry', RU, hq.x + 10, hq.y - 600);
+    run(g, 1);
+    expect(is(g.wrecks.length, 1) && is(g.stats.salvage[RU], 1), 'the wreck was not collected');
+    expect(g.funds[RU] - funds >= 225, 'the collector was paid ' + (g.funds[RU] - funds).toFixed(0));
+    run(g, 112);
+    expect(is(g.wrecks.length, 1), 'the other wreck went early');
+    run(g, 4);
+    expect(is(g.wrecks.length, 0), 'the other wreck outlived two minutes');
+  }
+);
+
+check(
+  'GZ-19-R14, GZ-19-R15, GZ-19-R17',
+  'a derrick goes only beside a held gas site, one to a site, and raises its pay by half',
+  () => {
+    const g = quiet();
+    g.funds[UA] = 5000;
+    const gas = g.resources.find(r => r.kind === 'gas' && r.owner !== UA)!;
+    const wheat = g.resources.find(r => r.kind === 'wheat')!;
+    const why = (type: string, x: number, y: number) => g.placementError(UA, type, x, y) || 'allowed';
+    const spot = [0, 1, 2, 3].map(i => ({
+      x: gas.x + [0, 1, -1, 0][i] * (gas.r + 20),
+      y: gas.y + [1, 0, 0, -1][i] * (gas.r + 20),
+    }));
+    expect(
+      /do not hold/.test(why('derrick', spot[0].x, spot[0].y)),
+      'on a site not held: ' + why('derrick', spot[0].x, spot[0].y)
+    );
+    g.capture(gas.name, UA);
+    expect(/beside a gas site/.test(why('derrick', wheat.x, wheat.y + wheat.r + 20)), 'a derrick could go on wheat');
+    expect(/beside a wheat field/.test(why('silo', spot[0].x, spot[0].y)), 'a silo could go on gas');
+    const at = spot.find(p => why('derrick', p.x, p.y) === 'allowed')!;
+    expect(at, 'no place for a derrick: ' + why('derrick', spot[0].x, spot[0].y));
+    const before = g.gasIncome(UA);
+    expect(before > 0, 'the site pays nothing: is the pipeline whole?');
+    g.apply(UA, { kind: 'place', type: 'derrick', x: at.x, y: at.y });
+    const other = spot.find(p => p !== at)!;
+    expect(
+      /already has one/.test(why('derrick', other.x, other.y)),
+      'a second derrick: ' + why('derrick', other.x, other.y)
+    );
+    expect(is(g.gasIncome(UA), before), 'an unfinished derrick already pays');
+    run(g, 13);
+    expect(
+      near(g.gasIncome(UA), before + gas.yieldRate! * 0.5, 0.001),
+      'with the derrick: ' + g.gasIncome(UA) + ' from ' + before
+    );
+    g.capture(gas.name, RU);
+    expect(near(g.gasIncome(UA), before - gas.yieldRate!, 0.001), 'the lost site still pays: ' + g.gasIncome(UA));
+  }
+);
+
+check('GZ-19-R16', 'a grain truck from a field with a silo brings 200 rations', () => {
+  const g = quiet();
+  g.funds[UA] = 5000;
+  const field = g.resources.find(r => r.kind === 'wheat')!;
+  g.capture(field.name, UA);
+  const spot = [0, 1, 2, 3]
+    .map(i => ({ x: field.x + [0, 1, -1, 0][i] * (field.r + 20), y: field.y + [1, 0, 0, -1][i] * (field.r + 20) }))
+    .find(p => !g.placementError(UA, 'silo', p.x, p.y))!;
+  expect(spot, 'no place for a silo beside ' + field.name);
+  g.apply(UA, { kind: 'place', type: 'silo', x: spot.x, y: spot.y });
+  run(g, 11);
+  expect(g.siteBoost(field, UA), 'the silo is not finished');
+  const hq = hqOf(g, UA);
+  const truck = g.spawn('truck', UA, hq.x + 60, hq.y - hq.r - 60, MOVE(hq.x, hq.y - hq.r - 24));
+  truck.cargo = 'grain';
+  truck.src = field;
+  truck.dest = hq;
+  const larder = g.food[UA];
+  let gain = 0;
+  run(g, 10, () => {
+    if (truck.dead && !gain) gain = g.food[UA] - larder;
+  });
+  expect(truck.dead && near(gain, 200, 8), 'the larder gained ' + gain.toFixed(0));
 });
 
 // ---------------------------------------------------------------- the result

@@ -18,8 +18,8 @@ import {
   CIV_TYPES,
   UPGRADES,
   FUEL_USERS,
-  TRUCK_LOAD,
-  TRUCK_PERIOD,
+  TOWN,
+  SITE_BOOST,
   TOWN_BUILD_RADIUS,
   BUILD_RADIUS,
   AUTO_SMALL,
@@ -67,12 +67,14 @@ import type {
   Command,
   Track,
   Poi,
+  Wreck,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
 import { IDLE } from './orders';
 import { applyCommand } from './commands';
 import { updatePois } from './sharing';
+import { updateWrecks } from './salvage';
 import { setup } from './setup';
 import { updateWeather } from './weather';
 import { computeVision, updateKillZone } from './vision';
@@ -257,6 +259,9 @@ export class Game {
     /** points: kills and captures scaled by what the target cost, civilian harm taken away */
     score: [0, 0],
     friendlyFire: [0, 0],
+    /** wrecks collected, and funds looted from the warehouses of captured towns */
+    salvage: [0, 0],
+    looted: [0, 0],
     /** what destroyed each side's units, by the killer's type ('strike' for bombs and missiles) */
     lostTo: [{}, {}] as [Record<string, number>, Record<string, number>],
     /** the unit with the most confirmed kills each side has fielded, dead or alive */
@@ -288,6 +293,9 @@ export class Game {
   incoming: Incoming[] = [];
   /** one-line toasts, drained by the view every frame */
   notices: Notice[] = [];
+  /** wrecks on the field, worth funds to whoever reaches them */
+  wrecks: Wreck[] = [];
+  wreckT = 0;
   /** the seat of the player whose order is being applied right now; -1 at every other moment and for the bot */
   seat = -1;
   /** points of interest the players of a side have left for each other */
@@ -395,6 +403,7 @@ export class Game {
     updateMorale(this, dt);
     updateKillZone(this, dt);
     updateMissions(this, dt);
+    updateWrecks(this, dt);
     this.historyT -= dt;
     if (this.historyT <= 0) {
       this.historyT = 10;
@@ -483,7 +492,11 @@ export class Game {
       mix(Math.floor(s.hp));
       mix(s.queue.length);
     }
-    for (const d of this.depots) mix(d.owner + 2);
+    for (const d of this.depots) {
+      mix(d.owner + 2);
+      mix(Math.floor(d.stock));
+    }
+    mix(this.wrecks.length);
     return (h >>> 0).toString(16);
   }
 
@@ -613,6 +626,9 @@ export class Game {
     d.cap = 0;
     d.capTeam = -1;
     d.supplyT = 6;
+    d.stock = 0;
+    d.heldT = 0;
+    d.cashT = TOWN.firstTruck;
   }
   /** give a side a research item for free */
   grant(team: number, key: string) {
@@ -709,8 +725,20 @@ export class Game {
   }
   gasIncome(team: number): number {
     return this.pipelineIntact(team)
-      ? this.resources.filter(r => r.kind === 'gas' && r.owner === team).reduce((a, r) => a + (r.yieldRate || 0), 0)
+      ? this.resources
+          .filter(r => r.kind === 'gas' && r.owner === team)
+          .reduce((a, r) => a + (r.yieldRate || 0) * (this.siteBoost(r, team) ? SITE_BOOST.gasYield : 1), 0)
       : 0;
+  }
+  /** a finished derrick or silo of this side stands beside the site */
+  siteBoost(rs: Site, team: number): boolean {
+    return this.structs.some(
+      st => !st.dead && st.build >= 1 && st.team === team && st.def.site === rs.kind && dist(st, rs) <= rs.r + 40
+    );
+  }
+  /** what a held town puts in its warehouse each second: more the longer it has been held */
+  townRate(d: Site): number {
+    return TOWN.rate + TOWN.bonus * Math.min(1, d.heldT / TOWN.ripen);
   }
   wheatHeld(team: number): number {
     return this.resources.filter(r => r.kind === 'wheat' && r.owner === team && r.burnT <= 0).length;
@@ -729,7 +757,7 @@ export class Game {
   expectedIncome(team: number): number {
     return (
       this.income(team) +
-      ((this.depots.filter(d => d.owner === team).length * TRUCK_LOAD) / TRUCK_PERIOD) * this.teamMul(team)
+      this.depots.filter(d => d.owner === team).reduce((a, d) => a + this.townRate(d), 0) * this.teamMul(team)
     );
   }
   upgAvailable(team: number, key: string): boolean {
@@ -1083,12 +1111,21 @@ export class Game {
     if (def.pylon) {
       if (!powerReach(this, team, x, y, def.r))
         return 'A pylon must stand within reach of your grid: a building, another pylon, or a generator set';
+    } else if (def.site) {
+      const what = def.site === 'gas' ? 'gas site' : 'wheat field';
+      const rs = this.resources.find(r => r.kind === def.site && dist(r, { x, y }) <= r.r + 40);
+      if (!rs) return 'Build it beside a ' + what;
+      if (rs.owner !== team) return 'You do not hold that ' + what;
+      if (
+        this.structs.some(st => !st.dead && st.team === team && st.def.site === def.site && dist(st, rs) <= rs.r + 40)
+      )
+        return 'That ' + what + ' already has one';
     } else if (dist(hq, { x, y }) > BUILD_RADIUS && !nearTown) return 'Build near headquarters or a town you hold';
     if (x < def.r + 10 || y < def.r + 10 || x > W - def.r - 10) return 'Too close to the map edge';
     for (const s of this.structs)
       if (!s.dead && dist(s, { x, y }) < s.r + def.r + 12) return 'Overlaps another building';
     if (!def.netR) for (const d of this.depots) if (dist(d, { x, y }) < d.r + def.r + 12) return 'Overlaps a town';
-    if (!def.netR)
+    if (!def.netR && !def.site)
       for (const rs of this.resources)
         if (dist(rs, { x, y }) < rs.r + def.r + 8) return 'Overlaps ' + rs.name.toLowerCase();
     if (this.funds[team] < def.cost) return 'Not enough funds';

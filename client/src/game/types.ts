@@ -177,6 +177,22 @@ export interface Site {
   isRes?: boolean;
   /** rations stocked in a town by the supply trucks; squads nearby eat from them */
   food?: number;
+  /** a town's warehouse: funds waiting for the cash truck, half of which a captor loots */
+  stock: number;
+  /** seconds the present owner has held it unbroken, and seconds until its next cash truck */
+  heldT: number;
+  cashT: number;
+}
+
+/** what a destroyed vehicle leaves behind: funds for whoever reaches it first */
+export interface Wreck {
+  x: number;
+  y: number;
+  value: number;
+  /** seconds it has lain there */
+  t: number;
+  label: string;
+  team: number;
 }
 
 export interface PumpSite {
@@ -349,6 +365,8 @@ export interface Bot {
   traits?: BotTraits;
   /** stowing idle attack drones on the squads and launching them at the front */
   carryT?: number;
+  /** derricks and silos beside the sites it holds */
+  siteT?: number;
 }
 
 /** what makes one game's bot differ from the next: rolled from the seeded generator on its first turn */

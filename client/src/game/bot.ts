@@ -1,5 +1,5 @@
 // The computer opponent. Team-parametric; uses the game's seeded RNG so it is deterministic.
-import { UA, RU, UNITS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD } from './data';
+import { UA, RU, UNITS, STRUCTS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD } from './data';
 import { dist } from './dmath';
 import type { Game } from './sim';
 import { MOVE, ATTACK } from './sim';
@@ -367,6 +367,29 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   }
   // attack drones ride with the squads: idle ones stow between sorties, and a squad launches its load
   // when it meets the enemy or comes under fire
+  // a derrick on a gas site it holds, a silo on a wheat field: one at a time, when there is money to spare
+  bot.siteT = (bot.siteT === undefined ? 150 : bot.siteT) - dt;
+  if (bot.siteT <= 0) {
+    bot.siteT = 60;
+    for (const rs of g.resources) {
+      if (rs.owner !== T || !rs.kind || rs.burnT > 0) continue;
+      const type = rs.kind === 'gas' ? 'derrick' : 'silo';
+      if (g.funds[T] < STRUCTS[type].cost + 400) continue;
+      // beside the site, on the side away from the enemy first
+      const away = T === UA ? 1 : -1;
+      const spots = [
+        { x: rs.x, y: rs.y + away * (rs.r + 20) },
+        { x: rs.x + rs.r + 20, y: rs.y },
+        { x: rs.x - rs.r - 20, y: rs.y },
+        { x: rs.x, y: rs.y - away * (rs.r + 20) },
+      ];
+      const at = spots.find(p => !g.placementError(T, type, p.x, p.y));
+      if (at) {
+        g.apply(T, { kind: 'place', type, x: at.x, y: at.y });
+        break;
+      }
+    }
+  }
   bot.carryT = (bot.carryT === undefined ? 20 : bot.carryT) - dt;
   if (bot.carryT <= 0) {
     bot.carryT = 4;

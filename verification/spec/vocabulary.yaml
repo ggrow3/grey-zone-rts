@@ -15,7 +15,7 @@ types:
   Drone: [Fpv, FiberFpv, Mavic, Interceptor, HeavyBomber]
   SquadKind: [Infantry, Mercenary, ForeignVolunteer, NorthKorean, FireGroup, Motorcycle]
   Building: [Headquarters, Barracks, DroneWorks, ArmorPlant, ArtilleryDepot, RadarPost, EwStation, Net, NetTunnel,
-             PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, Trench, Apartments, Hospital, School,
+             PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, GasDerrick, GrainSilo, Trench, Apartments, Hospital, School,
              Substation, Market]
 
 symbols:
@@ -111,6 +111,9 @@ symbols:
   - {name: bogImmune, type: Bool, meaning: "the vehicle came out of a bog less than 12 seconds ago"}
   - {name: bogChancePerMille, type: Int, output: true, meaning: "the chance in a thousand that the vehicle bogs down this second"}
   - {name: vehicleMoves, type: Bool, output: true, meaning: "the game moves the vehicle this second"}
+
+  # GZ-19 silos
+  - {name: silo, type: Bool, meaning: "a finished grain silo of the side stands beside the field the grain truck came from"}
 
   # GZ-16 two players sharing one army: the unit or building in question, and the order being handled
   - {name: seat, type: Int, min: -1, meaning: "the seat on the order being handled, or -1 when it carries none"}

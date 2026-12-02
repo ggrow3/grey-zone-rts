@@ -56,9 +56,23 @@ export type FormationType = (typeof FORMATIONS)[number];
 export const SWARM_CAP = [6, 12, 24, 48];
 
 // ---- economy
-/** funds a supply truck delivers, and seconds between trucks from a town */
-export const TRUCK_LOAD = 100;
+/** what a captured ration truck is worth, and seconds between trucks from a town or a site */
+export const TRUCK_LOAD = 40;
 export const TRUCK_PERIOD = 40;
+/**
+ * a held town fills its warehouse at `rate` funds a second, rising by `bonus` over `ripen` seconds of unbroken
+ * holding, up to `cap`; a cash truck leaves for the headquarters with the lot every TRUCK_PERIOD once `minLoad`
+ * is in (the first `firstTruck` seconds after the town is taken, a short `retry` when there is too little);
+ * whoever takes the town loots the `loot` share on the spot
+ */
+export const TOWN = { rate: 2, bonus: 1.5, ripen: 180, cap: 400, minLoad: 40, loot: 0.5, firstTruck: 20, retry: 5 };
+/**
+ * a destroyed ground vehicle or gun that cost `minCost` or more leaves a wreck worth the `frac` share of its
+ * cost; a squad or robot within `reach` collects it; it rusts away after `ttl` seconds
+ */
+export const SALVAGE = { frac: 0.25, minCost: 300, reach: 34, ttl: 120 };
+/** a derrick beside a held gas site multiplies its pay; a silo beside a held wheat field multiplies its grain */
+export const SITE_BOOST = { gasYield: 1.5, grain: 2 };
 /** funds per second from a gas site (the Belgorod depot pays 2.4 times this) */
 export const GAS_YIELD = 5;
 /** rations: what squads eat, where it comes from, and how it gets to them */
@@ -291,6 +305,11 @@ export const MISSIONS: Record<string, MissionDef> = {
     text: 'Bring five truck loads home',
     goal: 5,
     reward: 150,
+  },
+  salvage: {
+    text: 'Collect three wrecks',
+    goal: 3,
+    reward: 200,
   },
 };
 export const MISSION_SCORE = 20;

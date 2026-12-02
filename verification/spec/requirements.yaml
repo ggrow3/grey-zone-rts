@@ -67,9 +67,9 @@
 - id: GZ-1-R11
   pattern: event
   status: draft
-  text: "When a grain truck reaches its headquarters, the game shall add 100 rations to the larder, and 150 if the side has researched Logistics."
+  text: "When a grain truck reaches its headquarters, the game shall add 100 rations to the larder, and 150 if the side has researched Logistics, and twice that if a silo stands by its field (GZ-19)."
   when: {command: GrainTruckArrives}
-  response: "larder_next == larder + ite(logistics, 150, 100)"
+  response: "larder_next == larder + ite(logistics, 150, 100) * ite(silo, 2, 1)"
 
 - id: GZ-1-R13
   pattern: ubiquitous
