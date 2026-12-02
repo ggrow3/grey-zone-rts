@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { Game, DT, PACE, MOVE, IDLE } from '../src/game/sim';
 import type { GameOptions } from '../src/game/sim';
 import {
+  ACCURACY,
   HEIGHT,
   UA,
   RU,
@@ -26,12 +27,12 @@ import {
 } from '../src/game/data';
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
-import { applyDamage, killUnit, damageArea, destroyStruct, fireAt } from '../src/game/sim/combat';
+import { applyDamage, killUnit, damageArea, destroyStruct, fireAt, acquireFor } from '../src/game/sim/combat';
 import { climbMul } from '../src/game/sim/movement';
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
-import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES } from '../src/game/data';
+import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES, strengths } from '../src/game/data';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
 import { spawnAmmoTruck, spawnTruck, tradeEdge } from '../src/game/sim/logistics';
@@ -183,14 +184,14 @@ check('GZ-1-R9', 'a squad beside a held town with stores refills from them', () 
   expect(town.food! < 200 - 45, 'the stores hold ' + town.food!.toFixed(1));
 });
 
-check('GZ-1-R20, GZ-31-R2', 'the kitchens add 1.5 supplies a second for Ukraine and 3 for Russia', () => {
+check('GZ-1-R20, GZ-31-R2', 'the kitchens add 1.5 supplies a second for Ukraine and 2.5 for Russia', () => {
   const g = quiet();
   clearSquads(g, UA);
   clearSquads(g, RU);
   const before = [g.food[UA], g.food[RU]];
   run(g, 10);
   expect(near(g.food[UA] - before[0], 15, 0.05), "Ukraine's stock grew by " + (g.food[UA] - before[0]).toFixed(3));
-  expect(near(g.food[RU] - before[1], 30, 0.05), "Russia's stock grew by " + (g.food[RU] - before[1]).toFixed(3));
+  expect(near(g.food[RU] - before[1], 25, 0.05), "Russia's stock grew by " + (g.food[RU] - before[1]).toFixed(3));
 });
 
 check('GZ-1-R11', 'a grain truck adds 100 rations, and 150 with Logistics', () => {
@@ -889,6 +890,8 @@ check(
       'the other side knows a track it never saw'
     );
     const scout = g.spawn('infantry', RU, tank.x - 150, tank.y + 40);
+    // the tank can shoot troops now: the scout must live long enough to look
+    scout.hp = 1e6;
     walk(2);
     expect(
       along(tank.y).some(t => t.seen[RU]),
@@ -2416,7 +2419,7 @@ check('GZ-26-R1, GZ-26-R2, GZ-26-R3', 'the three kits: rifles unchanged, anti-ta
   expect(at.vsVehicle === 2.4 && at.vsStruct === 1.2 && at.vsInf === 0.3, 'anti-tank multipliers are wrong');
   expect(aa.range === 130 && aa.dmg === 16 && aa.rof === 0.35 && aa.lowAlt === true, 'air-defence weapon is wrong');
   expect(
-    aa.targets!.join() === 'inf,air' && aa.vsAirSmall === 1.35 && aa.vsInf === 0.25,
+    aa.targets!.join() === 'inf,veh,struct,air' && aa.vsAirSmall === 1.35 && aa.vsInf === 0.25,
     'air-defence targets are wrong'
   );
   expect(
@@ -3209,27 +3212,214 @@ check('GZ-32-R5', 'a building behind the ridge stays unfound', () => {
   expect(!s.known[UA], 'the building was found through the ridge');
 });
 
-check('GZ-32-R7, GZ-32-R8', 'a squad on a hill reaches 15% farther and hits 15% harder downhill', () => {
-  const { g, hill } = hills();
-  const top = g.spawn('infantry', UA, hill.a.x, hill.a.y);
-  const flat = g.spawn('infantry', UA, hill.a.x + 40, hill.a.y - hill.r - 80);
-  const target = g.spawn('infantry', RU, hill.a.x, hill.a.y - hill.r - 80);
+check(
+  'GZ-32-R7, GZ-32-R8',
+  'a squad on a hill reaches 15% farther and aims better down from it, worse up at it; a valley changes no aim',
+  () => {
+    const { g, hill } = hills();
+    const top = g.spawn('infantry', UA, hill.a.x, hill.a.y);
+    const flat = g.spawn('infantry', UA, hill.a.x + 40, hill.a.y - hill.r - 80);
+    const target = g.spawn('infantry', RU, hill.a.x, hill.a.y - hill.r - 80);
+    run(g, 0.1);
+    expect(
+      near(g.rangeOf(top) / g.rangeOf(flat), HEIGHT.rangeHigh, 0.001),
+      'reach ' + (g.rangeOf(top) / g.rangeOf(flat)).toFixed(3)
+    );
+    expect(near(g.slopeAim(top, target), ACCURACY.slope, 1e-9), 'downhill aim ' + g.slopeAim(top, target));
+    expect(near(g.slopeAim(target, top), -ACCURACY.slope, 1e-9), 'uphill aim ' + g.slopeAim(target, top));
+    expect(g.slopeAim(flat, target) === 0, 'level aim ' + g.slopeAim(flat, target));
+    const { river } = hills();
+    const low = g.spawn('infantry', RU, river.x, river.y);
+    expect(g.terrain.levelAt(low.x, low.y) === 0, 'the river squad is not on low ground');
+    expect(g.slopeAim(flat, low) === 0 && g.slopeAim(low, flat) === 0, 'aim into the valley ' + g.slopeAim(flat, low));
+  }
+);
+
+// ================================================================== GZ-33: direct fire hits by chance
+console.log('GZ-33 direct fire hits by chance');
+
+/** a squad and an enemy squad `d` apart on open, level ground, standing still */
+function range(d: number) {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const hq = hqOf(g, UA);
+  const a = g.spawn('infantry', UA, hq.x + 300, hq.y - 420);
+  const t = g.spawn('infantry', RU, a.x, a.y - d);
   run(g, 0.1);
-  expect(
-    near(g.rangeOf(top) / g.rangeOf(flat), HEIGHT.rangeHigh, 0.001),
-    'reach ' + (g.rangeOf(top) / g.rangeOf(flat)).toFixed(3)
-  );
-  const hit = (from: Unit) => {
-    target.hp = 1000;
-    from.cover = 'open';
-    fireAt(g, from, target);
-    return 1000 - target.hp;
-  };
-  const down = hit(top),
-    level = hit(flat);
-  expect(level > 0 && near(down / level, HEIGHT.downhill, 0.001), 'downhill ' + down + ' against ' + level);
-  expect(near(g.slopeMul(target, top), HEIGHT.uphill, 0.001), 'uphill ' + g.slopeMul(target, top));
+  return { g, a, t };
+}
+
+check(
+  'GZ-33-R1, GZ-33-R2, GZ-33-R4',
+  'the chance to hit falls with range, rises with rank, and drops for a moving target',
+  () => {
+    const close = range(30);
+    const reach = close.g.rangeOf(close.a);
+    expect(
+      close.g.terrain.levelAt(close.a.x, close.a.y) === close.g.terrain.levelAt(close.t.x, close.t.y),
+      'not on one level'
+    );
+    expect(
+      near(close.g.hitChance(close.a, close.t), ACCURACY.near, 1e-9),
+      'close ' + close.g.hitChance(close.a, close.t)
+    );
+    const far = range(reach * 0.999);
+    expect(near(far.g.hitChance(far.a, far.t), ACCURACY.far, 0.002), 'at full range ' + far.g.hitChance(far.a, far.t));
+    const mid = range(reach * 0.75);
+    const pm = mid.g.hitChance(mid.a, mid.t);
+    expect(near(pm, (ACCURACY.near + ACCURACY.far) / 2, 0.01), 'at three quarters ' + pm);
+    mid.a.kills = 6;
+    expect(mid.g.hitChance(mid.a, mid.t) > pm, 'a veteran aims no better');
+    mid.a.kills = 0;
+    mid.t.order = MOVE(mid.t.x + 300, mid.t.y);
+    expect(near(mid.g.hitChance(mid.a, mid.t), pm - ACCURACY.moving, 1e-9), 'moving ' + mid.g.hitChance(mid.a, mid.t));
+  }
+);
+
+check('GZ-33-R3', 'a building is hit 95% of the time', () => {
+  const { g, a } = range(60);
+  const s = g.structs.find(x => x.team === RU && !x.dead)!;
+  expect(g.hitChance(a, s) === ACCURACY.struct, 'chance ' + g.hitChance(a, s));
 });
+
+check(
+  'GZ-33-R1, GZ-33-R6',
+  'over many shots the share that hits matches the chance, and a miss does no harm to a squad',
+  () => {
+    const { g, a, t } = range(30);
+    const p = g.hitChance(a, t);
+    let hits = 0;
+    const N = 2000;
+    for (let i = 0; i < N; i++) {
+      t.hp = 1e6;
+      a.cover = 'open';
+      fireAt(g, a, t);
+      if (t.hp < 1e6) hits++;
+    }
+    expect(Math.abs(hits / N - p) < 0.04, 'hit ' + hits + ' of ' + N + ' at a chance of ' + p.toFixed(2));
+    expect(hits < N, 'every shot hit');
+  }
+);
+
+check('GZ-33-R6', 'a blast round that misses lands near the target and can still hurt it', () => {
+  const { g, a, t } = range(60);
+  const tank = g.spawn('tank', UA, a.x + 20, a.y);
+  run(g, 0.1);
+  let near_ = 0,
+    misses = 0;
+  const N = 400;
+  for (let i = 0; i < N; i++) {
+    t.hp = 1e6;
+    const fx = g.effects.length;
+    fireAt(g, tank, t);
+    const boom = g.effects.slice(fx).find(e => e.kind === 'boom');
+    if (boom && Math.hypot(boom.x - t.x, boom.y - t.y) > 1) {
+      misses++;
+      if (Math.hypot(boom.x - t.x, boom.y - t.y) <= 12 + ACCURACY.scatter + 0.01) near_++;
+    }
+  }
+  expect(misses > 0, 'no tank round missed in ' + N);
+  expect(near_ === misses, misses - near_ + ' misses landed farther than ' + (12 + ACCURACY.scatter));
+});
+
+check('GZ-33-R8', 'a tank aims 10 points better than a rifle squad, a motorcycle squad 10 worse', () => {
+  const { g, a, t } = range(30);
+  const tank = g.spawn('tank', UA, a.x + 1, a.y);
+  const moto = g.spawn('moto', UA, a.x - 1, a.y);
+  run(g, 0.05);
+  const p = g.hitChance(a, t);
+  expect(near(g.hitChance(tank, t) - p, 0.1, 1e-9), 'tank ' + g.hitChance(tank, t) + ' against ' + p);
+  expect(near(g.hitChance(moto, t) - p, -0.1, 1e-9), 'motorcycle ' + g.hitChance(moto, t) + ' against ' + p);
+});
+
+check('GZ-33-R9', 'an anti-tank squad does not fire at a vehicle inside 50', () => {
+  const { g, a, t } = range(150);
+  killUnit(g, t, true);
+  setKit(a, 'at');
+  const ifv = g.spawn('ifv', RU, a.x, a.y - 30);
+  ifv.mode = 'passive';
+  ifv.hp = 1e6;
+  let fired = false;
+  run(g, 3, () => {
+    if (ifv.hp < 1e6 && dist(a, ifv) < 50) fired = true;
+    // hold both in place: the squad would back off to get room
+    a.x = ifv.x;
+    a.y = ifv.y + 30;
+  });
+  expect(!fired, 'it fired at a vehicle 30 away');
+  expect(a.def.minRange === 50, 'the kit has no minimum range: ' + a.def.minRange);
+});
+
+check('GZ-33-R10, GZ-33-R12', 'a tank round hurts a friendly squad beside its target, and the side is warned', () => {
+  const { g, a, t } = range(120);
+  killUnit(g, t, true);
+  const tank = g.spawn('tank', UA, a.x - 200, a.y);
+  const enemy = g.spawn('ifv', RU, a.x, a.y - 100);
+  const friend = g.spawn('infantry', UA, enemy.x + 8, enemy.y);
+  run(g, 0.05);
+  const hp = friend.hp;
+  enemy.hp = 1e6;
+  for (let i = 0; i < 30 && friend.hp >= hp; i++) fireAt(g, tank, enemy);
+  expect(friend.hp < hp, 'the friendly squad beside the target was not hurt');
+  expect(g.gameTime - g.ffWarnAt[UA] < 1, 'no friendly-fire warning');
+});
+
+check('GZ-33-R11', 'an idle tank does not pick a target with friends beside it, and does once they are gone', () => {
+  const { g, a, t } = range(120);
+  killUnit(g, t, true);
+  const tank = g.spawn('tank', UA, a.x - 100, a.y);
+  const enemy = g.spawn('ifv', RU, tank.x, tank.y - 120);
+  const friend = g.spawn('infantry', UA, enemy.x + 10, enemy.y);
+  run(g, 0.1);
+  expect(enemy.seenBy[UA], 'the enemy vehicle is not seen');
+  expect(acquireFor(g, tank, g.rangeOf(tank), 0) === null, 'it picked the target with a friendly squad beside it');
+  killUnit(g, friend, true);
+  run(g, 0.05);
+  expect(acquireFor(g, tank, g.rangeOf(tank), 0) === enemy, 'it does not pick the target once the squad is gone');
+});
+
+check('GZ-33-R14', 'each unit says what it is good and bad against, from the fighting numbers', () => {
+  const tank = strengths(UNITS.tank),
+    at = strengths(kitDef('infantry', 'at')),
+    jam = strengths(UNITS.jammer);
+  expect(tank.good.includes('vehicles') && tank.good.includes('troops'), 'tank: ' + JSON.stringify(tank));
+  expect(at.good.startsWith('vehicles') && at.bad.includes('within 50'), 'anti-tank: ' + JSON.stringify(at));
+  expect(jam.good.includes('drones'), 'jammer: ' + JSON.stringify(jam));
+  for (const [k, d] of Object.entries(UNITS))
+    if (!d.civ) expect(!!strengths(d).good && !!strengths(d).bad, k + ' has no good or bad against');
+});
+
+check(
+  'GZ-33-R15, GZ-33-R16',
+  'every armed ground unit can fire at troops, vehicles and buildings; a tank at troops in full',
+  () => {
+    for (const [k, d] of Object.entries(UNITS))
+      if (!d.air && d.dmg > 0 && !d.civ)
+        expect(
+          ['inf', 'veh', 'struct'].every(c => d.targets!.includes(c as 'inf')),
+          k + ' cannot hit ' + d.targets
+        );
+    for (const kit of ['at', 'aa'] as Kit[]) {
+      const d = kitDef('infantry', kit);
+      expect(
+        ['inf', 'veh', 'struct'].every(c => d.targets!.includes(c as 'inf')),
+        kit + ' kit cannot hit ' + d.targets
+      );
+    }
+    expect(
+      UNITS.aa.vsInf === 0.4 && UNITS.aa.vsVehicle === 0.2,
+      'the air-defence gun: ' + UNITS.aa.vsInf + ', ' + UNITS.aa.vsVehicle
+    );
+    expect(UNITS.tank.vsInf === 1, 'a tank against troops: ' + UNITS.tank.vsInf);
+    // and it does: an idle tank picks an enemy squad in range
+    const { g, a, t } = range(120);
+    killUnit(g, a, true);
+    const tank = g.spawn('tank', UA, t.x, t.y + 120);
+    run(g, 0.1);
+    expect(acquireFor(g, tank, g.rangeOf(tank), 0) === t, 'the tank does not pick the enemy squad');
+  }
+);
 
 check('GZ-32-R9', 'climbing a hill off the road is slow; going away or on a road is not', () => {
   const { g, T, hill } = hills();
@@ -3254,6 +3444,44 @@ check('GZ-32-R12', 'the second level asks for a squad on the hill, and is done o
   expect(!obj.done(g, ctx), 'done with no squad on the hill');
   g.spawn('infantry', UA, hill.a.x, hill.a.y);
   expect(obj.done(g, ctx), 'not done with a squad on the hill');
+});
+
+// ================================================================== GZ-35: cars that get there, units round buildings
+console.log('GZ-35 cars that get there, units round buildings');
+
+check('GZ-35-R1', 'a car drives to a spot outside its site, not into the building', () => {
+  const g = quiet();
+  for (let i = 0; i < 20; i++) {
+    const s = g.structs.find(x => x.civ && !x.dead)!;
+    const car = g.makeUnit('civcar', -1, s.x + 300, s.y);
+    car.nation = s.nation;
+    car.waitT = 0;
+    car.seenBy = [false, false];
+    g.units.push(car);
+    run(g, DT);
+    const d = car.dest as Struct;
+    expect(!!d, 'the car picked no site');
+    expect(
+      dist(car.order, d) >= d.r + 12 - 0.01,
+      'the car is going ' + dist(car.order, d).toFixed(1) + ' from the middle of a building ' + d.r + ' wide'
+    );
+    killUnit(g, car, true);
+  }
+});
+
+check('GZ-35-R5', 'a squad sent to a point straight behind a building goes round it and gets there', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const s = g.structs.find(x => x.team === UA && x.type === 'barracks' && !x.dead)!;
+  const u = g.spawn('infantry', UA, s.x, s.y + s.r + 60);
+  const goal = { x: s.x, y: s.y - s.r - 60 };
+  g.apply(UA, { kind: 'move', ids: [u.id], x: goal.x, y: goal.y, formation: 'line' });
+  let stalled = false;
+  run(g, 30, () => {
+    if ((u.stallT || 0) > 2.5) stalled = true;
+  });
+  expect(dist(u, goal) < 30, 'it ended ' + dist(u, goal).toFixed(0) + ' from the point behind the building');
+  expect(!stalled, 'it stalled against the building');
 });
 
 // ---------------------------------------------------------------- the result

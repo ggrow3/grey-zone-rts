@@ -13,7 +13,7 @@ Until now the maps were flat and fog of war was circles of sight that nothing bl
 hills and ridges. The ground along its rivers is low. So the land is on three levels: low ground, ground and high
 ground.
 
-High ground sees and shoots farther, and fire hits harder downhill. A hill between two units hides each from the other
+High ground sees and shoots farther, and aims better downhill. A hill between two units hides each from the other
 unless one of them stands on high ground or flies. Inside your sight, the ground a hill hides stays dark in the fog, so
 you can see where an enemy could be waiting. Drones fly over every hill, which makes recon worth more where the ground
 is broken. Climbing a hill off the road is slow.
@@ -40,7 +40,7 @@ what I build, and a hill on the way to a town is something to take or to go arou
 ### Fire and movement
 
 - **GZ-32-R7** (Ubiquitous) The game shall let a ground unit on high ground fire direct fire 15% farther.
-- **GZ-32-R8** (Event-driven) When a ground unit fires directly at a target on lower ground, the game shall multiply the damage by 1.15, and at a target on higher ground by 0.85.
+- **GZ-32-R8** (Event-driven) When a ground unit on high ground fires directly at a target off it, the game shall add 15 points to its chance to hit, and when a ground unit off high ground fires at a target on it, take 15 points away.
 - **GZ-32-R9** (State-driven) While a ground unit off the road moves with high ground one square ahead and is not yet on high ground, the game shall move it at 0.8 of its speed.
 
 ### The page and the campaign
@@ -63,8 +63,8 @@ Run by `npm run spec:check` in `client/`:
 - Two air-defence squads 240 apart, one on each side of the Lyptsi ridge, do not see each other. A squad on the ridge
   sees the far one, and so does a Mavic in the air above the ridge (GZ-32-R3, GZ-32-R4).
 - An enemy building behind the ridge stays unfound (GZ-32-R5).
-- A squad on a hill reaches 15% farther, and its shot at a squad below does 1.15 times the damage of the same shot
-  from level ground (GZ-32-R7, GZ-32-R8).
+- A squad on a hill reaches 15% farther; its aim at a squad below is 15 points better, and that squad's aim back up
+  15 points worse; between level ground and the low ground by a river the aim does not change (GZ-32-R7, GZ-32-R8).
 - Off the road, a unit just below a hill heading up moves at 0.8 of its speed; heading away, or on a road, at full
   speed (GZ-32-R9).
 - The level 2 high-ground objective is done once a squad stands on high ground (GZ-32-R12).
@@ -83,4 +83,7 @@ the hills (GZ-32-R13).
   before.
 - GZ-21 (smoke) and GZ-22 (ghosts) are unchanged, but "in sight" in them now also means "with no hill in between".
 - The counter-battery radar and the drone kill zone ignore hills: radar is not sight, and an armed drone is in the air.
+- GZ-32-R8 first changed the damage (×1.15 downhill, ×0.85 uphill); GZ-33 made direct fire hit by chance and
+  R8 now changes the aim instead, and only where one end is on a hill: aiming down into a river valley from the
+  plain gave a 15-point edge against the Ukrainian headquarters, which sits in one, and Russia won every kharkiv game.
 - The simulation is about 12% slower: 2,440 ms per minute of computer-vs-computer play, against 2,180 before.

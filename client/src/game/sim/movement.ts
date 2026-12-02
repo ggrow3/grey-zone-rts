@@ -6,7 +6,8 @@ import { hyp, clamp, datan2 } from '../dmath';
 import type { Unit, Pt } from '../types';
 import type { Game } from './game';
 
-export function planRoute(g: Game, u: Unit, tx: number, ty: number) {
+/** route along the roads when that is no more than `slack` times as slow as going straight */
+export function planRoute(g: Game, u: Unit, tx: number, ty: number, slack = 1.1) {
   u.path = null;
   if (u.def.air || !g.terrain.roadEdges.length) return;
   const direct = hyp(tx - u.x, ty - u.y);
@@ -23,7 +24,7 @@ export function planRoute(g: Game, u: Unit, tx: number, ty: number) {
   if (!r) return;
   const mul = u.def.roadMul || 1.4,
     roadTime = s0.d + s1.d + r.len / mul;
-  if (roadTime > direct * 1.1) return;
+  if (roadTime > direct * slack) return;
   u.path = [{ x: s0.px, y: s0.py }]
     .concat(r.path, [{ x: s1.px, y: s1.py }])
     .filter((w, i, arr) => i === 0 || hyp(w.x - arr[i - 1].x, w.y - arr[i - 1].y) > 4);
@@ -83,10 +84,28 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
       ty = u.detour.y;
     }
   }
-  const dx = tx - u.x,
-    dy = ty - u.y,
-    dd = hyp(dx, dy);
+  let dx = tx - u.x,
+    dy = ty - u.y;
+  const dd = hyp(dx, dy);
   if (dd < 0.5) return;
+  // a building in the way: go round it along its edge, on the side that turns least from the goal
+  if (!u.def.air) {
+    const s = blockingStruct(g, u, dx / dd, dy / dd, Math.min(dd, 60), tx, ty);
+    if (s) {
+      const ox = u.x - s.x,
+        oy = u.y - s.y,
+        ol = hyp(ox, oy) || 1;
+      // the two ways round: perpendicular to the line from the building to the unit
+      let px = -oy / ol,
+        py = ox / ol;
+      if (px * dx + py * dy < 0) {
+        px = -px;
+        py = -py;
+      }
+      dx = px * dd;
+      dy = py * dd;
+    }
+  }
   const mode = g.modeOf(u),
     postureMul = mode === 'creep' ? 0.55 : g.piloted(u) ? PILOT.speed : 1;
   const step = Math.min(
@@ -135,6 +154,30 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
   u.x = nx;
   u.y = ny;
   u.angle = datan2(dy, dx);
+}
+
+/**
+ * the nearest building that stands across the next `ahead` of a ground unit's way (unit vector ux, uy), unless the
+ * goal is the building itself; trenches, minefields and bridges are not in anyone's way
+ */
+function blockingStruct(g: Game, u: Unit, ux: number, uy: number, ahead: number, tx: number, ty: number) {
+  let best = null as null | { x: number; y: number; r: number },
+    bt = Infinity;
+  for (const s of g.structs) {
+    if (s.dead || s.def.trench || s.def.mine || s.def.bridge) continue;
+    // going to the building itself
+    if (hyp(tx - s.x, ty - s.y) < s.r + u.def.r + 12) continue;
+    const rx = s.x - u.x,
+      ry = s.y - u.y,
+      t = rx * ux + ry * uy;
+    if (t <= 0 || t > ahead + s.r) continue;
+    const side = Math.abs(rx * uy - ry * ux);
+    if (side < s.r + u.def.r + 4 && t < bt) {
+      bt = t;
+      best = s;
+    }
+  }
+  return best;
 }
 
 export function moveAway(u: Unit, t: Pt, dt: number) {

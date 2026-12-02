@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import {
+  strengths,
   UNITS,
   STRUCTS,
   CIV_TYPES,
   STRATEGY,
   BUILDING_NOTES,
   UA,
-  TARGET_WORDS,
   MODE_SETS,
   MODE_SET_OF,
   unitPoints,
@@ -53,7 +53,7 @@ function unitStats(d: UnitDef) {
         d.range +
         (d.minRange ? ' (min ' + d.minRange + ')' : '')
     );
-  if (d.targets) bits.push('hits ' + d.targets.map(t => TARGET_WORDS[t]).join('/'));
+  bits.push('good against ' + strengths(d).good, 'bad against ' + strengths(d).bad);
   if (d.evade) bits.push('dodges ' + Math.round(d.evade * 100) + '%');
   if (d.jam) bits.push('jams within ' + d.jam);
   if (d.vision) bits.push('sees ' + d.vision);
@@ -390,15 +390,34 @@ const CONTROLS: [string, string][] = [
           lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only from very close, and
           sees little itself.
         </p>
+        <h4>Hitting what you shoot at</h4>
+        <p>
+          A gun, squad or vehicle firing straight at something on the ground hits by chance: 85% within half its range,
+          falling to 60% at its full range. Weapons differ: a tank's stabilised gun adds 10 points, an IFV, mercenaries
+          and anti-tank missiles 5; North Korean squads, robots and an anti-aircraft gun laid on the ground lose 5, and
+          a rifle fired from a motorbike 10. Firing from a hill at anything off it adds 15 points and firing up at a
+          hill takes 15 away; a target on the move is 10 points harder to hit, and each veteran rank adds 3. A building
+          is hit 95% of the time. A miss with a tank round or any other blast round still lands within about 50 of the
+          target and can hurt what is there. Select a unit with a target to see its chance under Aim. Drones dodge on
+          their own roll, and shells scatter, as before.
+        </p>
+        <h4>Too close, and friendly fire</h4>
+        <p>
+          Some weapons cannot fire at close range: a howitzer within 110, a rocket launcher within 220, an anti-tank
+          missile within 50 (it needs room to arm). Close in, they back off to get room. The blast of shells, rockets,
+          bombs and tank rounds hurts whatever is under it, your own troops and vehicles included, and a miss lands near
+          the target. On their own these weapons hold fire at a target with your troops beside it; order them to fire
+          there and they will. A red Friendly fire alert marks where your own fire hit your own side.
+        </p>
         <h4>High and low ground</h4>
         <p>
           Hills are drawn lighter, with a brown contour at their edge and a dashed one at the crest; the ground along
           the rivers is low and drawn darker. On a hill a unit or building sees 30% farther, and a gun or squad there
-          fires 15% farther. Firing down at lower ground hits 15% harder, firing up at higher ground 15% softer. Low
-          ground sees 15% less far. A hill between two units hides each from the other unless one of them stands on high
-          ground or flies: the dark wedges inside your sight behind a hill are ground you cannot see, and an enemy there
-          is not on your map. A drone in the air sees over every hill. Climbing a hill off the road is slow (80%); a
-          road up is not. Shells do not care about hills, but they still need eyes on the target.
+          fires 15% farther. Firing from a hill at anything off it is 15 points more likely to hit, firing up at a hill
+          15 points less. Low ground sees 15% less far. A hill between two units hides each from the other unless one of
+          them stands on high ground or flies: the dark wedges inside your sight behind a hill are ground you cannot
+          see, and an enemy there is not on your map. A drone in the air sees over every hill. Climbing a hill off the
+          road is slow (80%); a road up is not. Shells do not care about hills, but they still need eyes on the target.
         </p>
         <h4>Bridges</h4>
         <p>
@@ -453,7 +472,7 @@ const CONTROLS: [string, string][] = [
           squad; they come slowly, faster with towns and wheat held. Power comes from the grid (below) and charges the
           battery drones. Supplies are one stock at the headquarters, filled by the kitchens and by the grain and oil
           trucks from your wheat fields and gas sites. Russia, fed by rail from its interior, starts with 450 to
-          Ukraine's 300 and its kitchens add 3 a second to Ukraine's 1.5. A new squad or vehicle takes 100 from it, a
+          Ukraine's 300 and its kitchens add 2.5 a second to Ukraine's 1.5. A new squad or vehicle takes 100 from it, a
           shell 3, a bomb 10. Squads eat and vehicles burn supplies as they drive, and both refill near the headquarters
           or a town your supply trucks have stocked. Out of supplies a squad fights at 60%, a vehicle crawls, a gun
           waits for shells and a bomber for bombs: cut the trucks and a whole front starves.

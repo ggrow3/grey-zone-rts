@@ -83,7 +83,7 @@ export const FOOD = {
   /** the headquarters stock at the start, and what its kitchens add a second, for Ukraine and for Russia: Russia's
    * army is fed by rail from its own interior, so its stock starts bigger and fills faster */
   start: [300, 450] as [number, number],
-  kitchens: [1.5, 3] as [number, number],
+  kitchens: [1.5, 2.5] as [number, number],
   /** supplies a grain or oil truck brings from a wheat field or gas site (one every grainPeriod seconds), and a supply truck carries to a town */
   grainLoad: 100,
   grainPeriod: 40,
@@ -132,7 +132,7 @@ export const TRADE = {
 
 /** high and low ground: the map is three levels (0 low ground by the water, 1 ground, 2 high ground on the hills),
  * held on a grid of `cell`-wide squares. A hill between two points blocks the line of sight unless one of them is on
- * high ground or in the air. High ground sees and shoots farther and hits harder downhill; climbing off the road onto
+ * high ground or in the air. High ground sees and shoots farther and aims better downhill; climbing off the road onto
  * a hill is slow; low ground sees less far */
 export const HEIGHT = {
   cell: 40,
@@ -141,14 +141,33 @@ export const HEIGHT = {
   /** sight from high ground and from low ground, as a share of the usual */
   sightHigh: 1.3,
   sightLow: 0.85,
-  /** direct fire from high ground reaches this much farther; downhill it hits this much harder, uphill this much softer */
+  /** direct fire from high ground reaches this much farther (the aim up and down hill is in ACCURACY) */
   rangeHigh: 1.15,
-  downhill: 1.15,
-  uphill: 0.85,
   /** a ground unit off the road with higher ground one square ahead moves at this share of its speed */
   climb: 0.8,
   /** the level an airborne drone counts as: above every hill */
   air: 3,
+};
+
+/** direct fire at something on the ground hits by chance: the chance to hit a unit falls from `near` within half the
+ * weapon's reach to `far` at its full reach, plus the weapon's own `aim` (units.ts); firing from a hill at something
+ * off it adds `slope`, firing up at a hill takes it away; a target on the move takes `moving` off; each veteran rank
+ * adds `rank`. A building is hit `struct` of the time.
+ * The chance stays between `min` and `max`. A miss with a blast round lands up to `scatter` off the target */
+export const ACCURACY = {
+  near: 0.85,
+  far: 0.6,
+  slope: 0.15,
+  moving: 0.1,
+  rank: 0.03,
+  struct: 0.95,
+  min: 0.1,
+  max: 0.97,
+  scatter: 45,
+  /** a gun that can hurt its own side holds fire on a target with its own troops this close to it, unless ordered */
+  checkFire: 20,
+  /** seconds between friendly-fire warnings */
+  warnEvery: 12,
 };
 
 export const SUPPLY = {

@@ -69,6 +69,11 @@ export interface UnitDef {
   range?: number;
   /** artillery cannot fire closer than this */
   minRange?: number;
+  /** points added to (or taken from) the chance this weapon's direct fire hits: a stabilised tank gun aims better than a
+   * rifle fired from a motorbike */
+  aim?: number;
+  /** its blast hurts its own side's troops and vehicles too (artillery always does) */
+  friendlyFire?: boolean;
   /** damage per shot, or the warhead of a kamikaze drone; 0 = unarmed */
   dmg: number;
   /** seconds between shots */
@@ -175,6 +180,7 @@ export const UNITS: Record<string, UnitDef> = {
     blurb: 'Holds ground and captures towns. Rifles barely scratch armor or buildings, and FPVs eat squads alive.',
   },
   dprk: {
+    aim: -0.05,
     label: ['North Korean infantry', 'North Korean infantry'],
     side: 1,
     shape: 'dprk',
@@ -203,6 +209,7 @@ export const UNITS: Record<string, UnitDef> = {
       "Korean People's Army infantry, as sent to Kursk in 2024: fit, disciplined, hard-hitting, and new to drones. They come from Pyongyang, not your pool, at most ten squads. Morale falls when their side is losing, when they take fire, and when friends die nearby; below 30% they fall back, at 0% the squad is gone.",
   },
   merc: {
+    aim: 0.05,
     label: ['International Legion squad', 'Mercenary assault squad'],
     shape: 'merc',
     r: 7,
@@ -232,6 +239,7 @@ export const UNITS: Record<string, UnitDef> = {
       'Foreign fighters: experienced, fast, and well armed, but they fight for pay and for a winning side. Each squad costs 2 funds a second in wages; miss the pay or start losing towns and morale drops, below 30% they stop taking orders and fall back, at 0% they leave.',
   },
   moto: {
+    aim: -0.1, // fired from the saddle
     label: ['Motorcycle assault group', 'Motorcycle assault group'],
     shape: 'moto',
     r: 7,
@@ -246,7 +254,8 @@ export const UNITS: Record<string, UnitDef> = {
     range: 70,
     dmg: 6,
     rof: 0.4,
-    targets: ['inf', 'struct'],
+    targets: ['inf', 'veh', 'struct'],
+    vsVehicle: 0.2,
     vsInf: 1.2,
     vsStruct: 0.2,
     troop: true,
@@ -394,6 +403,7 @@ export const UNITS: Record<string, UnitDef> = {
       'Purpose-built high-speed quad that rams or shoots drones. Patrols on its own. Drones are hard for other drones to hit, so Stings need numbers; easy prey for air defense.',
   },
   bomber: {
+    friendlyFire: true,
     label: ['Vampire heavy bomber (Baba Yaga)', 'Heavy bomber hexacopter'],
     minelayer: true,
     bombs: 2,
@@ -491,6 +501,8 @@ export const UNITS: Record<string, UnitDef> = {
 
   // ------------------------------------------------------------ Vehicles: built at the armor plant, run on supplies
   tank: {
+    aim: 0.1, // stabilised gun
+    friendlyFire: true,
     label: ['Main battle tank', 'Main battle tank'],
     shape: 'rect',
     r: 13,
@@ -508,14 +520,16 @@ export const UNITS: Record<string, UnitDef> = {
     dmg: 60,
     rof: 2.4,
     splash: 44,
-    targets: ['veh', 'struct'],
-    vsInf: 0.6,
+    // high-explosive rounds and the coaxial machine gun: it can take on troops too
+    targets: ['inf', 'veh', 'struct'],
+    vsInf: 1,
     vsVehicle: 1.4,
     vsStruct: 1.2,
     blurb:
       'Main gun aims at vehicles and buildings only, but every round splashes, so troops near the target get hit. Cannot engage drones. Seven FPVs kill it. Buy cages first.',
   },
   ifv: {
+    aim: 0.05,
     label: ['IFV', 'IFV'],
     shape: 'rrect',
     r: 11,
@@ -543,6 +557,7 @@ export const UNITS: Record<string, UnitDef> = {
       'Fast autocannon carrier. The vehicle that shoots at troops, and it can reach low-flying drones. Carries one squad inside: right-click it with infantry selected to board, U to dismount.',
   },
   aa: {
+    aim: -0.05, // an anti-aircraft gun laid on the ground
     label: ['Mobile air defense', 'Mobile air defense'],
     shape: 'cross',
     r: 11,
@@ -558,10 +573,14 @@ export const UNITS: Record<string, UnitDef> = {
     range: 240,
     dmg: 28,
     rof: 0.6,
-    targets: ['air'],
+    // the guns can be laid on the ground, weakly
+    targets: ['air', 'inf', 'veh', 'struct'],
+    vsInf: 0.4,
+    vsVehicle: 0.2,
+    vsStruct: 0.2,
     vsAirSmall: 0.9,
     vsAirLarge: 1.6,
-    blurb: 'Shoots down drones at range. Useless against ground targets.',
+    blurb: 'Shoots down drones at range. Its guns can be turned on the ground, but weakly.',
   },
   jammer: {
     label: ['EW jammer', 'EW jammer'],
@@ -580,6 +599,7 @@ export const UNITS: Record<string, UnitDef> = {
     blurb: 'Disrupts radio-controlled drones inside its radius until they fall. Cannot stop fiber-optic FPVs.',
   },
   ugv: {
+    aim: -0.05, // aimed over a video link
     label: ['Assault robot (Ratel)', 'Assault robot'],
     side: 0,
     shape: 'ugv',
@@ -627,6 +647,7 @@ export const UNITS: Record<string, UnitDef> = {
 
   // ------------------------------------------------------------ Artillery: built at the artillery depot, needs a spotter and shells
   howitzer: {
+    friendlyFire: true,
     label: ['Howitzer', 'Howitzer'],
     shape: 'pent',
     r: 11,
@@ -654,6 +675,7 @@ export const UNITS: Record<string, UnitDef> = {
       'Long range, slow reload, splash damage. Needs a recon drone to see its targets. Carries 12 shells: ammunition trucks and the artillery depot refill it. Park it in a wood: in the open a gun is seen from far off, every shot shows it to radar for six seconds, and drones hit it 45% harder. Shells splash friend and foe alike: keep your own troops out of the beaten zone. It cannot fire from under an anti-drone net; park it beside one, not inside.',
   },
   mlrs: {
+    friendlyFire: true,
     label: ['Rocket artillery', 'Rocket artillery'],
     shape: 'wedge',
     r: 12,
@@ -865,6 +887,9 @@ export const KITS: Record<
     blurb: 'Guided missiles: kills vehicles and cracks buildings from 160, slowly. Weak against troops.',
     weapon: {
       range: 160,
+      // a guided missile: accurate, but it needs room to arm
+      minRange: 50,
+      aim: 0.05,
       dmg: 34,
       rof: 3,
       targets: ['inf', 'veh', 'struct'],
@@ -879,35 +904,83 @@ export const KITS: Record<
     time: 10,
     research: 'aaKits',
     blurb:
-      'Machine guns and shoulder-fired missiles: shoots down low drones within 130. Little use against troops, none against armor.',
+      'Machine guns and shoulder-fired missiles: shoots down low drones within 130. Little use against troops, less against armor.',
     weapon: {
       lowAlt: true,
       range: 130,
       dmg: 16,
       rof: 0.35,
-      targets: ['inf', 'air'],
+      targets: ['inf', 'veh', 'struct', 'air'],
       vsInf: 0.25,
-      vsVehicle: 0,
-      vsStruct: 0,
+      vsVehicle: 0.2,
+      vsStruct: 0.2,
       vsAirSmall: 1.35,
       vsAirLarge: 0.5,
     },
   },
 };
+/** what a ground weapon not made for a kind of ground target does to it */
+export const GROUND_FLOOR = 0.2;
+/** every armed ground unit can fire at every kind of ground target: troops, vehicles and buildings */
+function reachGround(d: UnitDef): UnitDef {
+  if (d.air || !(d.dmg > 0) || !d.targets) return d;
+  const t = d.targets;
+  if (!t.includes('inf')) (t.push('inf'), (d.vsInf ??= GROUND_FLOOR));
+  if (!t.includes('veh')) (t.push('veh'), (d.vsVehicle ??= GROUND_FLOOR));
+  if (!t.includes('struct')) (t.push('struct'), (d.vsStruct ??= GROUND_FLOOR));
+  return d;
+}
+for (const d of Object.values(UNITS)) reachGround(d);
 const kitCache: Record<string, UnitDef> = {};
 /** a squad type's unit definition with a kit's weapons in place of its rifles */
 export function kitDef(type: string, kit: Kit): UnitDef {
   const base = UNITS[type];
   if (kit === 'rifle' || !KIT_TYPES.has(type)) return base;
   const key = type + ':' + kit;
-  return (kitCache[key] ||= {
+  return (kitCache[key] ||= reachGround({
     ...base,
     ...KITS[kit].weapon,
     label: [
       base.label[0] + ' (' + KITS[kit].label.toLowerCase() + ')',
       base.label[1] + ' (' + KITS[kit].label.toLowerCase() + ')',
     ],
-  });
+  }));
+}
+
+/**
+ * what a unit is good and bad against, in plain words, from the same numbers the fighting uses: a target kind it hits
+ * at x1.2 or more is good, x0.8 or less is bad, and kinds it cannot hit at all are bad too
+ */
+export function strengths(d: UnitDef): { good: string; bad: string } {
+  const t = d.targets || [];
+  if (!t.length || (!d.dmg && !d.kamikaze))
+    return {
+      good: d.jam
+        ? 'enemy drones: it jams them within ' + d.jam
+        : d.recon
+          ? 'spotting: your guns and drones hit what it sees'
+          : 'nothing: it does not fight',
+      bad: 'anything armed: it has no weapon, keep it out of fire',
+    };
+  const kinds: [string, TargetClass, number][] = [
+    ['troops', 'inf', d.vsInf || 1],
+    ['vehicles', 'veh', d.vsVehicle || 1],
+    ['buildings', 'struct', d.vsStruct || 1],
+    ['small drones', 'air', d.vsAirSmall || 1],
+    ['large aircraft', 'air', d.vsAirLarge || 1],
+  ];
+  const can = kinds.filter(k => t.includes(k[1]));
+  // the kinds it hits at full strength or better, the best first
+  const good = can
+    .filter(k => k[2] > 0.8)
+    .sort((a, b) => b[2] - a[2])
+    .map(k => k[0] + (k[2] !== 1 ? ' x' + k[2] : ''));
+  const bad = can.filter(k => k[2] <= 0.8).map(k => k[0] + ' x' + k[2]);
+  const cannot = kinds.filter(k => !t.includes(k[1])).map(k => k[0]);
+  if (t.includes('air') && d.lowAlt) bad.push('drones flying high (out of reach)');
+  if (d.minRange) bad.push('anything within ' + d.minRange);
+  if (cannot.length) bad.push('cannot hit ' + cannot.join(', '));
+  return { good: good.join(', ') || 'nothing in particular', bad: bad.join('; ') || 'nothing in particular' };
 }
 
 /** units are drawn this much larger than their simulation radius (visual only) */

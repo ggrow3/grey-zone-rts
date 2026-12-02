@@ -28,7 +28,7 @@ Ukraine is a choice of style and not of difficulty.
 ### Russia's supply line
 
 - **GZ-31-R1** (Event-driven) When a game starts, the game shall put 300 supplies in Ukraine's stock and 450 in Russia's.
-- **GZ-31-R2** (Ubiquitous) The game shall add 1.5 supplies a second to Ukraine's stock and 3 a second to Russia's from the headquarters kitchens.
+- **GZ-31-R2** (Ubiquitous) The game shall add 1.5 supplies a second to Ukraine's stock and 2.5 a second to Russia's from the headquarters kitchens.
 
 ### The computer opponent
 
@@ -44,7 +44,7 @@ Ukraine is a choice of style and not of difficulty.
 Run by `npm run spec:check` in `client/`:
 
 - A new game starts Ukraine with 300 supplies and Russia with 450 (GZ-31-R1).
-- With no squads or vehicles, Ukraine's stock grows by 15 in ten seconds and Russia's by 30 (GZ-31-R2).
+- With no squads or vehicles, Ukraine's stock grows by 15 in ten seconds and Russia's by 25 (GZ-31-R2).
 - A computer opponent with no supplies and 3000 funds buys two lots on one trade turn (GZ-31-R3).
 - A computer opponent held at an empty stock builds no heavy bomber in seven minutes, and one with 6 bombers and a
   full stock builds no seventh (GZ-31-R4).
@@ -58,3 +58,5 @@ Seen in the browser: the Supplies explainer when playing Russia, and the faction
 - Ukraine's assault robots still run on power, not supplies. That difference was looked at and left alone.
 - The balance runs are computer against computer at difficulty 0.95, 20 minutes at most, on kharkiv and sumy, seeds
   1 to 12. Before: Ukraine 8, Russia 2, 2 draws on seeds 1 to 6.
+- Later (with hit chance and the weapon rules of GZ-33) Russia won 14 of 24 games to Ukraine's 8 at 3 a second;
+  R2 was eased to 2.5.

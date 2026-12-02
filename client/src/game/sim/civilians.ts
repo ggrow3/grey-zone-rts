@@ -1,6 +1,6 @@
 // Morale, civilian traffic between the sites, Ukraine's international support, defections, and volunteers.
 import { UA, RU, UNITS } from '../data';
-import { dist, clamp } from '../dmath';
+import { dist, clamp, hyp, dcos, dsin } from '../dmath';
 import type { Unit, Struct } from '../types';
 import type { Game } from './game';
 import { IDLE, MOVE } from './orders';
@@ -66,6 +66,55 @@ export function spawnCivCar(g: Game, nation: number) {
   g.units.push(u);
 }
 
+/** where a car parks at a site: just outside the building, on dry ground */
+function parkingSpot(g: Game, s: Struct): { x: number; y: number } {
+  for (let k = 0; k < 6; k++) {
+    const a = g.rng.next() * Math.PI * 2,
+      r = s.r + 12 + g.rng.next() * 16,
+      p = { x: s.x + dcos(a) * r, y: s.y + dsin(a) * r };
+    if (!g.terrain.inWater(p.x, p.y)) return p;
+  }
+  return { x: s.x, y: s.y + s.r + 14 };
+}
+
+/** a car's drive to a site: along the roads when they are not much longer, else across country */
+function driveTo(g: Game, u: Unit, s: Struct) {
+  u.dest = s;
+  const p = parkingSpot(g, s);
+  u.order = MOVE(p.x, p.y);
+  planRoute(g, u, p.x, p.y, CAR.roadSlack);
+}
+
+/** another way there: by the road junction nearest a point off to one side of the straight line */
+function reroute(g: Game, u: Unit) {
+  const T = g.terrain;
+  if (!T.roadNodes.length) return;
+  const dx = u.order.x - u.x,
+    dy = u.order.y - u.y,
+    L = hyp(dx, dy) || 1,
+    side = g.rng.next() < 0.5 ? 1 : -1,
+    off = { x: u.x + dx / 2 + (-dy / L) * side * CAR.detour, y: u.y + dy / 2 + (dx / L) * side * CAR.detour };
+  let wp = T.roadNodes[0],
+    bd = Infinity;
+  for (const n of T.roadNodes) {
+    const d = hyp(n.x - off.x, n.y - off.y);
+    if (d < bd) {
+      bd = d;
+      wp = n;
+    }
+  }
+  const goal = { x: u.order.x, y: u.order.y };
+  planRoute(g, u, wp.x, wp.y, CAR.roadSlack);
+  const first = (u.path || []).concat([{ x: wp.x, y: wp.y }]);
+  planRoute(g, u, goal.x, goal.y, CAR.roadSlack);
+  // the route from the junction on is planned from where the car is now: good enough, the path is re-planned on arrival
+  u.path = first.concat(u.path || []);
+}
+
+/** how cars drive: how much longer the road may be than going straight, how far to the side a new route goes, and how
+ * many stalls in a row turn a car round (another site) or send it off the map */
+const CAR = { roadSlack: 1.8, detour: 220, giveUp: 3, leave: 6 };
+
 export function updateCivCar(g: Game, u: Unit, dt: number) {
   if (u.waitT! > 0) {
     u.waitT! -= dt;
@@ -78,14 +127,20 @@ export function updateCivCar(g: Game, u: Unit, dt: number) {
       u.waitT = 5;
       return;
     }
-    const d = g.rng.pick(sites);
-    u.dest = d;
-    u.order = MOVE(d.x + g.rand(-30, 30), d.y + g.rand(-30, 30));
-    planRoute(g, u, u.order.x, u.order.y);
+    driveTo(g, u, g.rng.pick(sites));
   }
-  stepMove(g, u, u.order.x, u.order.y, dt);
-  if (dist(u, u.order) < 8) {
+  // stuck: first try another way, then another site; a car that cannot get anywhere drives off the map
+  if (stepMove(g, u, u.order.x, u.order.y, dt) === 'stalled') {
+    u.stuckN = (u.stuckN || 0) + 1;
+    if (u.stuckN >= CAR.leave) return killUnit(g, u, true);
+    if (u.stuckN >= CAR.giveUp) {
+      const sites = civSites(g, u.nation!).filter(sx => sx !== u.dest && dist(sx, u) > 60);
+      if (sites.length) driveTo(g, u, g.rng.pick(sites));
+    } else reroute(g, u);
+  }
+  if (dist(u, u.order) < 10) {
     u.dest = null;
+    u.stuckN = 0;
     u.waitT = g.rand(3, 9);
   }
 }

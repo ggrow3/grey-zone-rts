@@ -11,6 +11,7 @@
 //   * nothing may branch on which side the local player is; the sim does not know
 //   * cosmetics (barks, callsigns) use plain counters so they never touch the RNG
 import {
+  ACCURACY,
   HEIGHT,
   UA,
   RU,
@@ -47,6 +48,7 @@ import type { WorldMap } from '../map';
 import { mapById } from '../maps';
 import { Rng } from '../rng';
 import { hyp, dist, clamp, dsin, dcos } from '../dmath';
+import { rankOf } from './entity';
 import { getTerrain, Terrain } from '../terrain';
 import type {
   Unit,
@@ -1172,12 +1174,30 @@ export class Game {
   heightSight(lvl: number): number {
     return lvl === 2 ? HEIGHT.sightHigh : lvl === 0 ? HEIGHT.sightLow : 1;
   }
-  /** direct fire from higher ground hits harder, from lower ground softer; nothing changes for drones */
-  slopeMul(src: Unit, t: Entity): number {
-    if (src.def.air || (t.isUnit && (t as Unit).def.air)) return 1;
+  /** what a hill does to the aim: + firing from a hill at something off it, - firing up at a hill; nothing for drones */
+  slopeAim(src: Unit, t: Entity): number {
+    if (src.def.air || (t.isUnit && (t as Unit).def.air)) return 0;
     const a = this.terrain.levelAt(src.x, src.y),
       b = this.terrain.levelAt(t.x, t.y);
-    return a > b ? HEIGHT.downhill : a < b ? HEIGHT.uphill : 1;
+    return a === 2 && b < 2 ? ACCURACY.slope : b === 2 && a < 2 ? -ACCURACY.slope : 0;
+  }
+  /** this weapon's blast hurts its own side too */
+  hurtsFriends(d: UnitDef): boolean {
+    return !!(d.indirect || d.friendlyFire);
+  }
+  /** game time of each side's last friendly-fire warning */
+  ffWarnAt = [-99, -99];
+  /** the chance that a direct-fire shot from `src` hits `t` on the ground: range, the slope, a moving target, veterancy */
+  hitChance(src: Unit, t: Entity): number {
+    if (t.isStruct) return ACCURACY.struct;
+    const reach = Math.max(1, this.rangeOf(src)),
+      k = clamp((hyp(t.x - src.x, t.y - src.y) / reach - 0.5) / 0.5, 0, 1);
+    let p = ACCURACY.near - (ACCURACY.near - ACCURACY.far) * k;
+    p += this.slopeAim(src, t);
+    const tu = t as Unit;
+    if (tu.isUnit && tu.order && tu.order.kind === 'move' && !(tu.bogT && tu.bogT > 0)) p -= ACCURACY.moving;
+    p += ACCURACY.rank * rankOf(src) + (src.def.aim || 0);
+    return clamp(p, ACCURACY.min, ACCURACY.max);
   }
   canSee(src: Unit, t: Entity): boolean {
     return !!t.isStruct || t.seenBy[src.team];
