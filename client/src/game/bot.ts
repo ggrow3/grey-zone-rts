@@ -1,9 +1,10 @@
 // The computer opponent. Team-parametric; uses the game's seeded RNG so it is deterministic.
-import { UA, RU, UNITS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD } from './data';
+import { UA, RU, UNITS, STRUCTS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD } from './data';
 import { dist } from './dmath';
 import type { Game } from './sim';
 import { MOVE, ATTACK } from './sim';
 import { planRoute } from './sim/movement';
+import { embark, freeSeats } from './sim/transport';
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
@@ -221,7 +222,7 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
         const rng = g.rangeOf(u),
           minR = u.def.minRange || 0;
         const known = g.structs
-          .filter(st => st.team === E && !st.dead)
+          .filter(st => st.team === E && !st.dead && st.known[T])
           .map(st => ({ x: st.x, y: st.y, w: st.type === 'pump' ? 3 : st.type === 'hq' ? 2 : 1 }))
           .concat(g.depots.filter(dp => dp.owner === E).map(dp => ({ x: dp.x, y: dp.y, w: 2 })))
           // counter-battery: enemy guns caught firing by radar
@@ -367,6 +368,61 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   }
   // attack drones ride with the squads: idle ones stow between sorties, and a squad launches its load
   // when it meets the enemy or comes under fire
+  // a minefield on the road in front of a town it holds, laid by a bomber drone that has nothing else to do
+  bot.mineT = (bot.mineT === undefined ? 120 : bot.mineT) - dt;
+  if (bot.mineT <= 0 && !g.botPassive) {
+    bot.mineT = 75 * (bot.traits?.tempo ?? 1);
+    const layer = g.units.find(
+      u =>
+        !u.dead &&
+        u.team === T &&
+        u.def.minelayer &&
+        !u.landed &&
+        !u.grounded &&
+        !u.layAt &&
+        (u.layT || 0) <= 0 &&
+        u.order.kind === 'idle' &&
+        !u.target
+    );
+    const enemyHq = g.hq(E);
+    if (layer && enemyHq && g.funds[T] >= 500) {
+      // the held town nearest the enemy: the road out of it on the enemy's side
+      const towns = g.depots.filter(d => d.owner === T).sort((a, b) => dist(a, enemyHq) - dist(b, enemyHq));
+      for (const d of towns) {
+        const dd = dist(d, enemyHq) || 1,
+          px = d.x + ((enemyHq.x - d.x) / dd) * 190,
+          py = d.y + ((enemyHq.y - d.y) / dd) * 190;
+        const rh = g.terrain.nearestRoad(px, py);
+        const at = rh && rh.d < 140 ? { x: rh.px, y: rh.py } : { x: px, y: py };
+        if (dist(layer, at) > 700) continue;
+        g.apply(T, { kind: 'mine', ids: [layer.id], x: at.x, y: at.y });
+        if (layer.layAt) break;
+      }
+    }
+  }
+  // a derrick on a gas site it holds, a silo on a wheat field: one at a time, when there is money to spare
+  bot.siteT = (bot.siteT === undefined ? 150 : bot.siteT) - dt;
+  if (bot.siteT <= 0) {
+    bot.siteT = 60;
+    for (const rs of g.resources) {
+      if (rs.owner !== T || !rs.kind || rs.burnT > 0) continue;
+      const type = rs.kind === 'gas' ? 'derrick' : 'silo';
+      if (g.funds[T] < STRUCTS[type].cost + 400) continue;
+      // beside the site, on the side away from the enemy first
+      const away = T === UA ? 1 : -1;
+      const spots = [
+        { x: rs.x, y: rs.y + away * (rs.r + 20) },
+        { x: rs.x + rs.r + 20, y: rs.y },
+        { x: rs.x - rs.r - 20, y: rs.y },
+        { x: rs.x, y: rs.y - away * (rs.r + 20) },
+      ];
+      const at = spots.find(p => !g.placementError(T, type, p.x, p.y));
+      if (at) {
+        g.apply(T, { kind: 'place', type, x: at.x, y: at.y });
+        break;
+      }
+    }
+  }
   bot.carryT = (bot.carryT === undefined ? 20 : bot.carryT) - dt;
   if (bot.carryT <= 0) {
     bot.carryT = 4;
@@ -386,10 +442,24 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
       const contact =
         s.hp < s.def.hp * 0.9 ||
         g.units.some(e => e.team === E && !e.dead && e.seenBy[T] && !e.def.air && dist(e, s) < 450) ||
-        g.structs.some(st => st.team === E && !st.dead && dist(st, s) < 450);
+        g.structs.some(st => st.team === E && !st.dead && st.known[T] && !st.def.mine && dist(st, s) < 450);
       if (contact) launch.push(s.id);
     }
     if (launch.length) g.apply(T, { kind: 'launch', ids: launch });
+    // squads get out of their IFVs on contact, when the vehicle is hurt, or when it has arrived
+    const unload: number[] = [];
+    for (const v of g.units) {
+      if (v.dead || v.team !== T || !v.riders) continue;
+      const contact =
+        v.hp < v.def.hp * 0.75 ||
+        v.order.kind === 'idle' ||
+        g.units.some(e => e.team === E && !e.dead && e.seenBy[T] && !e.def.air && dist(e, v) < 320) ||
+        g.structs.some(
+          st => st.team === E && !st.dead && st.known[T] && !st.def.trench && !st.def.mine && dist(st, v) < 320
+        );
+      if (contact) unload.push(v.id);
+    }
+    if (unload.length) g.apply(T, { kind: 'unload', ids: unload });
   }
   // squads take on extra operators when people are spare, so more drones can fly
   bot.opsT = (bot.opsT === undefined ? 40 : bot.opsT) - dt;
@@ -406,11 +476,20 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   bot.strikeT = (bot.strikeT === undefined ? 90 : bot.strikeT) - dt;
   if (bot.strikeT <= 0 && !g.botPassive) {
     bot.strikeT = (T === RU ? g.rand(60, 90) : g.rand(110, 150)) * tr.tempo;
-    const enemyStructs = g.structs.filter(s => !s.dead && s.team === E);
+    const enemyStructs = g.structs.filter(s => !s.dead && s.team === E && s.known[T]);
     if (g.funds[T] >= 800 && g.kabT[T] <= 0) {
       const trenches = enemyStructs.filter(s => s.def.trench),
-        pool = trenches.length ? trenches : enemyStructs.filter(s => !s.def.trench);
-      if (pool.length) {
+        pool = trenches.length ? trenches : enemyStructs.filter(s => !s.def.trench && !s.def.mine);
+      // now and then, and whenever there is nothing better, the bomb goes on a bridge behind the enemy's forward town
+      const enemyHq = g.hq(E);
+      const span =
+        enemyHq && (!pool.length || g.rng.next() < 0.25)
+          ? g.bridges
+              .filter(b => !b.down && dist(b, enemyHq) < 1100 && dist(b, enemyHq) > 250)
+              .sort((a, b) => dist(a, bot.staging) - dist(b, bot.staging))[0]
+          : undefined;
+      if (span) g.apply(T, { kind: 'kab', x: span.x, y: span.y });
+      else if (pool.length) {
         pool.sort((a, b) => dist(a, bot.staging) - dist(b, bot.staging));
         const t = pool[0];
         g.apply(T, { kind: 'kab', x: t.x, y: t.y });
@@ -420,7 +499,11 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
       const prio = ['powerPlant', 'power', 'droneWorks', 'artyDepot', 'armorPlant'];
       const targets = g.structs
         .filter(
-          s => !s.dead && (s.team === E || (s.civ && s.nation === E && s.type === 'power')) && prio.includes(s.type)
+          s =>
+            !s.dead &&
+            s.known[T] &&
+            (s.team === E || (s.civ && s.nation === E && s.type === 'power')) &&
+            prio.includes(s.type)
         )
         .sort((a, b) => prio.indexOf(a.type) - prio.indexOf(b.type));
       if (targets.length) g.apply(RU, { kind: 'iskander', targetId: targets[0].id });
@@ -496,8 +579,12 @@ function botSpend(g: Game, bot: Bot) {
     eGuns = seen.filter(u => u.def.indirect).length,
     eAA = seen.filter(u => u.def.targets && u.def.targets.includes('air') && !u.def.air).length,
     eJam = seen.filter(u => u.def.jam).length,
-    eNets = g.structs.filter(st => st.team === E && !st.dead && (st.type === 'net' || st.type === 'netLine')).length,
-    eGrid = g.structs.some(st => st.team === E && !st.dead && (st.type === 'powerPlant' || st.type === 'pump'));
+    eNets = g.structs.filter(
+      st => st.team === E && !st.dead && st.known[T] && (st.type === 'net' || st.type === 'netLine')
+    ).length,
+    eGrid = g.structs.some(
+      st => st.team === E && !st.dead && st.known[T] && (st.type === 'powerPlant' || st.type === 'pump')
+    );
   const mine = g.units.filter(u => u.team === T && !u.dead);
   const recon = mine.filter(u => u.def.recon).length,
     myGuns = mine.filter(u => u.def.indirect).length,
@@ -505,7 +592,7 @@ function botSpend(g: Game, bot: Bot) {
     myAA = mine.filter(u => u.type === 'aa').length,
     myInt = mine.filter(u => u.type === 'interceptor').length;
   const enemyEW =
-    g.structs.some(st => st.team === E && !st.dead && st.build >= 1 && st.def.jam) ||
+    g.structs.some(st => st.team === E && !st.dead && st.known[T] && st.build >= 1 && st.def.jam) ||
     g.units.some(u => u.team === E && !u.dead && u.def.jam);
   const autonomous = !g.needsOperator(UNITS.fpv, T);
   const slots = autonomous ? 99 : g.freeSlots(T),
@@ -607,7 +694,7 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
     target = contested[i];
     name = contested[i].name;
   } else {
-    const es = g.structs.filter(s => s.team === E && !s.dead);
+    const es = g.structs.filter(s => s.team === E && !s.dead && s.known[T]);
     if (!es.length) return;
     es.sort((a, b) => dist(a, bot.staging) - dist(b, bot.staging));
     target = es[0];
@@ -622,6 +709,36 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
     u.target = null;
     planRoute(g, u, u.order.x, u.order.y);
     if (u.def.troop && u.type !== 'fireGroup') u.mode = badLight ? 'creep' : 'march';
+  }
+  // one howitzer in range lays smoke short of the objective, on the column's side of it
+  const gun = g.units.find(
+    u =>
+      !u.dead &&
+      u.team === T &&
+      u.def.indirect &&
+      !u.def.salvo &&
+      (u.ammo || 0) >= 3 &&
+      u.order.kind !== 'bombard' &&
+      dist(u, target!) <= g.rangeOf(u) - 60 &&
+      dist(u, target!) >= (u.def.minRange || 0) + 160
+  );
+  if (gun && group.some(u => u.def.troop)) {
+    const dd = dist(bot.staging, target) || 1,
+      k = Math.min(1, 150 / dd);
+    g.apply(T, {
+      kind: 'smoke',
+      ids: [gun.id],
+      x: target.x + (bot.staging.x - target.x) * k,
+      y: target.y + (bot.staging.y - target.y) * k,
+    });
+  }
+  // a squad standing beside an IFV of the column rides in it
+  for (const v of group) {
+    if (!v.def.seats || v.dead) continue;
+    for (const s of group) {
+      if (freeSeats(g, v) <= 0) break;
+      if (s.def.troop && !s.dead && !s.aboard && !s.shaken && dist(s, v) < 160) embark(s, v);
+    }
   }
   bot.warnT = 6;
   bot.warnName = name;

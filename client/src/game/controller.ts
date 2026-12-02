@@ -27,10 +27,17 @@ export class Controller {
   view: View;
   formationType: FormationType = 'wedge';
   groups: Record<string, Unit[]> = {};
+  /** camera spots saved on F1 to F4 */
+  camSpots: Record<string, { x: number; y: number; z: number }> = {};
+  /** the group last recalled and when, so a second tap can jump the camera to it */
+  private lastGroup = '';
+  private lastGroupAt = 0;
   keys: Record<string, boolean> = {};
   cmdTab: 'build' | 'procure' | 'market' = 'build';
   /** next left click on the map picks the strike point (glide bomb) or the enemy building (missile) */
   strikeMode: 'kab' | 'iskander' | null = null;
+  /** next left click is the far end of a patrol (X) */
+  patrolMode = false;
   /** watching two bots: selection and camera work, orders are dropped */
   spectator = false;
   /** next left click is an attack-move destination (Q) */
@@ -71,6 +78,8 @@ export class Controller {
       placing: null,
       mouse: { x: 0, y: 0, inside: false },
       bombardMode: false,
+      smokeMode: false,
+      mineMode: false,
       drag: null,
       marker: null,
       pilot: null,
@@ -93,6 +102,7 @@ export class Controller {
   }
   /** what a teammate holds never enters the selection; told only when nothing else was picked */
   set selection(v: Entity[]) {
+    v = v.filter(e => !(e.isUnit && e.aboard));
     const free = v.filter(e => !holderOf(this.view, e));
     if (!free.length && v.length) this.onMessage(this.heldText(v));
     this.view.selection = free;
@@ -244,7 +254,9 @@ export class Controller {
     // a teammate who selected the same thing in the same instant and was first keeps it
     const lost = this.view.selection.filter(e => !e.dead && holderOf(this.view, e));
     if (lost.length) this.onMessage(this.heldText(lost));
-    this.view.selection = this.view.selection.filter(e => !e.dead && !holderOf(this.view, e));
+    this.view.selection = this.view.selection.filter(
+      e => !e.dead && !holderOf(this.view, e) && !(e.isUnit && e.aboard)
+    );
     if (this.view.selection.length !== before) this.onSelectionChange();
     this.syncClaim();
     for (const k in this.groups) this.groups[k] = this.groups[k].filter(u => !u.dead);
@@ -421,9 +433,29 @@ export class Controller {
         this.bombardAt(w.x, w.y);
         return;
       }
+      if (this.view.smokeMode) {
+        this.view.smokeMode = false;
+        this.smokeAt(w.x, w.y);
+        this.onSelectionChange();
+        return;
+      }
+      if (this.view.mineMode) {
+        this.view.mineMode = false;
+        const bombers = this.selUnits().filter(u => u.def.minelayer);
+        if (bombers.length) this.submit({ kind: 'mine', ids: this.ids(bombers), x: w.x, y: w.y });
+        this.onSelectionChange();
+        return;
+      }
       if (this.amoveMode) {
         this.amoveMode = false;
         this.attackMove(w.x, w.y, shift);
+        this.onSelectionChange();
+        return;
+      }
+      if (this.patrolMode) {
+        // Shift keeps the mode on, so a round of several points can be clicked out
+        this.patrolMode = shift;
+        this.patrolTo(w.x, w.y, shift);
         this.onSelectionChange();
         return;
       }
@@ -472,7 +504,8 @@ export class Controller {
   mouseLeave() {
     this.view.mouse.inside = false;
   }
-  doubleClick(px: number, py: number) {
+  /** `everywhere` (Ctrl held): every unit of the type on the whole map, not only those on screen */
+  doubleClick(px: number, py: number, everywhere = false) {
     if (this.view.pilot) return;
     const w = this.toWorld(px, py),
       { cam, vw, vh } = this.view,
@@ -487,7 +520,7 @@ export class Controller {
     let hit: Unit | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.def.auto) {
+      if (u.team === PL && !u.dead && !u.aboard && !u.def.auto) {
         const dd = dist(parallaxOf(u, this.view), w) + (u.def.air ? 3 : 0);
         if (dd <= drawR(u.def) + 8 && dd < bd) {
           bd = dd;
@@ -499,7 +532,8 @@ export class Controller {
         u.team === PL &&
         !u.dead &&
         !u.def.auto &&
-        onScreen(u) &&
+        !u.carriedBy &&
+        ((everywhere && !!hit) || onScreen(u)) &&
         (hit ? u.type === hit.type : u.def.air) &&
         !holderOf(this.view, u)
     );
@@ -508,8 +542,48 @@ export class Controller {
     this.selection = g.expandSwarms(picked);
     this.view.drag = null;
     this.onMessage(
-      picked.length + ' ' + (hit ? UNITS[hit.type].label[PL] : 'drone') + (picked.length > 1 ? 's' : '') + ' selected'
+      picked.length +
+        ' ' +
+        (hit ? UNITS[hit.type].label[PL] : 'drone') +
+        (picked.length > 1 ? 's' : '') +
+        ' selected' +
+        (everywhere && hit ? ' across the map' : '')
     );
+  }
+  /** `: everything of yours that takes orders, wherever it is */
+  selectArmy() {
+    if (this.view.pilot) return;
+    const all = this.game.units.filter(
+      u => u.team === this.team && !u.dead && !u.def.auto && !u.carriedBy && !u.aboard && !holderOf(this.view, u)
+    );
+    if (!all.length) return this.onMessage('Nothing to select');
+    this.selection = all;
+    this.onMessage('Whole army selected: ' + all.length + ' units');
+  }
+  /** a digit: recall the group; the same digit again within a moment moves the camera to it */
+  private recallGroup(k: string) {
+    const list = (this.groups[k] || []).filter(u => !u.dead);
+    if (!list.length) return;
+    const now = performance.now();
+    if (this.lastGroup === k && now - this.lastGroupAt < 400) {
+      this.centerOn(list.reduce((a, u) => a + u.x, 0) / list.length, list.reduce((a, u) => a + u.y, 0) / list.length);
+    }
+    this.lastGroup = k;
+    this.lastGroupAt = now;
+    this.selection = list;
+  }
+  /** F1 to F4 go to a saved camera spot; with Shift they save the present one */
+  private camSpot(k: string, save: boolean) {
+    const { cam, vw, vh } = this.view;
+    if (save) {
+      this.camSpots[k] = { x: cam.x + vw / (2 * cam.z), y: cam.y + vh / (2 * cam.z), z: cam.z };
+      return this.onMessage('Camera spot ' + k + ' saved');
+    }
+    const s = this.camSpots[k];
+    if (!s) return this.onMessage('No camera spot on ' + k + ' yet: Shift+' + k + ' saves this view');
+    if (this.view.pilot) return;
+    cam.z = s.z;
+    this.centerOn(s.x, s.y);
   }
   contextMenu(px: number, py: number, ctrl: boolean, shift = false) {
     if (this.view.pilot) {
@@ -532,8 +606,19 @@ export class Controller {
       this.onSelectionChange();
       return;
     }
+    if (this.patrolMode) {
+      this.patrolMode = false;
+      this.onSelectionChange();
+      return;
+    }
     if (this.view.placing) {
       this.view.placing = null;
+      this.onSelectionChange();
+      return;
+    }
+    if (this.view.smokeMode || this.view.mineMode) {
+      this.view.smokeMode = false;
+      this.view.mineMode = false;
       this.onSelectionChange();
       return;
     }
@@ -565,7 +650,7 @@ export class Controller {
     let best: Entity | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.def.auto) {
+      if (u.team === PL && !u.dead && !u.aboard && !u.def.auto) {
         const dd = dist(parallaxOf(u, this.view), { x, y }) + (u.def.air ? 3 : 0);
         if (dd <= drawR(u.def) + 5 && dd < bd) {
           bd = dd;
@@ -594,7 +679,7 @@ export class Controller {
     const g = this.game,
       PL = this.team;
     const found = g.units.filter(
-      u => u.team === PL && !u.dead && !u.def.auto && u.x >= x0 && u.x <= x1 && u.y >= y0 && u.y <= y1
+      u => u.team === PL && !u.dead && !u.aboard && !u.def.auto && u.x >= x0 && u.x <= x1 && u.y >= y0 && u.y <= y1
     );
     let sel: Entity[];
     if (!found.length && !shift) sel = [];
@@ -612,14 +697,15 @@ export class Controller {
     let best: Entity | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === EN && !u.dead && u.seenBy[PL]) {
+      if (u.team === EN && !u.dead && !u.aboard && u.seenBy[PL]) {
         const dd = dist(parallaxOf(u, this.view), { x, y });
         if (dd <= drawR(u.def) + 7 && dd < bd) {
           bd = dd;
           best = u;
         }
       }
-    if (!best) for (const s of g.structs) if (s.team === EN && !s.dead && dist(s, { x, y }) <= s.r + 4) best = s;
+    if (!best)
+      for (const s of g.structs) if (s.team === EN && !s.dead && s.known[PL] && dist(s, { x, y }) <= s.r + 4) best = s;
     return best;
   }
   selUnits(): Unit[] {
@@ -653,7 +739,67 @@ export class Controller {
       this.submit({ kind: 'attack', ids: this.ids(units), targetId: enemy.id });
       return;
     }
+    // one of your own under the click: stay with it (a column to escort, a building to guard)
+    const own = this.findOwnAt(x, y, units);
+    // a vehicle with seats, and squads selected: they get in; anything else selected follows it
+    if (own && own.isUnit && own.def.seats && units.some(u => u.def.troop)) {
+      const squads = units.filter(u => u.def.troop),
+        rest = units.filter(u => !u.def.troop);
+      this.submit({ kind: 'board', ids: this.ids(squads), targetId: own.id });
+      if (rest.length) this.submit({ kind: 'follow', ids: this.ids(rest), targetId: own.id });
+      this.onMessage('Boarding the ' + own.def.label[own.team] + ': U with the vehicle selected to dismount');
+      return;
+    }
+    if (own) {
+      this.submit({ kind: 'follow', ids: this.ids(units), targetId: own.id });
+      this.onMessage(
+        (own.isStruct ? 'Guarding the ' : 'Following the ') + (own.isUnit ? own.def.label[own.team] : own.def.label)
+      );
+      return;
+    }
     this.submit({ kind: 'move', ids: this.ids(units), x, y, formation: this.formationType });
+  }
+  /** one of the player's own units (trucks too) or buildings under a map point, other than the units given */
+  findOwnAt(x: number, y: number, except: Unit[]): Entity | null {
+    const g = this.game,
+      PL = this.team;
+    let best: Entity | null = null,
+      bd = Infinity;
+    for (const u of g.units)
+      if (u.team === PL && !u.dead && !u.carriedBy && !u.aboard && !except.includes(u)) {
+        const dd = dist(parallaxOf(u, this.view), { x, y });
+        if (dd <= drawR(u.def) + 3 && dd < bd) {
+          bd = dd;
+          best = u;
+        }
+      }
+    if (!best)
+      for (const s of g.structs)
+        if (s.team === PL && !s.dead && !s.def.trench && !s.def.mine && dist(s, { x, y }) <= s.r) best = s;
+    return best;
+  }
+  /** U: the squads riding in the selected vehicles get out */
+  unloadSelected() {
+    const carriers = this.selUnits().filter(u => u.def.seats);
+    if (!carriers.length) return this.onMessage('Select a vehicle that carries a squad first');
+    if (!carriers.some(u => u.riders)) return this.onMessage('Nobody aboard to dismount');
+    this.submit({ kind: 'unload', ids: this.ids(carriers) });
+  }
+  /** X: the next click is the far end of a patrol */
+  startPatrol() {
+    if (!this.selUnits().length) return this.onMessage('Select units first');
+    this.patrolMode = !this.patrolMode;
+    this.amoveMode = false;
+    this.view.bombardMode = false;
+    this.strikeMode = null;
+    if (this.patrolMode)
+      this.onMessage('Patrol: click the far point. Shift-click adds more points. Right-click or Esc to cancel.');
+    this.onSelectionChange();
+  }
+  patrolTo(x: number, y: number, queue = false) {
+    const units = this.selUnits();
+    if (!units.length) return;
+    this.submit({ kind: 'patrol', ids: this.ids(units), x, y, queue });
   }
   bombardAt(x: number, y: number) {
     const arty = this.selUnits().filter(e => e.def.indirect);
@@ -690,6 +836,7 @@ export class Controller {
     const units = this.selUnits().filter(u => u.def.dmg > 0 || u.def.kamikaze);
     if (!units.length) return this.onMessage('Select units that can shoot first');
     this.amoveMode = !this.amoveMode;
+    this.patrolMode = false;
     this.view.bombardMode = false;
     this.strikeMode = null;
     if (this.amoveMode)
@@ -742,8 +889,45 @@ export class Controller {
     this.centerOn(a.x, a.y);
     this.onMessage(a.text);
   }
+  /** H: selected squads lay a minefield where they stand; for selected bomber drones the next click is the place */
+  layMines() {
+    const sel = this.selUnits(),
+      squads = sel.filter(u => u.def.troop),
+      bombers = sel.filter(u => u.def.minelayer);
+    if (!squads.length && !bombers.length)
+      return this.onMessage('Select an infantry squad to lay a minefield where it stands, or a heavy bomber drone');
+    if (squads.length) this.submit({ kind: 'mine', ids: this.ids(squads) });
+    if (bombers.length) {
+      this.view.mineMode = !this.view.mineMode;
+      this.view.smokeMode = false;
+      this.view.bombardMode = false;
+      this.amoveMode = false;
+      this.patrolMode = false;
+      if (this.view.mineMode) this.onMessage('Minefield: click where the bomber should lay it.');
+    }
+    this.onSelectionChange();
+  }
+  /** J: the next click is where the selected howitzers each put one smoke round */
+  startSmoke() {
+    const guns = this.selUnits().filter(u => u.def.indirect && !u.def.salvo);
+    if (!guns.length) return this.onMessage('Select howitzers first: only they carry smoke');
+    this.view.smokeMode = !this.view.smokeMode;
+    this.view.bombardMode = false;
+    this.amoveMode = false;
+    this.patrolMode = false;
+    this.strikeMode = null;
+    if (this.view.smokeMode)
+      this.onMessage('Smoke: click where the cloud should be. It hides whoever is inside for half a minute.');
+    this.onSelectionChange();
+  }
+  smokeAt(x: number, y: number) {
+    const guns = this.selUnits().filter(u => u.def.indirect && !u.def.salvo);
+    if (!guns.length) return this.onMessage('Select howitzers first: only they carry smoke');
+    this.submit({ kind: 'smoke', ids: this.ids(guns), x, y });
+  }
   startBombard() {
     if (this.selUnits().some(u => u.def.indirect)) {
+      this.view.smokeMode = false;
       this.view.bombardMode = true;
       this.onMessage('Click where the guns should fire. Right-click or Esc to cancel.');
     }
@@ -822,8 +1006,11 @@ export class Controller {
     if (e.code === 'Escape') {
       if (v.pilot) this.releasePilot('Sticks handed back');
       else if (this.amoveMode) this.amoveMode = false;
+      else if (this.patrolMode) this.patrolMode = false;
       else if (this.strikeMode) this.strikeMode = null;
       else if (v.bombardMode) v.bombardMode = false;
+      else if (v.smokeMode) v.smokeMode = false;
+      else if (v.mineMode) v.mineMode = false;
       else if (v.placing) v.placing = null;
       else this.view.selection = [];
       this.onSelectionChange();
@@ -863,13 +1050,23 @@ export class Controller {
     else if (e.code === 'KeyE' && !this.selFactories().length) {
       if (this.selUnits().some(x => x.def.troop)) this.digIn();
     } else if (e.code === 'KeyB' && !this.selFactories().length) this.startBombard();
-    else if (/^Digit[1-5]$/.test(e.code)) {
+    else if (e.code === 'KeyX' && !this.selFactories().length) this.startPatrol();
+    else if (e.code === 'KeyU' && !this.selFactories().length) this.unloadSelected();
+    else if (e.code === 'KeyJ' && !this.selFactories().length) this.startSmoke();
+    else if (e.code === 'KeyH' && !this.selFactories().length) this.layMines();
+    else if (e.code === 'Backquote') {
+      this.selectArmy();
+      return true;
+    } else if (/^F[1-4]$/.test(e.code)) {
+      this.camSpot(e.code, e.shiftKey);
+      return true;
+    } else if (/^Digit[0-9]$/.test(e.code)) {
       const k = e.code.slice(5);
       if (e.ctrlKey || e.shiftKey) {
         this.groups[k] = this.selUnits();
-        this.onMessage('Group ' + k + ' set');
+        this.onMessage('Group ' + k + ' set: ' + this.groups[k].length + ' units');
         return true;
-      } else if (this.groups[k] && this.groups[k].length) this.selection = this.groups[k].filter(u => !u.dead);
+      } else this.recallGroup(k);
     } else {
       const idx = HOTKEYS.indexOf(e.key.toUpperCase());
       if (idx >= 0) {

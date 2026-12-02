@@ -18,8 +18,10 @@ import {
   CIV_TYPES,
   UPGRADES,
   FUEL_USERS,
-  TRUCK_LOAD,
-  TRUCK_PERIOD,
+  TOWN,
+  SITE_BOOST,
+  SMOKE,
+  BRIDGE,
   TOWN_BUILD_RADIUS,
   BUILD_RADIUS,
   AUTO_SMALL,
@@ -67,15 +69,23 @@ import type {
   Command,
   Track,
   Poi,
+  Wreck,
+  Smoke,
+  Ghost,
+  Bridge,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
 import { IDLE } from './orders';
 import { applyCommand } from './commands';
 import { updatePois } from './sharing';
+import { updateWrecks } from './salvage';
+import { updateMines } from './mines';
+import { makeBridges, updateBridges } from './bridges';
+import type { BridgeState } from '../terrain';
 import { setup } from './setup';
 import { updateWeather } from './weather';
-import { computeVision, updateKillZone } from './vision';
+import { computeVision, updateKillZone, updateKnown } from './vision';
 import { powerReach, updatePower, updateSupply } from './economy';
 import { updateHold, updateMissions } from './goals';
 import { updateFood } from './food';
@@ -106,6 +116,11 @@ export interface GameOptions {
   scenario?: (g: Game) => void;
   /** skirmish starting conditions: night, winter, or a Russian rush */
   start?: string;
+  /**
+   * every building is known to both sides from the start, as in the teaching levels; left out or false, an enemy
+   * building must be seen once before it is known
+   */
+  scouted?: boolean;
 }
 
 /** seconds between two shouts of the same kind from the same side */
@@ -257,6 +272,9 @@ export class Game {
     /** points: kills and captures scaled by what the target cost, civilian harm taken away */
     score: [0, 0],
     friendlyFire: [0, 0],
+    /** wrecks collected, and funds looted from the warehouses of captured towns */
+    salvage: [0, 0],
+    looted: [0, 0],
     /** what destroyed each side's units, by the killer's type ('strike' for bombs and missiles) */
     lostTo: [{}, {}] as [Record<string, number>, Record<string, number>],
     /** the unit with the most confirmed kills each side has fielded, dead or alive */
@@ -288,6 +306,20 @@ export class Game {
   incoming: Incoming[] = [];
   /** one-line toasts, drained by the view every frame */
   notices: Notice[] = [];
+  /** true in the teaching levels: nothing has to be scouted, every building is known to both sides */
+  allKnown = false;
+  /** for each side, the buildings it saw that were destroyed while it was not looking */
+  ghosts: [Ghost[], Ghost[]] = [[], []];
+  /** the map's road and rail bridges as they stand in this game, and what movement reads of them */
+  bridges: Bridge[] = [];
+  bridgeState: BridgeState = { closed: new Set(), blocked: new Set(), extra: [] };
+  /** some unit is still counting down a minefield timer */
+  mineTimers = false;
+  /** smoke clouds drifting on the field */
+  smokes: Smoke[] = [];
+  /** wrecks on the field, worth funds to whoever reaches them */
+  wrecks: Wreck[] = [];
+  wreckT = 0;
   /** the seat of the player whose order is being applied right now; -1 at every other moment and for the bot */
   seat = -1;
   /** points of interest the players of a side have left for each other */
@@ -303,8 +335,10 @@ export class Game {
     this.rng = new Rng(opts.seed);
     this.map = mapById(opts.map);
     this.terrain = getTerrain(this.map);
+    this.bridges = makeBridges(this);
     this.isBot = opts.bots;
     this.difficulty = opts.difficulty;
+    this.allKnown = !!opts.scouted;
     this.botPassive = !!opts.passive;
     this.noGerans = !!opts.noGerans;
     setup(this);
@@ -330,6 +364,7 @@ export class Game {
     if (opts.scenario) {
       opts.scenario(this);
       computeVision(this);
+      updateKnown(this);
       updatePower(this);
       updateSupply(this);
     }
@@ -372,6 +407,7 @@ export class Game {
       );
     }
     computeVision(this);
+    updateKnown(this);
     this.powerT -= dt;
     if (this.powerT <= 0) {
       this.powerT = 0.5;
@@ -382,12 +418,18 @@ export class Game {
     updateDepots(this, dt);
     updateRepairs(this, dt);
     // how many drones each squad carries, for the badge and the panel
-    for (const u of this.units) if (u.def.troop) u.carrying = 0;
+    for (const u of this.units) {
+      if (u.def.troop) u.carrying = 0;
+      if (u.def.seats) u.riders = 0;
+    }
+    for (const u of this.units) if (!u.dead && u.aboard && !u.aboard.dead) u.aboard.riders = (u.aboard.riders || 0) + 1;
     for (const u of this.units)
       if (!u.dead && u.landed && u.carriedBy && !u.carriedBy.dead)
         u.carriedBy.carrying = (u.carriedBy.carrying || 0) + 1;
     updateJamming(this, dt);
     updateNets(this, dt);
+    updateMines(this, dt);
+    updateBridges(this, dt);
     updateCivilians(this, dt);
     updateSwarms(this, dt);
     updateHealing(this, dt);
@@ -395,6 +437,7 @@ export class Game {
     updateMorale(this, dt);
     updateKillZone(this, dt);
     updateMissions(this, dt);
+    updateWrecks(this, dt);
     this.historyT -= dt;
     if (this.historyT <= 0) {
       this.historyT = 10;
@@ -425,6 +468,8 @@ export class Game {
     this.structs = this.structs.filter(s => !s.dead);
     this.projectiles = this.projectiles.filter(p => !p.dead);
     this.effects = this.effects.filter(e => e.t < e.dur);
+    if (this.smokes.length && this.smokes.some(s => this.gameTime >= s.until))
+      this.smokes = this.smokes.filter(s => this.gameTime < s.until);
     if (this.alerts.length && this.gameTime - this.alerts[0].at > 40)
       this.alerts = this.alerts.filter(a => this.gameTime - a.at <= 40);
     if (this.incoming.length && this.gameTime - this.incoming[0].at > 30)
@@ -483,7 +528,12 @@ export class Game {
       mix(Math.floor(s.hp));
       mix(s.queue.length);
     }
-    for (const d of this.depots) mix(d.owner + 2);
+    for (const d of this.depots) {
+      mix(d.owner + 2);
+      mix(Math.floor(d.stock));
+    }
+    mix(this.wrecks.length);
+    for (const b of this.bridges) if (b.down) mix(b.id + 1);
     return (h >>> 0).toString(16);
   }
 
@@ -542,6 +592,8 @@ export class Game {
       cool: 0,
       dead: false,
       seenBy: [true, true],
+      // the other side learns of it when it sees it; everyone knows where the headquarters are
+      known: this.allKnown || type === 'hq' ? [true, true] : [team === UA, team === RU],
       heat: 0,
       overheated: false,
     };
@@ -572,6 +624,7 @@ export class Game {
       cool: 0,
       dead: false,
       seenBy: [true, true],
+      known: [true, true],
       lastHitBy: -1,
       heat: 0,
       overheated: false,
@@ -613,6 +666,9 @@ export class Game {
     d.cap = 0;
     d.capTeam = -1;
     d.supplyT = 6;
+    d.stock = 0;
+    d.heldT = 0;
+    d.cashT = TOWN.firstTruck;
   }
   /** give a side a research item for free */
   grant(team: number, key: string) {
@@ -709,8 +765,29 @@ export class Game {
   }
   gasIncome(team: number): number {
     return this.pipelineIntact(team)
-      ? this.resources.filter(r => r.kind === 'gas' && r.owner === team).reduce((a, r) => a + (r.yieldRate || 0), 0)
+      ? this.resources
+          .filter(r => r.kind === 'gas' && r.owner === team)
+          .reduce((a, r) => a + (r.yieldRate || 0) * (this.siteBoost(r, team) ? SITE_BOOST.gasYield : 1), 0)
       : 0;
+  }
+  /** the point is inside a smoke cloud */
+  inSmoke(x: number, y: number): boolean {
+    for (const s of this.smokes) if (hyp(s.x - x, s.y - y) <= s.r) return true;
+    return false;
+  }
+  /** lay a smoke cloud */
+  addSmoke(x: number, y: number) {
+    this.smokes.push({ x, y, r: SMOKE.r, at: this.gameTime, until: this.gameTime + SMOKE.life });
+  }
+  /** a finished derrick or silo of this side stands beside the site */
+  siteBoost(rs: Site, team: number): boolean {
+    return this.structs.some(
+      st => !st.dead && st.build >= 1 && st.team === team && st.def.site === rs.kind && dist(st, rs) <= rs.r + 40
+    );
+  }
+  /** what a held town puts in its warehouse each second: more the longer it has been held */
+  townRate(d: Site): number {
+    return TOWN.rate + TOWN.bonus * Math.min(1, d.heldT / TOWN.ripen);
   }
   wheatHeld(team: number): number {
     return this.resources.filter(r => r.kind === 'wheat' && r.owner === team && r.burnT <= 0).length;
@@ -729,7 +806,7 @@ export class Game {
   expectedIncome(team: number): number {
     return (
       this.income(team) +
-      ((this.depots.filter(d => d.owner === team).length * TRUCK_LOAD) / TRUCK_PERIOD) * this.teamMul(team)
+      this.depots.filter(d => d.owner === team).reduce((a, d) => a + this.townRate(d), 0) * this.teamMul(team)
     );
   }
   upgAvailable(team: number, key: string): boolean {
@@ -1083,12 +1160,29 @@ export class Game {
     if (def.pylon) {
       if (!powerReach(this, team, x, y, def.r))
         return 'A pylon must stand within reach of your grid: a building, another pylon, or a generator set';
+    } else if (def.bridge) {
+      if (this.terrain.riverDist(x, y) > BRIDGE.pontoonRiver) return 'A pontoon bridge goes on a river';
+      const squadNear = this.units.some(
+        u => !u.dead && u.team === team && u.def.troop && !u.aboard && dist(u, { x, y }) <= BRIDGE.pontoonTroop
+      );
+      if (dist(hq, { x, y }) > BUILD_RADIUS && !nearTown && !squadNear)
+        return 'Build it near headquarters, a town you hold, or one of your squads';
+    } else if (def.site) {
+      const what = def.site === 'gas' ? 'gas site' : 'wheat field';
+      const rs = this.resources.find(r => r.kind === def.site && dist(r, { x, y }) <= r.r + 40);
+      if (!rs) return 'Build it beside a ' + what;
+      if (rs.owner !== team) return 'You do not hold that ' + what;
+      if (
+        this.structs.some(st => !st.dead && st.team === team && st.def.site === def.site && dist(st, rs) <= rs.r + 40)
+      )
+        return 'That ' + what + ' already has one';
     } else if (dist(hq, { x, y }) > BUILD_RADIUS && !nearTown) return 'Build near headquarters or a town you hold';
     if (x < def.r + 10 || y < def.r + 10 || x > W - def.r - 10) return 'Too close to the map edge';
+    // a minefield is not a building: one of the enemy's must not give itself away by being in the way
     for (const s of this.structs)
-      if (!s.dead && dist(s, { x, y }) < s.r + def.r + 12) return 'Overlaps another building';
+      if (!s.dead && !s.def.mine && dist(s, { x, y }) < s.r + def.r + 12) return 'Overlaps another building';
     if (!def.netR) for (const d of this.depots) if (dist(d, { x, y }) < d.r + def.r + 12) return 'Overlaps a town';
-    if (!def.netR)
+    if (!def.netR && !def.site)
       for (const rs of this.resources)
         if (dist(rs, { x, y }) < rs.r + def.r + 8) return 'Overlaps ' + rs.name.toLowerCase();
     if (this.funds[team] < def.cost) return 'Not enough funds';

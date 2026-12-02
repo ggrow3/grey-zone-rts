@@ -10,7 +10,7 @@ interface RoadNode {
   y: number;
   adj: { to: number; len: number }[];
 }
-interface RoadEdge {
+export interface RoadEdge {
   a: number;
   b: number;
   len: number;
@@ -53,10 +53,33 @@ export function pointInPoly(x: number, y: number, poly: Pt[]): boolean {
   return inside;
 }
 
+/** one place where ground units cross a river: a road or rail bridge, or the centre of a town on the water */
+export interface Crossing {
+  x: number;
+  y: number;
+  /** the entries of `bridges` that are this crossing (a road through a bend meets the river twice) */
+  pts: Pt[];
+  /** part of a town: it cannot be destroyed */
+  town: boolean;
+  /** the road edges that run over it */
+  edges: RoadEdge[];
+}
+
+/** what a game has changed about the map's crossings: bridges that are down, road edges cut, pontoons laid */
+export interface BridgeState {
+  closed: Set<Pt>;
+  /** cut road edges, as `a * nodeCount + b` for both directions */
+  blocked: Set<number>;
+  extra: Pt[];
+}
+
 export class Terrain {
   waterSegs: Seg[] = [];
   waterPolys: Pt[][] = [];
   bridges: Pt[] = [];
+  /** `bridges` grouped by place; the first `roadBridgeN` entries of `bridges` are road and rail bridges */
+  crossings: Crossing[] = [];
+  private roadBridgeN = 0;
   forestPx: { x: number; y: number; r: number }[] = [];
   urbanPx: { x: number; y: number; r: number }[] = [];
   roadNodes: RoadNode[] = [];
@@ -69,6 +92,25 @@ export class Terrain {
     this.buildWater();
     this.buildRoads();
     this.buildGrids();
+    this.buildCrossings();
+  }
+
+  /** group the bridge points that lie within 12 of each other, and find the road edges over each group */
+  private buildCrossings() {
+    this.bridges.forEach((p, i) => {
+      const town = i >= this.roadBridgeN;
+      let c = this.crossings.find(q => q.town === town && hyp(q.x - p.x, q.y - p.y) < 12);
+      if (!c) {
+        c = { x: p.x, y: p.y, pts: [], town, edges: [] };
+        this.crossings.push(c);
+      }
+      c.pts.push(p);
+    });
+    for (const c of this.crossings) {
+      if (c.town) continue;
+      for (const e of this.roadEdges)
+        if (c.pts.some(p => distToSeg(p, this.roadNodes[e.a], this.roadNodes[e.b]) < 4)) c.edges.push(e);
+    }
   }
 
   private buildWater() {
@@ -86,6 +128,7 @@ export class Terrain {
           if (h) this.bridges.push(h);
         }
     }
+    this.roadBridgeN = this.bridges.length;
     for (const [, la, lo] of map.places) {
       const c = map.geo(la, lo);
       if (this.waterSegs.some(([a, b]) => distToSeg(c, a, b) < px(60))) this.bridges.push({ x: c.x, y: c.y });
@@ -209,7 +252,8 @@ export class Terrain {
     }
     return best;
   }
-  roadPath(s0: RoadHit, s1: RoadHit): { path: Pt[]; len: number } | null {
+  /** `blocked`: road edges a game has cut (a bridge down), as `a * nodeCount + b` */
+  roadPath(s0: RoadHit, s1: RoadHit, blocked?: Set<number>): { path: Pt[]; len: number } | null {
     const N = this.roadNodes.length,
       distA = new Float64Array(N).fill(Infinity),
       prev = new Int32Array(N).fill(-1),
@@ -229,6 +273,7 @@ export class Terrain {
       if (u < 0) break;
       done[u] = 1;
       for (const ad of this.roadNodes[u].adj) {
+        if (blocked && blocked.size && blocked.has(u * N + ad.to)) continue;
         const nd = bd + ad.len;
         if (nd < distA[ad.to]) {
           distA[ad.to] = nd;
@@ -265,34 +310,51 @@ export class Terrain {
   inWater(x: number, y: number): boolean {
     return this.waterPolys.some(pg => pointInPoly(x, y, pg));
   }
-  nearBridge(x: number, y: number, r: number): boolean {
+  /** `st`: a game's bridges that are down do not count, and its pontoons do */
+  nearBridge(x: number, y: number, r: number, st?: BridgeState): boolean {
     const list = this.bridgeGrid.get(cellKey(Math.floor(x / ROAD_CELL), Math.floor(y / ROAD_CELL)));
-    return !!list && list.some(b => hyp(b.x - x, b.y - y) <= r);
+    if (list && list.some(b => hyp(b.x - x, b.y - y) <= r && !(st && st.closed.has(b)))) return true;
+    return !!st && st.extra.some(b => hyp(b.x - x, b.y - y) <= r);
   }
   /** null if the step is clear, 'poly' if it ends in a reservoir, or the river segment it crosses */
-  waterBlock(x0: number, y0: number, x1: number, y1: number): Seg | 'poly' | null {
+  waterBlock(x0: number, y0: number, x1: number, y1: number, st?: BridgeState): Seg | 'poly' | null {
     const mx = (x0 + x1) / 2,
       my = (y0 + y1) / 2;
     const list = this.waterGrid.get(cellKey(Math.floor(mx / ROAD_CELL), Math.floor(my / ROAD_CELL)));
     if (!list) return this.waterPolys.length && this.inWater(x1, y1) ? 'poly' : null;
-    if (this.nearBridge(mx, my, 70)) return null;
+    if (this.nearBridge(mx, my, 70, st)) return null;
     if (this.inWater(x1, y1)) return 'poly';
     const a = { x: x0, y: y0 },
       b = { x: x1, y: y1 };
     for (const seg of list) if (segHit(a, b, seg[0], seg[1])) return seg;
     return null;
   }
-  nearestBridge(p: Pt, maxD: number): Pt | null {
+  nearestBridge(p: Pt, maxD: number, st?: BridgeState): Pt | null {
     let best: Pt | null = null,
       bd = maxD;
     for (const b of this.bridges) {
+      if (st && st.closed.has(b)) continue;
       const dd = hyp(b.x - p.x, b.y - p.y);
       if (dd < bd) {
         bd = dd;
         best = b;
       }
     }
+    if (st)
+      for (const b of st.extra) {
+        const dd = hyp(b.x - p.x, b.y - p.y);
+        if (dd < bd) {
+          bd = dd;
+          best = b;
+        }
+      }
     return best;
+  }
+  /** distance from a point to the nearest river (not a reservoir), for placing a pontoon bridge */
+  riverDist(x: number, y: number): number {
+    let bd = Infinity;
+    for (const [a, b] of this.waterSegs) bd = Math.min(bd, distToSeg({ x, y }, a, b));
+    return bd;
   }
   coverOf(x: number, y: number): 'forest' | 'urban' | 'open' {
     for (const f of this.forestPx) {

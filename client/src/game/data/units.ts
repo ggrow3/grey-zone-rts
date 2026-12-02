@@ -52,6 +52,10 @@ export interface UnitDef {
   large?: boolean;
   /** an unmanned ground vehicle: nobody inside, drones hit it 40% less */
   robot?: boolean;
+  /** squads it can carry inside (the IFV: one) */
+  seats?: number;
+  /** an aircraft that can lay a minefield at a point (the heavy bomber) */
+  minelayer?: boolean;
 
   // ---- senses
   /** sight radius */
@@ -412,6 +416,7 @@ export const UNITS: Record<string, UnitDef> = {
   },
   bomber: {
     label: ['Vampire heavy bomber (Baba Yaga)', 'Heavy bomber hexacopter'],
+    minelayer: true,
     shape: 'hexa',
     r: 9,
     factory: 'droneWorks',
@@ -609,7 +614,9 @@ export const UNITS: Record<string, UnitDef> = {
     vsStruct: 0.4,
     vsAirSmall: 1,
     vsAirLarge: 0.7,
-    blurb: 'Fast autocannon carrier. The vehicle that shoots at troops, and it can reach low-flying drones.',
+    seats: 1,
+    blurb:
+      'Fast autocannon carrier. The vehicle that shoots at troops, and it can reach low-flying drones. Carries one squad inside: right-click it with infantry selected to board, U to dismount.',
   },
   aa: {
     label: ['Mobile air defense', 'Mobile air defense'],

@@ -1,6 +1,6 @@
 // One unit's tick: batteries and landing, the link to its squad, ambush, digging, shoot-and-scoot,
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
-import { DIG_TIME, PILOT, SQUAD_SWAP } from '../data';
+import { DIG_TIME, PILOT, SQUAD_SWAP, MINE } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
 import type { Game } from './game';
@@ -8,6 +8,9 @@ import { IDLE, MOVE, ATTACK } from './orders';
 import { rOf } from './entity';
 import { updateTruck } from './logistics';
 import { planRoute, stepMove, moveToward, moveAway } from './movement';
+import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
+import { ride } from './transport';
+import { finishLaying } from './mines';
 import {
   acquireFor,
   acquirePreferred,
@@ -36,6 +39,8 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   }
   if (u.target && u.target.dead) u.target = null;
   if (u.order.kind === 'attack' && (!u.order.target || u.order.target.dead)) u.order = IDLE();
+  // riding in a vehicle, or walking over to get in: that is all it does
+  if ((u.aboard || u.boarding) && ride(g, u, dt)) return;
   const range = g.rangeOf(u),
     minR = d.minRange || 0;
 
@@ -212,7 +217,11 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   if (u.order.kind === 'dig') {
     u.digT = (u.digT === undefined ? DIG_TIME : u.digT) - dt;
     u.target = null;
-    if (u.digT <= 0) {
+    if (u.digT <= 0 && u.order.mine) {
+      u.digT = undefined;
+      finishLaying(g, u, u.x, u.y);
+      u.order = IDLE();
+    } else if (u.digT <= 0) {
       u.digT = undefined;
       if (!g.trenchAt(u.x, u.y)) {
         const tr = g.makeStruct('trench', u.team, u.x, u.y, true);
@@ -249,13 +258,21 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     const dd = dist(u, u.order);
     if (dd > range) moveToward(g, u, u.order.x, u.order.y, dt);
     else if (minR && dd < minR) moveAway(u, u.order, dt);
-    else if (u.cool <= 0 && hasAmmo(g, u) && !u.netBlocked) {
+    else if (u.cool <= 0 && hasAmmo(g, u) && !u.netBlocked && u.order.smoke) {
+      // one smoke round where it was asked for, then the gun waits for orders
+      u.cool = d.rof || 1;
+      u.angle = datan2(u.order.y - u.y, u.order.x - u.x);
+      launchShellAt(g, u, u.order.x, u.order.y, 1, true);
+      u.order = IDLE();
+    } else if (u.cool <= 0 && hasAmmo(g, u) && !u.netBlocked) {
       const vis = acquireFor(g, u, range, minR);
       if (vis && vis.isUnit) fireAt(g, u, vis);
       else {
         u.cool = d.rof || 1;
         u.angle = datan2(u.order.y - u.y, u.order.x - u.x);
-        const spread = g.inVision(u.team, u.order.x, u.order.y) ? 1 : 2.4;
+        // a point nobody can see, or one inside smoke, is fired on blind
+        const seen = g.inVision(u.team, u.order.x, u.order.y) && !g.inSmoke(u.order.x, u.order.y);
+        const spread = seen ? 1 : 2.4;
         launchShellAt(g, u, u.order.x, u.order.y, spread);
         if (d.salvo) {
           u.salvoLeft = d.salvo - 1;
@@ -296,7 +313,16 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       const am = u.order.amove;
       u.order = IDLE();
       u.path = null;
+      // a bomber sent to lay a minefield has arrived over its point
+      if (u.layAt) {
+        if (dist(u, u.layAt) < 24) {
+          finishLaying(g, u, u.layAt.x, u.layAt.y);
+          u.layT = MINE.bomberCooldown;
+        }
+        u.layAt = null;
+      }
       nextWaypoint(g, u, am);
+      if (u.order.kind === 'idle' && u.patrol) nextPatrol(g, u);
     }
   } else if (u.order.kind === 'attack' && tgt) {
     const dd = dist(u, tgt) - (tgt.isStruct ? tgt.r * 0.5 : 0);
@@ -304,10 +330,15 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     else if (minR && dd < minR) moveAway(u, tgt, dt);
   } else if (u.order.kind === 'idle' && tgt) {
     const dd = dist(u, tgt) - (tgt.isStruct ? tgt.r * 0.5 : 0);
-    if (d.acquire && dd > range * 0.9 && !piloted) moveToward(g, u, tgt.x, tgt.y, dt);
+    // a unit that follows something does not let a fight draw it far from it
+    const back = escortPull(u, ESCORT_LEASH);
+    if (back) moveToward(g, u, back.x, back.y, dt);
+    else if (d.acquire && dd > range * 0.9 && !piloted) moveToward(g, u, tgt.x, tgt.y, dt);
     else if (minR && dd < minR) moveAway(u, tgt, dt);
   } else if (u.order.kind === 'idle') {
-    if (mode === 'guard' && u.post && dist(u, u.post) > 30) moveToward(g, u, u.post.x, u.post.y, dt);
+    const lead = escortPull(u, ESCORT_KEEP);
+    if (lead) moveToward(g, u, lead.x, lead.y, dt);
+    else if (mode === 'guard' && u.post && dist(u, u.post) > 30) moveToward(g, u, u.post.x, u.post.y, dt);
     else if (mode === 'escort') {
       // a fire group on escort shadows the nearest friendly truck
       let tr: Unit | null = null,
@@ -372,7 +403,11 @@ export function updateKamikaze(g: Game, u: Unit, dt: number) {
         const am = u.order.amove;
         u.order = IDLE();
         nextWaypoint(g, u, am);
+        if (u.order.kind === 'idle' && u.patrol) nextPatrol(g, u);
       }
+    } else if (u.order.kind === 'idle' && !piloted) {
+      const lead = escortPull(u, ESCORT_KEEP);
+      if (lead) moveToward(g, u, lead.x, lead.y, dt);
     }
     // Hunt mode (and every drone without modes) picks its own targets; Hold and Ambush wait for orders unless attack-moving, and a pilot chooses
     if (d.acquire! > 0 && (mode === 'hunt' || mode === '' || (u.order.kind === 'move' && u.order.amove)) && !piloted) {

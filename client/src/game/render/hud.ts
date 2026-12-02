@@ -199,7 +199,8 @@ export function hovered(g: Game, v: View): Entity | null {
     }
   }
   if (!best)
-    for (const s of g.structs) if (s.team !== PL && !s.dead && Math.hypot(s.x - w.x, s.y - w.y) <= s.r + 4) best = s;
+    for (const s of g.structs)
+      if (s.team !== PL && !s.dead && s.known[PL] && Math.hypot(s.x - w.x, s.y - w.y) <= s.r + 4) best = s;
   return best;
 }
 

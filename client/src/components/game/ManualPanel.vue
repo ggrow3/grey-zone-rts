@@ -93,6 +93,26 @@ const CONTROLS: [string, string][] = [
     'Q, then click',
     'attack-move: units stop to fight anything they meet on the way, then carry on (Shift-click queues it)',
   ],
+  [
+    'X, then click',
+    'patrol: units walk between where they stand and the point you click, fighting what they meet, round and round until given another order. Shift-click adds points to the round',
+  ],
+  [
+    'H',
+    'minefield: a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
+  ],
+  [
+    'J, then click',
+    'smoke: each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
+  ],
+  [
+    'Right-click an IFV with infantry selected',
+    'a squad walks over and gets in. It rides at the speed of the vehicle, unseen and out of reach of fire. U with the vehicle selected puts it out. If the IFV is destroyed the squad gets out with 40% of its health gone',
+  ],
+  [
+    'Right-click one of your own',
+    'follow it and fight what comes near: air defence escorting a column, squads guarding a building. If it is lost they stop where they are',
+  ],
   ['. and ,', 'cycle through idle squads (.) or idle drones (,), camera and selection jumping to each'],
   [
     'Backspace',
@@ -125,10 +145,15 @@ const CONTROLS: [string, string][] = [
   ['N', 'sound: effects and voice, effects only, off'],
   [
     'Double-click',
-    'on a unit: select every unit of that type on screen (tanks, squads, drones alike); on empty ground: every drone on screen',
+    'on a unit: select every unit of that type on screen (tanks, squads, drones alike); on empty ground: every drone on screen. With Ctrl held: every unit of that type on the whole map',
   ],
+  ['`', 'select your whole army, wherever it is'],
   ['G', 'form the selected drones into a swarm, or disband one'],
-  ['Ctrl+1 to 5', 'assign a group, digit to recall'],
+  [
+    'Shift+1 to 0',
+    'assign the selection to one of ten groups (Ctrl works too where the browser does not take it); the digit recalls the group, and the same digit again at once moves the camera to it',
+  ],
+  ['F1 to F4', 'go to a saved camera spot; Shift+F1 to F4 saves the view you are looking at'],
   ['W A S D, arrows, screen edge, minimap', 'move the camera'],
   ['Mouse wheel, + and -', 'zoom'],
   ['Space', 'jump to headquarters'],
@@ -222,10 +247,10 @@ const CONTROLS: [string, string][] = [
         </div>
         <h4>Sites on the map</h4>
         <p>
-          Towns: captured by troops, send supply trucks, allow building nearby. Wheat fields: send a grain truck with
-          100 rations to your headquarters every 40 seconds (and 2 support for Ukraine), burn under heavy fire;
-          recruiting a squad takes 100 rations from the larder. Gas wells and the Belgorod fuel depot: pay 5 funds a
-          second and fuel 6 vehicles each while the pipeline is intact.
+          Towns: captured by troops, fill a warehouse that a cash truck empties, take supply trucks of rations, allow
+          building nearby. Wheat fields: send a grain truck with 100 rations to your headquarters every 40 seconds (and
+          2 support for Ukraine), burn under heavy fire; recruiting a squad takes 100 rations from the larder. Gas wells
+          and the Belgorod fuel depot: pay 5 funds a second and fuel 6 vehicles each while the pipeline is intact.
         </p>
       </template>
       <template v-else-if="tab === 'armies'">
@@ -334,6 +359,27 @@ const CONTROLS: [string, string][] = [
           truck unmanned. Launch rails research lets the drone works build the fixed-wing aircraft, and AI terminal
           guidance lets interceptors hit other drones as well as guns do. From fifteen minutes in, a jet Geran-5 leads
           each wave.
+        </p>
+        <h4>Scouting, smoke and what you remember</h4>
+        <p>
+          In a skirmish or an online match you know where the enemy headquarters is and nothing else: an enemy building
+          is not on your map until one of your units or buildings has seen it. Send a Mavic. Once seen it stays on your
+          map, faded while nobody is looking, and your guns, drones and missiles can be sent at it. If it is destroyed
+          while you are not looking, a dashed outline marked "last seen" stays until you look again. The teaching levels
+          show every building from the start. Minefields are hidden even from eyes that see the ground they lie in: a
+          squad that walks within 40, an assault robot within 90, or a Mavic flying low finds them, and a robot that
+          drives in lifts the charges one by one without setting them off. Shellfire clears a field too. A howitzer can
+          lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only from very close, and
+          sees little itself.
+        </p>
+        <h4>Bridges</h4>
+        <p>
+          Rivers stop everything on the ground except at bridges. A road or rail bridge can be brought down: a glide
+          bomb or a missile does it at once, howitzers and rockets after several hits. Trucks and columns then go round
+          by the next crossing, which may be a long way, or do not go at all. Engineers rebuild a fallen bridge in about
+          a minute if it lies near a headquarters or a town its side holds and no enemy stands beside it. A crossing in
+          the middle of a town cannot be destroyed. A pontoon bridge (Build tab) makes a new crossing on any river near
+          your base, a town you hold, or one of your squads, and the enemy can use it too.
         </p>
         <h4>Weather and night</h4>
         <p>

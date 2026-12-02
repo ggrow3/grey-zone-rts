@@ -56,9 +56,23 @@ export type FormationType = (typeof FORMATIONS)[number];
 export const SWARM_CAP = [6, 12, 24, 48];
 
 // ---- economy
-/** funds a supply truck delivers, and seconds between trucks from a town */
-export const TRUCK_LOAD = 100;
+/** what a captured ration truck is worth, and seconds between trucks from a town or a site */
+export const TRUCK_LOAD = 40;
 export const TRUCK_PERIOD = 40;
+/**
+ * a held town fills its warehouse at `rate` funds a second, rising by `bonus` over `ripen` seconds of unbroken
+ * holding, up to `cap`; a cash truck leaves for the headquarters with the lot every TRUCK_PERIOD once `minLoad`
+ * is in (the first `firstTruck` seconds after the town is taken, a short `retry` when there is too little);
+ * whoever takes the town loots the `loot` share on the spot
+ */
+export const TOWN = { rate: 2, bonus: 1.5, ripen: 180, cap: 400, minLoad: 40, loot: 0.5, firstTruck: 20, retry: 5 };
+/**
+ * a destroyed ground vehicle or gun that cost `minCost` or more leaves a wreck worth the `frac` share of its
+ * cost; a squad or robot within `reach` collects it; it rusts away after `ttl` seconds
+ */
+export const SALVAGE = { frac: 0.25, minCost: 300, reach: 34, ttl: 120 };
+/** a derrick beside a held gas site multiplies its pay; a silo beside a held wheat field multiplies its grain */
+export const SITE_BOOST = { gasYield: 1.5, grain: 2 };
 /** funds per second from a gas site (the Belgorod depot pays 2.4 times this) */
 export const GAS_YIELD = 5;
 /** rations: what squads eat, where it comes from, and how it gets to them */
@@ -292,6 +306,11 @@ export const MISSIONS: Record<string, MissionDef> = {
     goal: 5,
     reward: 150,
   },
+  salvage: {
+    text: 'Collect three wrecks',
+    goal: 3,
+    reward: 200,
+  },
 };
 export const MISSION_SCORE = 20;
 
@@ -314,6 +333,65 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
     desc: 'The Belgorod group is already moving: an assault in the first minute and a fatter Russian purse',
   },
 };
+
+// ---- bridges
+/**
+ * a road or rail bridge has `hp`; a shell of `minShell` damage or more landing within `hitR` takes its damage off,
+ * a glide bomb or missile within `strikeR` brings it down outright. A fallen bridge within `reach` of a
+ * headquarters or a held town, with no enemy ground unit within `enemyNear`, is rebuilt after `repair` seconds.
+ * A pontoon bridge goes within `pontoonRiver` of a river, near a base, a town or a squad within `pontoonTroop`.
+ */
+export const BRIDGE = {
+  hp: 600,
+  hitR: 30,
+  strikeR: 60,
+  minShell: 50,
+  repair: 60,
+  reach: 600,
+  enemyNear: 250,
+  pontoonRiver: 40,
+  pontoonTroop: 250,
+};
+
+// ---- minefields
+/**
+ * a field costs `cost` and holds `charges`; a squad lays one in `layTime` seconds, a bomber drone one every
+ * `bomberCooldown`; a side keeps `cap` at most, `apart` from each other. A ground unit of the other side that
+ * enters loses `vehicle` or `squad` health to one charge (a vehicle is also halted for `halt` seconds) and is
+ * safe from the next for `again` seconds. It is found by a squad within `findSquad`, a robot within `findRobot`
+ * or a recon drone flying low within `findDrone`; a robot inside lifts a charge every `clearEvery` seconds.
+ */
+export const MINE = {
+  cost: 150,
+  charges: 4,
+  layTime: 8,
+  bomberCooldown: 30,
+  cap: 12,
+  apart: 70,
+  vehicle: 140,
+  squad: 45,
+  halt: 4,
+  again: 2,
+  findSquad: 40,
+  findRobot: 90,
+  findDrone: 150,
+  clearEvery: 2,
+};
+
+// ---- smoke
+/**
+ * a howitzer's smoke round makes a cloud of radius `r` for `life` seconds. A ground unit inside is seen only
+ * from within `seenWithin` and sees `sightMul` of its usual distance; a point inside counts as unobserved.
+ */
+export const SMOKE = { r: 110, life: 30, seenWithin: 60, sightMul: 0.4 };
+
+// ---- squads riding in vehicles
+/** how near a squad must come to board, and the share of its full health it loses when its vehicle is destroyed */
+export const TRANSPORT = { reach: 16, spillLoss: 0.4 };
+
+// ---- standing orders
+/** follow and guard: how close a unit keeps to what it follows, and how far it may go after an enemy before turning back */
+export const ESCORT = { keep: 60, leash: 220 };
 
 // ---- two players sharing one side
 /** points of interest: how many each player may have out, and how long one stays (seconds), untaken and taken */

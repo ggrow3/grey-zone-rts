@@ -1,7 +1,7 @@
 // The opening position on the game's map: towns, gas and wheat sites, pipelines with their pumps, both
 // headquarters with their factories and starting forces, the civilian sites, and the first civilian cars.
 // Ukraine is always the southern side and Russia the northern one; the bases face each other across the border.
-import { UA, RU, GAS_YIELD } from '../data';
+import { UA, RU, GAS_YIELD, TOWN } from '../data';
 import { makeBot } from '../bot';
 import type { Game } from './game';
 import { computeVision } from './vision';
@@ -12,7 +12,20 @@ export function setup(g: Game) {
   const { map } = g;
   g.depots = map.towns.map(([name, lat, lon]) => {
     const p = map.geo(lat, lon);
-    return { name, x: p.x, y: p.y, r: 45, owner: -1, capTeam: -1, cap: 0, supplyT: g.rand(8, 20), burnT: 0 };
+    return {
+      name,
+      x: p.x,
+      y: p.y,
+      r: 45,
+      owner: -1,
+      capTeam: -1,
+      cap: 0,
+      supplyT: g.rand(8, 20),
+      burnT: 0,
+      stock: 0,
+      heldT: 0,
+      cashT: TOWN.firstTruck,
+    };
   });
   g.resources = map.resources.map(([kind, name, lat, lon, owner]) => {
     const p = map.geo(lat, lon);
@@ -26,6 +39,9 @@ export function setup(g: Game) {
       capTeam: -1,
       cap: 0,
       burnT: 0,
+      stock: 0,
+      heldT: 0,
+      cashT: 0,
       supplyT: g.rand(10, 40),
       // a fuel depot or metering station pays more than a well field
       yieldRate: name.includes('depot') || name.includes('station') ? GAS_YIELD * 2.4 : GAS_YIELD,

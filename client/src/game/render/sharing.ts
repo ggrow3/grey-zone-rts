@@ -61,6 +61,41 @@ export function drawRoute(ctx: Ctx, e: Unit, st: RouteStyle, direct = false) {
   }
 }
 
+/** a unit's standing order: the round it patrols, or a line to what it follows */
+export function drawStanding(ctx: Ctx, e: Unit) {
+  if (e.patrol && e.patrol.length >= 2) {
+    ctx.strokeStyle = 'rgba(126,214,160,0.6)';
+    ctx.setLineDash([2, 6]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(e.patrol[0].x, e.patrol[0].y);
+    for (const p of e.patrol) ctx.lineTo(p.x, p.y);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(126,214,160,0.85)';
+    for (const p of e.patrol) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  const t = e.escort;
+  if (t && !t.dead) {
+    ctx.strokeStyle = 'rgba(126,214,160,0.6)';
+    ctx.setLineDash([2, 6]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(e.x, e.y);
+    ctx.lineTo(t.x, t.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, (t.isUnit ? drawR(t.def) : t.r) + 8, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+}
+
 function nameTag(ctx: Ctx, text: string, x: number, y: number, color: string) {
   ctx.font = '600 11px "Barlow Condensed", sans-serif';
   ctx.textAlign = 'center';

@@ -22,11 +22,15 @@ import {
   PILOT,
   NET_LINE,
   FOOD,
+  MINE,
 } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, dist, clamp, datan2 } from '../dmath';
 import type { Unit, Struct, Entity, Swarm, Command } from '../types';
 import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './sharing';
+import { endStanding, nextPatrol } from './standing';
+import { canBoard, freeSeats, ridersOf, disembark } from './transport';
+import { layError } from './mines';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
 import { scheduleStrike, spawnShaheds } from './strikes';
@@ -84,6 +88,18 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return steerDrone(g, team, cmd);
     case 'wave':
       return launchWave(g, team);
+    case 'mine':
+      return layMines(g, team, cmd);
+    case 'smoke':
+      return smokeArea(g, team, cmd);
+    case 'board':
+      return boardVehicle(g, team, cmd);
+    case 'unload':
+      return unloadVehicles(g, team, cmd);
+    case 'patrol':
+      return patrolUnits(g, team, cmd);
+    case 'follow':
+      return followEntity(g, team, cmd);
     case 'claim':
       return claim(g, team, cmd.ids);
     case 'release':
@@ -107,7 +123,7 @@ export function ownUnits(g: Game, team: number, ids: number[]): Unit[] {
   const out: Unit[] = [];
   for (const id of ids) {
     const e = g.find(id);
-    if (e && e.isUnit && e.team === team && !e.def.auto && !heldByOther(g, e)) out.push(e);
+    if (e && e.isUnit && e.team === team && !e.def.auto && !e.aboard && !heldByOther(g, e)) out.push(e);
   }
   return out;
 }
@@ -122,7 +138,8 @@ function stamp(g: Game, list: Unit[]) {
 export function findEnemy(g: Game, team: number, id: number): Entity | null {
   const e = g.find(id);
   if (!e || e.team === team || e.team < 0) return null;
-  if (e.isUnit && !e.seenBy[team]) return null;
+  if (e.isUnit && (!e.seenBy[team] || e.aboard)) return null;
+  if (e.isStruct && !e.known[team]) return null;
   return e;
 }
 
@@ -155,6 +172,7 @@ function moveUnits(g: Game, team: number, cmd: Cmd<'move'>) {
   const selUnits = sel.filter(e => !e.shaken && !e.grounded);
   if (!selUnits.length) return;
   stamp(g, selUnits);
+  endStanding(selUnits);
   if (cmd.queue) return queueWaypoint(g, team, selUnits, cmd);
 
   for (const u of selUnits) u.waypoints = undefined;
@@ -241,6 +259,7 @@ function attackTarget(g: Game, team: number, cmd: Cmd<'attack'>) {
   if (!enemy) return;
   const selUnits = ownUnits(g, team, cmd.ids).filter(e => !e.shaken && !e.grounded);
   stamp(g, selUnits);
+  endStanding(selUnits);
   for (const u of selUnits) u.waypoints = undefined;
   leaveHullDown(
     g,
@@ -308,6 +327,97 @@ function takePoi(g: Game, team: number, cmd: Cmd<'poiTake'>) {
   p.takenAt = g.gameTime;
 }
 
+// ---------------------------------------------------------------- squads riding in vehicles
+
+/** right-click a vehicle with seats: the squads walk over and get in, as many as it has room for */
+function boardVehicle(g: Game, team: number, cmd: Cmd<'board'>) {
+  const v = g.find(cmd.targetId);
+  if (!v || !v.isUnit || v.dead || v.team !== team || !v.def.seats || heldByOther(g, v)) return;
+  const squads = ownUnits(g, team, cmd.ids).filter(u => canBoard(u, v) && !u.shaken);
+  let n = 0;
+  for (const u of squads) {
+    if (u.boarding === v) continue;
+    if (freeSeats(g, v, u) <= 0) break;
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = IDLE();
+    u.path = null;
+    u.target = null;
+    u.boarding = v;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  if (n) g.effects.push({ kind: 'mark', x: v.x, y: v.y, t: 0, dur: 0.5, team });
+  else if (squads.length) g.notify(team, 'That ' + v.def.label[team] + ' is full');
+}
+
+/** U: the squads riding in these vehicles get out beside them */
+function unloadVehicles(g: Game, team: number, cmd: Cmd<'unload'>) {
+  let n = 0;
+  for (const id of cmd.ids) {
+    const v = g.find(id);
+    if (!v || !v.isUnit || v.dead || v.team !== team || !v.def.seats || heldByOther(g, v)) continue;
+    for (const u of ridersOf(g, v)) {
+      disembark(u);
+      n++;
+    }
+  }
+  g.notify(team, n ? plural(n, 'squad') + ' dismounted' : 'Nobody aboard to dismount');
+}
+
+// ---------------------------------------------------------------- standing orders
+
+/** X then click: walk between here and there, fighting what is met; Shift adds a point to the round */
+function patrolUnits(g: Game, team: number, cmd: Cmd<'patrol'>) {
+  const sel = ownUnits(g, team, cmd.ids).filter(e => !e.shaken && !e.grounded && !e.landed);
+  if (!sel.length) return;
+  if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
+  stamp(g, sel);
+  leaveHullDown(g, team, sel);
+  const n = sel.length,
+    cols = Math.ceil(Math.sqrt(n)),
+    rows = Math.ceil(n / cols);
+  sel.forEach((u, i) => {
+    // each keeps its own place in the block at every point of the round
+    const p = {
+      x: clamp(cmd.x + ((i % cols) - (cols - 1) / 2) * 28, 6, W - 6),
+      y: clamp(cmd.y + (Math.floor(i / cols) - (rows - 1) / 2) * 28, 6, (u.def.air ? H : H_LAND) - 6),
+    };
+    u.escort = null;
+    u.boarding = null;
+    u.waypoints = undefined;
+    if (cmd.queue && u.patrol && u.patrol.length >= 2) {
+      if (u.patrol.length < 8) u.patrol.push(p);
+      return;
+    }
+    u.patrol = [{ x: u.x, y: u.y }, p];
+    u.patrolI = 0;
+    nextPatrol(g, u);
+  });
+  g.effects.push({ kind: 'mark', x: cmd.x, y: cmd.y, t: 0, dur: 0.5, team });
+}
+
+/** right-click one of your own: stay with it, fight what comes near, and stop if it is lost */
+function followEntity(g: Game, team: number, cmd: Cmd<'follow'>) {
+  const t = g.find(cmd.targetId);
+  if (!t || t.dead || t.team !== team) return;
+  const sel = ownUnits(g, team, cmd.ids).filter(e => e !== t && !e.shaken && !e.grounded && !e.landed);
+  if (!sel.length) return;
+  stamp(g, sel);
+  leaveHullDown(g, team, sel);
+  for (const u of sel) {
+    u.patrol = undefined;
+    u.patrolI = undefined;
+    u.waypoints = undefined;
+    u.boarding = null;
+    u.escort = t;
+    u.order = IDLE();
+    u.path = null;
+    u.target = null;
+  }
+  g.effects.push({ kind: 'mark', x: t.x, y: t.y, t: 0, dur: 0.5, team });
+}
+
 // ---------------------------------------------------------------- fire missions, trenches, drone strikes
 
 /** artillery fires on a map point, seen or unseen */
@@ -330,6 +440,7 @@ function bombardArea(g: Game, team: number, cmd: Cmd<'bombard'>) {
         ' inside the beaten zone. Shells do not know whose troops are under them'
     );
   stamp(g, arty);
+  endStanding(arty);
   for (const u of arty) {
     u.order = { kind: 'bombard', x: cmd.x, y: cmd.y, target: null };
     u.target = null;
@@ -345,11 +456,81 @@ function bombardArea(g: Game, team: number, cmd: Cmd<'bombard'>) {
   );
 }
 
+/**
+ * H: squads lay a minefield where they stand, which takes them a few seconds; a bomber drone flies to the point
+ * given and lays one there. The field is paid for when it goes down.
+ */
+function layMines(g: Game, team: number, cmd: Cmd<'mine'>) {
+  const sel = ownUnits(g, team, cmd.ids);
+  const squads = sel.filter(u => u.def.troop && !u.shaken);
+  const hasPoint = Number.isFinite(cmd.x) && Number.isFinite(cmd.y);
+  const bombers = hasPoint ? sel.filter(u => u.def.minelayer && !u.landed && !u.grounded) : [];
+  if (!squads.length && !bombers.length)
+    return g.notify(team, 'Minefields are laid by infantry squads where they stand, or by a heavy bomber at a point');
+  let n = 0,
+    why = '';
+  for (const u of squads) {
+    const err = layError(g, team, u.x, u.y);
+    if (err) {
+      why = err;
+      continue;
+    }
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = { kind: 'dig', x: u.x, y: u.y, target: null, mine: true };
+    u.target = null;
+    u.path = null;
+    u.digT = MINE.layTime;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  for (const u of bombers) {
+    if ((u.layT || 0) > 0) {
+      why = 'That bomber is reloading: ' + Math.ceil(u.layT!) + ' s';
+      continue;
+    }
+    const p = leashPoint(g, u, clamp(cmd.x!, 6, W - 6), clamp(cmd.y!, 6, H_LAND - 6));
+    const err = layError(g, team, p.x, p.y);
+    if (err) {
+      why = err;
+      continue;
+    }
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = MOVE(p.x, p.y);
+    u.target = null;
+    u.layAt = p;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  g.notify(team, n ? plural(n, 'minefield') + ' being laid' : why);
+}
+
+/** J: each howitzer fires one smoke round at the point; rocket launchers carry none */
+function smokeArea(g: Game, team: number, cmd: Cmd<'smoke'>) {
+  if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
+  const guns = ownUnits(g, team, cmd.ids).filter(e => e.def.indirect && !e.def.salvo);
+  if (!guns.length) return g.notify(team, 'Select howitzers first: only they carry smoke');
+  const ready = guns.filter(u => !u.def.ammo || (u.ammo || 0) > 0);
+  if (!ready.length) return g.notify(team, 'No shells left for smoke');
+  stamp(g, ready);
+  endStanding(ready);
+  for (const u of ready) {
+    u.order = { kind: 'bombard', x: cmd.x, y: cmd.y, target: null, smoke: true };
+    u.target = null;
+    u.path = null;
+    u.waypoints = undefined;
+  }
+  g.effects.push({ kind: 'mark', x: cmd.x, y: cmd.y, t: 0, dur: 0.8, team });
+  g.notify(team, plural(ready.length, 'gun') + ' laying smoke');
+}
+
 /** E: troops dig a trench where they stand */
 function digIn(g: Game, team: number, cmd: Cmd<'dig'>) {
   const troops = ownUnits(g, team, cmd.ids).filter(e => e.def.troop && !e.shaken);
   if (!troops.length) return g.notify(team, 'Select troops first');
   let n = 0;
+  endStanding(troops);
   for (const u of troops) {
     if (g.trenchAt(u.x, u.y)) continue;
     u.order = { kind: 'dig', x: u.x, y: u.y, target: null };
@@ -366,6 +547,7 @@ function strikeNearest(g: Game, team: number, cmd: Cmd<'strike'>) {
   const sel = ownUnits(g, team, cmd.ids).filter(e => e.def.kamikaze && !e.grounded);
   if (!sel.length) return g.notify(team, 'Select airborne kamikaze drones first');
   stamp(g, sel);
+  endStanding(sel);
   let n = 0;
   const done = new Set<Swarm>();
   for (const u of sel) {
@@ -476,6 +658,7 @@ function setMode(g: Game, team: number, cmd: Cmd<'mode'>) {
     n++;
     label = modesOf(u.type)!.find(x => x.key === cmd.mode)!.label;
     if (cmd.mode === 'hullDown') {
+      endStanding([u]);
       u.order = IDLE();
       u.path = null;
       u.waypoints = undefined;
@@ -496,6 +679,7 @@ function steerDrone(g: Game, team: number, cmd: Cmd<'steer'>) {
   if (!u || !u.isUnit || u.team !== team || !u.def.air || u.def.auto || u.grounded || u.landed) return;
   if (heldByOther(g, u)) return;
   if (g.seat >= 0) u.by = g.seat;
+  endStanding([u]);
   u.pilotT = PILOT.hold;
   u.ambushed = false;
   u.waypoints = undefined;
@@ -586,7 +770,11 @@ export function layNetLine(g: Game, team: number, x: number, y: number): number 
       px = A.x + ux * s,
       py = A.y + uy * s;
     if (px < 24 || py < 24 || px > W - 24 || py > H_LAND - 24) continue;
-    if (g.structs.some(st => !st.dead && !st.def.trench && dist(st, { x: px, y: py }) < st.r + STRUCTS.net.r + 6))
+    if (
+      g.structs.some(
+        st => !st.dead && !st.def.trench && !st.def.mine && dist(st, { x: px, y: py }) < st.r + STRUCTS.net.r + 6
+      )
+    )
       continue;
     g.structs.push(g.makeStruct('net', team, px, py, false));
     n++;
@@ -724,7 +912,7 @@ function launchMissile(g: Game, team: number, cmd: Cmd<'iskander'>) {
   if (g.funds[RU] < STRIKES.missile.cost)
     return g.notify(team, 'A missile strike costs ' + STRIKES.missile.cost + ' funds');
   const t = g.find(cmd.targetId);
-  if (!t || !t.isStruct || t.team === RU) return g.notify(team, 'Pick an enemy building');
+  if (!t || !t.isStruct || t.team === RU || !t.known[RU]) return g.notify(team, 'Pick an enemy building you have seen');
   g.funds[RU] -= STRIKES.missile.cost;
   g.missileT = STRIKES.missile.cooldown;
   g.stats.missiles++;

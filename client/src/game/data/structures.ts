@@ -29,8 +29,14 @@ export interface StructDef {
   /** heals troops within this radius, at healRate of their hp per second */
   heal?: number;
   healRate?: number;
+  /** built beside a resource site you hold: a derrick on gas, a silo on wheat */
+  site?: 'gas' | 'wheat';
   /** a trench: dug by troops, never bought */
   trench?: boolean;
+  /** a minefield: laid by squads and bomber drones, hidden from the other side until found */
+  mine?: boolean;
+  /** a pontoon bridge: built on a river, it lets ground units of both sides cross there */
+  bridge?: boolean;
   range?: number;
 }
 
@@ -168,6 +174,42 @@ export const STRUCTS: Record<string, StructDef> = {
     vision: 40,
     pylon: true,
   },
+  derrick: {
+    label: 'Gas derrick',
+    hp: 200,
+    r: 12,
+    cost: 400,
+    time: 12,
+    vision: 60,
+    site: 'gas',
+  },
+  silo: {
+    label: 'Grain silo',
+    hp: 175,
+    r: 12,
+    cost: 300,
+    time: 10,
+    vision: 60,
+    site: 'wheat',
+  },
+  pontoon: {
+    label: 'Pontoon bridge',
+    hp: 150,
+    r: 14,
+    cost: 300,
+    time: 20,
+    vision: 40,
+    bridge: true,
+  },
+  minefield: {
+    label: 'Minefield',
+    hp: 60,
+    r: 26,
+    cost: 150,
+    time: 0,
+    vision: 0,
+    mine: true,
+  },
   trench: {
     label: 'Trench',
     hp: 170,
@@ -186,6 +228,9 @@ export const BUILDABLE = [
   'powerPlant',
   'net',
   'netLine',
+  'derrick',
+  'silo',
+  'pontoon',
   'aidPost',
   'radar',
   'ewStation',
@@ -267,6 +312,13 @@ export const BUILDING_NOTES: Record<string, string> = {
     'A diesel source of 20 power. Put it beside a forward barracks or radar and that building runs with no line to the grid at all; at home it is insurance against losing the substation.',
   powerPlant:
     'A 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
+  pontoon:
+    'A floating bridge on a river: ground units cross there, yours and the enemy alike. Build it by a river near your base, a town you hold, or a squad of yours. It is easily destroyed. Road and rail bridges themselves can be brought down by a glide bomb, a missile or sustained shelling, and engineers rebuild one near ground you hold in about a minute.',
+  minefield:
+    'Four charges under the ground, laid by an infantry squad where it stands (H) or by a heavy bomber drone at a point. The enemy does not see it: a ground unit that enters sets off a charge. Found by a squad that comes close, a robot, or a recon drone flying low; cleared by a robot driving in, or by shellfire.',
+  derrick:
+    'Built beside a gas site you hold: the site pays half as much again, which also fuels more vehicles. It stops paying if you lose the site, and it is a target like any building.',
+  silo: 'Built beside a wheat field you hold: its grain trucks carry twice the rations to the larder.',
   pylon:
     'Forty funds of steel that carries the grid 190 farther. A line of them powers a forward base; two FPVs or one shell break one, and a broken line stalls everything past it. A repair crew drives out from the headquarters to mend a damaged pylon; kill the truck and the line stays broken.',
   pump: 'Part of the pipeline: while any pump is down, gas income and fuel stop. Repair crews rebuild it after the area is quiet.',

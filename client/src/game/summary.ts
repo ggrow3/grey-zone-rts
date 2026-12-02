@@ -32,6 +32,7 @@ export function endScreenStats(game: Game, team: number): [string, string][] {
     ],
     [game.resources.filter(r => r.owner === PL).length + ' of ' + game.resources.length, 'Gas and wheat sites held'],
     [String(game.tradeTotal[PL]), 'Funds from trade convoys'],
+    [game.stats.salvage[PL] + ' wrecks, ' + game.stats.looted[PL] + ' looted', 'Salvage and loot'],
     [String(game.missionsDone[PL]), 'Goals met'],
     [String(game.stats.vets[PL]), 'Units that earned a rank'],
     [

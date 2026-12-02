@@ -37,6 +37,10 @@
 - {id: TABLE-health-generator-set, source: GZ-8 durability table, condition: building == GeneratorSet, response: maxHealth == 170}
 - {id: TABLE-health-power-plant, source: GZ-8 durability table, condition: building == PowerPlant, response: maxHealth == 450}
 - {id: TABLE-health-pylon, source: GZ-8 durability table, condition: building == Pylon, response: maxHealth == 120}
+- {id: TABLE-health-gas-derrick, source: GZ-8 durability table, condition: building == GasDerrick, response: maxHealth == 200}
+- {id: TABLE-health-grain-silo, source: GZ-8 durability table, condition: building == GrainSilo, response: maxHealth == 175}
+- {id: TABLE-health-pontoon-bridge, source: GZ-8 durability table, condition: building == PontoonBridge, response: maxHealth == 150}
+- {id: TABLE-health-minefield, source: GZ-8 durability table, condition: building == Minefield, response: maxHealth == 60}
 - {id: TABLE-health-trench, source: GZ-8 durability table, condition: building == Trench, response: maxHealth == 170}
 - {id: TABLE-health-apartments, source: GZ-8 durability table, condition: building == Apartments, response: maxHealth == 320}
 - {id: TABLE-health-hospital, source: GZ-8 durability table, condition: building == Hospital, response: maxHealth == 270}

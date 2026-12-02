@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { Controller } from '../../game/controller';
 import type { Unit, Struct } from '../../game/types';
-import { UNITS, FORMATIONS, FUEL_USERS, TARGET_WORDS, RANK_NAMES, MODE_SET_OF, MODE_SETS } from '../../game/data';
+import { UNITS, FORMATIONS, FUEL_USERS, TARGET_WORDS, RANK_NAMES, MODE_SET_OF, MODE_SETS, MINE } from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
 import { dist, clamp } from '../../game/dmath';
@@ -377,6 +377,28 @@ function structRows(e: Struct): [string, string][] {
           Attack-move (Q)
         </button>
         <button
+          v-if="(one as Unit).def.seats"
+          type="button"
+          class="strike"
+          style="border-color: #6a6a3a"
+          :disabled="!(one as Unit).riders"
+          title="Right-click this vehicle with infantry selected and a squad gets in: it rides under armour and cannot be seen or shot at. If the vehicle is destroyed the squad gets out hurt."
+          @click="ctl.unloadSelected()"
+        >
+          {{ (one as Unit).riders ? 'Dismount the squad aboard (U)' : 'No squad aboard: right-click it with infantry' }}
+        </button>
+        <button
+          v-if="!(one as Unit).def.auto"
+          type="button"
+          class="strike"
+          :class="{ on: ctl.patrolMode }"
+          style="border-color: #4a6a5a"
+          title="Click a far point: the unit walks between here and there, fighting what it meets. Right-click one of your own units or buildings instead to follow or guard it."
+          @click="ctl.startPatrol()"
+        >
+          Patrol (X)
+        </button>
+        <button
           v-if="(one as Unit).def.troop"
           type="button"
           class="strike"
@@ -385,8 +407,40 @@ function structRows(e: Struct): [string, string][] {
         >
           Dig in (E)
         </button>
+        <button
+          v-if="(one as Unit).def.troop || (one as Unit).def.minelayer"
+          type="button"
+          class="strike"
+          :class="{ on: ctl.view.mineMode }"
+          style="border-color: #7a5a3a"
+          :title="
+            'Four charges the enemy cannot see until it finds them or drives onto them. ' +
+            MINE.cost +
+            ' funds, ' +
+            MINE.cap +
+            ' fields at most. Your own side crosses freely.'
+          "
+          @click="ctl.layMines()"
+        >
+          {{
+            (one as Unit).def.troop
+              ? 'Lay a minefield here (H): ' + MINE.layTime + ' s'
+              : 'Lay a minefield (H, then click)'
+          }}
+        </button>
         <button v-if="(one as Unit).def.indirect" type="button" class="strike" @click="ctl.startBombard()">
           Fire on an area (B)
+        </button>
+        <button
+          v-if="(one as Unit).def.indirect && !(one as Unit).def.salvo"
+          type="button"
+          class="strike"
+          :class="{ on: ctl.view.smokeMode }"
+          style="border-color: #8a8a8a"
+          title="One shell, no damage: a cloud that hides everything on the ground inside it for half a minute, from both sides"
+          @click="ctl.startSmoke()"
+        >
+          Smoke screen (J)
         </button>
         <button v-if="(one as Unit).def.kamikaze" type="button" class="strike" @click="ctl.strikeNearest()">
           Dive at nearest target (F)
@@ -436,8 +490,30 @@ function structRows(e: Struct): [string, string][] {
       >
         Dig in (E): trench in 5 s
       </button>
+      <button
+        v-if="unitsSel.some(u => u.def.troop || u.def.minelayer)"
+        type="button"
+        class="strike"
+        :class="{ on: ctl.view.mineMode }"
+        style="border-color: #7a5a3a"
+        title="Squads lay a minefield where they stand; bomber drones lay one where you click next"
+        @click="ctl.layMines()"
+      >
+        Lay minefields (H)
+      </button>
       <button v-if="unitsSel.some(u => u.def.indirect)" type="button" class="strike" @click="ctl.startBombard()">
         Fire on an area (B, or Ctrl+right-click)
+      </button>
+      <button
+        v-if="unitsSel.some(u => u.def.indirect && !u.def.salvo)"
+        type="button"
+        class="strike"
+        :class="{ on: ctl.view.smokeMode }"
+        style="border-color: #8a8a8a"
+        title="One shell from each howitzer, no damage: a cloud that hides everything on the ground inside it for half a minute, from both sides"
+        @click="ctl.startSmoke()"
+      >
+        Smoke screen (J)
       </button>
       <div
         class="forms"
@@ -475,6 +551,26 @@ function structRows(e: Struct): [string, string][] {
         @click="ctl.startAttackMove()"
       >
         Attack-move (Q)
+      </button>
+      <button
+        v-if="unitsSel.some(u => u.riders)"
+        type="button"
+        class="strike"
+        style="border-color: #6a6a3a"
+        title="The squads riding in the selected vehicles get out beside them"
+        @click="ctl.unloadSelected()"
+      >
+        Dismount squads (U)
+      </button>
+      <button
+        type="button"
+        class="strike"
+        :class="{ on: ctl.patrolMode }"
+        style="border-color: #4a6a5a"
+        title="Click a far point: units walk between here and there, fighting what they meet. Right-click one of your own units or buildings instead to follow or guard it."
+        @click="ctl.startPatrol()"
+      >
+        Patrol (X)
       </button>
       <div
         class="row pick"

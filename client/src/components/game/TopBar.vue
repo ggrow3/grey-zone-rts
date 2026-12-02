@@ -188,7 +188,16 @@ function gasClass(r: { owner: number }) {
         ><i
           v-for="d in game.depots"
           :key="d.name"
-          :title="d.name"
+          :title="
+            d.name +
+            (d.owner >= 0
+              ? ': ' +
+                Math.floor(d.stock) +
+                ' in the warehouse, filling at ' +
+                game.townRate(d).toFixed(1) +
+                ' a second'
+              : ': unheld')
+          "
           :class="d.owner === UA ? 'ua' : d.owner === RU ? 'ru' : ''"
       /></span>
     </div>

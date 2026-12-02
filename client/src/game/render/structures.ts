@@ -1,10 +1,10 @@
 // Drawing buildings, civilian sites, towns, and gas and wheat sites.
-import { UA, RU, TEAMS } from '../data';
-import type { Struct, Site, Effect } from '../types';
+import { UA, RU, TEAMS, STRUCTS } from '../data';
+import type { Struct, Site, Effect, Wreck, Ghost, Bridge } from '../types';
 import { hpBar } from './shapes';
 
 export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
-  if (s.def.trench || s.def.netR) return;
+  if (s.def.trench || s.def.netR || s.def.mine) return;
   c.save();
   c.translate(s.x + 4, s.y + 7);
   c.globalAlpha = 0.32;
@@ -80,8 +80,42 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct) {
   c.restore();
 }
 
+/** a minefield: a dotted ring in its owner's colour with a mark for each charge left */
+function drawMinefield(c: CanvasRenderingContext2D, s: Struct) {
+  const team = TEAMS[s.team],
+    r = s.r,
+    n = s.charges || 0;
+  c.save();
+  c.translate(s.x, s.y);
+  c.strokeStyle = team.color;
+  c.lineWidth = 1.5;
+  c.setLineDash([3, 4]);
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.stroke();
+  c.setLineDash([]);
+  for (let i = 0; i < n; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4,
+      x = Math.cos(a) * r * 0.5,
+      y = Math.sin(a) * r * 0.5;
+    c.fillStyle = '#ffaa5a';
+    c.strokeStyle = '#2a2621';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(x, y, 3, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+  c.font = '500 9px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.fillStyle = 'rgba(232,228,212,0.85)';
+  c.fillText('mines', 0, r + 10);
+  c.restore();
+}
+
 export function drawStruct(c: CanvasRenderingContext2D, s: Struct) {
   if (s.civ) return drawCiv(c, s);
+  if (s.def.mine) return drawMinefield(c, s);
   drawFootprintShadow(c, s);
   const team = TEAMS[s.team],
     r = s.r;
@@ -160,6 +194,50 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct) {
       c.stroke();
       c.beginPath();
       c.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+      c.stroke();
+      break;
+    case 'pontoon':
+      // planks on floats
+      c.fillStyle = '#8a7a5a';
+      c.fillRect(-r, -r * 0.45, r * 2, r * 0.9);
+      c.strokeRect(-r, -r * 0.45, r * 2, r * 0.9);
+      c.strokeStyle = '#2a2621';
+      c.lineWidth = 1;
+      c.beginPath();
+      for (let i = -2; i <= 2; i++) {
+        c.moveTo(i * r * 0.4, -r * 0.45);
+        c.lineTo(i * r * 0.4, r * 0.45);
+      }
+      c.stroke();
+      break;
+    case 'derrick':
+      // a lattice tower on a plinth
+      c.strokeStyle = team.color;
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(-r * 0.8, r);
+      c.lineTo(0, -r * 1.3);
+      c.lineTo(r * 0.8, r);
+      c.moveTo(-r * 0.5, r * 0.2);
+      c.lineTo(r * 0.5, r * 0.2);
+      c.moveTo(-r * 0.25, -r * 0.5);
+      c.lineTo(r * 0.25, -r * 0.5);
+      c.stroke();
+      c.fillStyle = team.dark;
+      c.fillRect(-r, r * 0.6, r * 2, r * 0.5);
+      c.strokeRect(-r, r * 0.6, r * 2, r * 0.5);
+      break;
+    case 'silo':
+      // a grain bin with a cap
+      c.fillStyle = '#c9b06a';
+      c.beginPath();
+      c.ellipse(0, 0, r * 0.7, r, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      c.fillStyle = '#8a7a58';
+      c.beginPath();
+      c.ellipse(0, -r * 0.8, r * 0.7, r * 0.3, 0, 0, Math.PI * 2);
+      c.fill();
       c.stroke();
       break;
     case 'trench':
@@ -346,6 +424,12 @@ export function drawDepot(c: CanvasRenderingContext2D, d: Site) {
   c.font = '11px Barlow, sans-serif';
   c.textAlign = 'center';
   c.fillText(d.name, 0, d.r + 15);
+  // the warehouse: what the next cash truck will carry, and what a captor loots half of
+  if (d.owner >= 0 && d.stock >= 1) {
+    c.font = '600 11px "Barlow Condensed", sans-serif';
+    c.fillStyle = '#ffd60a';
+    c.fillText('warehouse ' + Math.floor(d.stock), 0, d.r + 28);
+  }
   c.restore();
 }
 
@@ -425,5 +509,94 @@ export function drawResource(c: CanvasRenderingContext2D, rs: Site, fx: Effect[]
   c.font = '11px Barlow, sans-serif';
   c.textAlign = 'center';
   c.fillText(rs.name + (rs.burnT > 0 ? ' (burning)' : ''), 0, rs.r + 15);
+  c.restore();
+}
+
+/** a wreck: a burnt cross that fades as it rusts, with what it is worth */
+export function drawWreck(c: CanvasRenderingContext2D, w: Wreck, ttl: number) {
+  const k = Math.min(1, w.t / ttl);
+  c.save();
+  c.translate(w.x, w.y);
+  c.globalAlpha = 0.9 - 0.5 * k;
+  c.lineCap = 'round';
+  for (const [color, width] of [
+    ['#2a2621', 4],
+    ['#8a7a58', 1.5],
+  ] as const) {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.beginPath();
+    c.moveTo(-8, -6);
+    c.lineTo(8, 6);
+    c.moveTo(-8, 6);
+    c.lineTo(8, -6);
+    c.stroke();
+  }
+  c.font = '600 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(12,14,10,0.9)';
+  c.strokeText('salvage ' + w.value, 0, 9);
+  c.fillStyle = '#e0c9a0';
+  c.fillText('salvage ' + w.value, 0, 9);
+  c.restore();
+}
+
+/** a building last seen standing and destroyed out of sight: a dashed outline and its name, until someone looks */
+export function drawGhost(c: CanvasRenderingContext2D, gh: Ghost) {
+  const team = TEAMS[gh.team],
+    r = gh.r;
+  c.save();
+  c.translate(gh.x, gh.y);
+  c.globalAlpha = 0.55;
+  c.strokeStyle = team.color;
+  c.lineWidth = 1.5;
+  c.setLineDash([4, 4]);
+  c.strokeRect(-r, -r, r * 2, r * 2);
+  c.setLineDash([]);
+  c.font = '500 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.fillStyle = '#d8d4c2';
+  c.fillText((STRUCTS[gh.type]?.label || 'Building') + ' (last seen)', 0, r + 3);
+  c.restore();
+}
+
+/** a bridge that is down: the span broken over the painted one, and the engineers' progress when they are at work */
+export function drawBridgeDown(c: CanvasRenderingContext2D, b: Bridge, repairOf: number) {
+  c.save();
+  c.translate(b.x, b.y);
+  c.fillStyle = '#3b6f8a';
+  c.fillRect(-10, -6, 20, 12);
+  c.strokeStyle = '#2a2621';
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.moveTo(-10, -5);
+  c.lineTo(-3, 2);
+  c.moveTo(10, 5);
+  c.lineTo(3, -2);
+  c.stroke();
+  c.strokeStyle = '#ff6b6b';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.arc(0, 0, 15, 0, Math.PI * 2);
+  c.stroke();
+  c.font = '600 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(12,14,10,0.9)';
+  c.strokeText('bridge down', 0, 18);
+  c.fillStyle = '#ffb0a8';
+  c.fillText('bridge down', 0, 18);
+  if (b.repairT < repairOf) {
+    c.fillStyle = '#000';
+    c.fillRect(-12, -22, 24, 4);
+    c.fillStyle = '#8bc34a';
+    c.fillRect(-12, -22, 24 * (1 - Math.max(0, b.repairT) / repairOf), 4);
+  }
   c.restore();
 }

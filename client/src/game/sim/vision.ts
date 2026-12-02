@@ -1,6 +1,6 @@
 // What each side can see: vision circles, who is spotted (cover hides troops and guns), counter-battery
 // radar, and the kill zone under armed enemy drones.
-import { UA, RU, COVER, KILLZONE } from '../data';
+import { UA, RU, COVER, KILLZONE, SMOKE } from '../data';
 import { hyp, dist } from '../dmath';
 import type { Game } from './game';
 import { killUnit } from './combat';
@@ -8,12 +8,14 @@ import { killUnit } from './combat';
 export function computeVision(g: Game) {
   g.vision = [[], []];
   for (const u of g.units)
-    if (!u.dead && u.team >= 0) {
+    if (!u.dead && u.team >= 0 && !u.aboard) {
       const low = u.def.highAlt && !g.isHigh(u) && !u.landed && !u.grounded;
+      // a ground unit in smoke cannot see far out of it
+      const blind = g.smokes.length && !u.def.air && g.inSmoke(u.x, u.y) ? SMOKE.sightMul : 1;
       g.vision[u.team].push({
         x: u.x,
         y: u.y,
-        r: g.visionR(u),
+        r: g.visionR(u) * blind,
         deep: low || undefined,
         kz: g.isKillZoneDrone(u) || undefined,
       });
@@ -32,6 +34,12 @@ export function computeVision(g: Game) {
       });
   for (const u of g.units) {
     if (u.dead) continue;
+    if (u.aboard) {
+      // inside a vehicle: nobody but its own side knows it is there
+      u.seenBy[UA] = u.team === UA;
+      u.seenBy[RU] = u.team === RU;
+      continue;
+    }
     u.cover = u.def.air ? 'open' : u.def.troop && g.trenchAt(u.x, u.y) ? 'trench' : g.terrain.coverOf(u.x, u.y);
     if (!u.def.air) u.onRoad = g.terrain.onRoadAt(u.x, u.y);
     let hid = (u.def.troop || u.def.indirect) && u.cover !== 'open' ? COVER[u.cover].spot : 0;
@@ -39,6 +47,9 @@ export function computeVision(g: Game) {
     // creeping troops are hard to spot even in the open; an FPV sitting in ambush is a lump in a field
     if (mode === 'creep') hid = hid ? Math.min(hid, 150) : 150;
     if (u.ambushed) hid = 60;
+    // smoke hides everything on the ground inside it from all but the closest eyes
+    if (g.smokes.length && !u.def.air && g.inSmoke(u.x, u.y))
+      hid = hid ? Math.min(hid, SMOKE.seenWithin) : SMOKE.seenWithin;
     u.seenBy[UA] = u.team === UA || (hid ? g.inVisionClose(UA, u.x, u.y, hid) : g.inVision(UA, u.x, u.y));
     u.seenBy[RU] = u.team === RU || (hid ? g.inVisionClose(RU, u.x, u.y, hid) : g.inVision(RU, u.x, u.y));
     // counter-battery: a gun that just fired, a jammer that is emitting, or a radar that is on is caught by any enemy radar post within 900
@@ -53,6 +64,21 @@ export function computeVision(g: Game) {
   }
 }
 
+/**
+ * what each side knows of the other's buildings: one it sees becomes known and stays known; the memory of one that
+ * was destroyed unseen goes when the side looks at the place again
+ */
+export function updateKnown(g: Game) {
+  if (g.allKnown) return;
+  for (const s of g.structs) {
+    // a minefield is not seen from afar: it is found (mines.ts)
+    if (s.dead || s.team < 0 || s.def.mine) continue;
+    const E = 1 - s.team;
+    if (!s.known[E] && g.inVision(E, s.x, s.y)) s.known[E] = true;
+  }
+  for (const T of [UA, RU]) if (g.ghosts[T].length) g.ghosts[T] = g.ghosts[T].filter(gh => !g.inVision(T, gh.x, gh.y));
+}
+
 /** troops and trucks in the open under an armed enemy drone bleed; a friendly net overhead or any cover stops it */
 export function updateKillZone(g: Game, dt: number) {
   g.kzT -= dt;
@@ -62,7 +88,7 @@ export function updateKillZone(g: Game, dt: number) {
   for (const T of [UA, RU]) if (g.kzWarnT[T] > 0) g.kzWarnT[T] -= step;
   let hit: [number, number] = [0, 0];
   for (const u of g.units) {
-    if (u.dead || u.team < 0 || u.def.air || u.cover !== 'open') continue;
+    if (u.dead || u.team < 0 || u.def.air || u.aboard || u.cover !== 'open') continue;
     const truck = u.type === 'truck';
     if (!u.def.troop && !truck) continue;
     const E = 1 - u.team,

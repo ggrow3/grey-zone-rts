@@ -572,6 +572,15 @@ table.log th {
 .cmd.powerPlant {
   border-left-color: #ffd60a;
 }
+.cmd.pontoon {
+  border-left-color: #8a7a5a;
+}
+.cmd.derrick {
+  border-left-color: #a58a5a;
+}
+.cmd.silo {
+  border-left-color: #d6b04a;
+}
 .cmd.radar {
   border-left-color: var(--c-aa);
 }

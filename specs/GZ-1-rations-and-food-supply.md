@@ -39,7 +39,7 @@ much as winning fights.
 - **GZ-1-R16** (Event-driven) When a game starts, the game shall put 300 rations in each side's larder.
 - **GZ-1-R20** (Ubiquitous) The game shall add 1.5 rations a second to each larder from the headquarters kitchens.
 - **GZ-1-R12** (Ubiquitous) The game shall send one grain truck every 40 seconds from each unburnt wheat field a side holds.
-- **GZ-1-R11** (Event-driven) When a grain truck reaches its headquarters, the game shall add 100 rations to the larder, and 150 if the side has researched Logistics.
+- **GZ-1-R11** (Event-driven) When a grain truck reaches its headquarters, the game shall add 100 rations to the larder, and 150 if the side has researched Logistics, and twice that if a silo stands by its field (GZ-19).
 
 ### Recruiting
 
@@ -87,4 +87,4 @@ All are run by `npm run spec:check` in `client/`.
 
 - The eating rate, the refill rate and the kitchens are fractions of a ration a tick. The logic in
   `verification/spec/requirements.yaml` therefore says only which way a squad's rations may move in a second.
-- Funds paid by a supply truck are outside this ticket.
+- A supply truck pays no funds since GZ-19: a town's money travels on its own cash truck.

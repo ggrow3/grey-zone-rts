@@ -208,6 +208,20 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
       c.restore();
     }
   }
+  // a squad riding inside: a solid block at the other shoulder
+  if (u.def.seats && u.riders) {
+    c.save();
+    c.font = '600 8px "Barlow Condensed", sans-serif';
+    c.textAlign = 'left';
+    c.textBaseline = 'bottom';
+    c.lineWidth = 2.5;
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(12,14,10,0.9)';
+    c.strokeText(u.riders + '\u25a0', u.x + r + 2, u.y - r + 2);
+    c.fillStyle = '#ffd60a';
+    c.fillText(u.riders + '\u25a0', u.x + r + 2, u.y - r + 2);
+    c.restore();
+  }
   // veterancy chevrons
   const rank = rankOf(u);
   if (rank > 0) {

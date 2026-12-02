@@ -39,6 +39,10 @@ As a commander, I want an enemy headquarters to fall to a real assault in a coup
 | Generator set | 170 |
 | Power plant | 450 |
 | Pylon | 120 |
+| Gas derrick | 200 |
+| Grain silo | 175 |
+| Pontoon bridge | 150 |
+| Minefield | 60 |
 | Trench | 170 |
 | Apartments | 320 |
 | Hospital | 270 |

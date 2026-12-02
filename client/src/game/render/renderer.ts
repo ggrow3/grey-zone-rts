@@ -16,6 +16,9 @@ import {
   SNOW,
   MUD,
   MATE_COLOR,
+  SALVAGE,
+  SMOKE,
+  BRIDGE,
 } from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
@@ -26,10 +29,10 @@ import { altOf, parallaxOf, toWorld } from './view';
 import type { Cam, View } from './view';
 import { hpBar } from './shapes';
 import { drawUnit, drawModeTag } from './units';
-import { drawStruct, drawDepot, drawResource } from './structures';
+import { drawStruct, drawDepot, drawResource, drawWreck, drawGhost, drawBridgeDown } from './structures';
 import { drawEffects, drawProjectiles } from './effects';
 import { drawIncoming, drawPilotHud, drawHover } from './hud';
-import { drawRoute, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
+import { drawRoute, drawStanding, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -94,6 +97,7 @@ export class Renderer {
     this.drawGround(ctx, g, v);
     this.drawBuildings(ctx, g, v, now);
     this.drawUnitsAndEffects(ctx, g, v, now);
+    this.drawSmoke(ctx, g, now);
     ctx.restore();
 
     this.drawFog(ctx, g, v);
@@ -136,7 +140,9 @@ export class Renderer {
     this.drawMud(ctx, g);
     this.drawSnow(ctx, g, v);
     for (const rs of g.resources) drawResource(ctx, rs, this.localFx);
+    for (const b of g.bridges) if (b.down) drawBridgeDown(ctx, b, BRIDGE.repair);
     for (const d of g.depots) drawDepot(ctx, d);
+    for (const w of g.wrecks) if (g.inVision(v.team, w.x, w.y)) drawWreck(ctx, w, SALVAGE.ttl);
     // the grids: own lines in yellow, the enemy's in red, drawn under the buildings
     const PL = v.team;
     for (const T of [PL, 1 - PL]) {
@@ -156,7 +162,20 @@ export class Renderer {
   /** buildings, the power warning over the ones short of it, and the rally line of a selected factory */
   private drawBuildings(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
-    for (const s of g.structs) drawStruct(ctx, s);
+    for (const s of g.structs) {
+      // an enemy building is drawn once it is known, and faded while nobody is looking at it
+      if (s.team >= 0 && s.team !== PL) {
+        if (!s.known[PL]) continue;
+        if (!g.allKnown && !g.inVision(PL, s.x, s.y)) {
+          ctx.globalAlpha = 0.5;
+          drawStruct(ctx, s);
+          ctx.globalAlpha = 1;
+          continue;
+        }
+      }
+      drawStruct(ctx, s);
+    }
+    for (const gh of g.ghosts[PL]) drawGhost(ctx, gh);
     for (const s of g.structs)
       if (!s.dead && s.team === PL && s.build >= 1 && s.def.demand && (s.pow ?? 1) < 1) {
         const p = s.pow ?? 1,
@@ -200,10 +219,36 @@ export class Renderer {
       }
   }
 
+  /** smoke clouds: soft grey puffs that drift a little, thin out in their last seconds, and lie over the ground units */
+  private drawSmoke(ctx: Ctx, g: Game, now: number) {
+    for (const s of g.smokes) {
+      const age = g.gameTime - s.at,
+        left = s.until - g.gameTime,
+        k = Math.min(1, age / 1.5) * Math.min(1, left / 5);
+      if (k <= 0) continue;
+      for (let i = 0; i < 9; i++) {
+        // nine puffs on a ring, each breathing on its own beat
+        const a = (i / 9) * Math.PI * 2 + s.x * 0.01,
+          wob = Math.sin(now / 1400 + i * 1.7),
+          rr = i === 0 ? 0 : s.r * 0.52,
+          px = s.x + Math.cos(a) * rr + wob * 5,
+          py = s.y + Math.sin(a) * rr * 0.85 + Math.cos(now / 1700 + i) * 4,
+          pr = s.r * (i === 0 ? 0.7 : 0.5) * (1 + 0.05 * wob);
+        const grad = ctx.createRadialGradient(px, py, pr * 0.2, px, py, pr);
+        grad.addColorStop(0, 'rgba(214,214,206,' + 0.5 * k + ')');
+        grad.addColorStop(1, 'rgba(214,214,206,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
   /** ground units, shells in flight, then the aircraft in altitude order, then the effects */
   private drawUnitsAndEffects(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
-    for (const u of g.units) if (!u.def.air && (u.seenBy[PL] || u.team === PL)) drawUnit(ctx, u, now, v);
+    for (const u of g.units) if (!u.def.air && !u.aboard && (u.seenBy[PL] || u.team === PL)) drawUnit(ctx, u, now, v);
     drawProjectiles(ctx, g.projectiles);
     // low aircraft first, then the high ones on top: a layered sky
     for (const u of g.units) if (u.def.air && u.seenBy[PL] && !u.carriedBy && altOf(u) < 2) drawUnit(ctx, u, now, v);
@@ -260,6 +305,7 @@ export class Renderer {
     for (const e of v.selection) {
       if (!e.isUnit || e.dead) continue;
       drawRoute(ctx, e, OWN_ROUTE);
+      drawStanding(ctx, e);
       if (e.def.operated && e.operator && !e.operator.dead) {
         ctx.strokeStyle = 'rgba(159,214,232,0.5)';
         ctx.setLineDash([3, 6]);
@@ -353,6 +399,14 @@ export class Renderer {
       ctx.lineTo(w.x, w.y + 20);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+    if (v.mineMode && v.mouse.inside) {
+      const w = toWorld(v, v.mouse.x, v.mouse.y);
+      dashedCircle(ctx, w.x, w.y, STRUCTS.minefield.r, [3, 4], 'rgba(255,170,90,0.9)');
+    }
+    if (v.smokeMode && v.mouse.inside) {
+      const w = toWorld(v, v.mouse.x, v.mouse.y);
+      dashedCircle(ctx, w.x, w.y, SMOKE.r, [6, 6], 'rgba(220,220,220,0.8)');
     }
     if (v.bombardMode && v.mouse.inside) {
       const w = toWorld(v, v.mouse.x, v.mouse.y);
@@ -763,11 +817,24 @@ export class Renderer {
       mmctx.fill();
     }
     for (const s of g.structs) {
+      if (s.team >= 0 && s.team !== PL && !s.known[PL]) continue;
+      if (s.def.mine) {
+        // a minefield: a small hollow mark, not a building block
+        mmctx.strokeStyle = '#ffaa5a';
+        mmctx.lineWidth = 1;
+        mmctx.strokeRect(s.x * sx - 1.5, s.y * sy - 1.5, 3, 3);
+        continue;
+      }
       mmctx.fillStyle = s.civ ? '#e8e2cc' : TEAMS[s.team].color;
       mmctx.fillRect(s.x * sx - 2, s.y * sy - 2, s.civ ? 3 : 5, s.civ ? 3 : 5);
     }
+    for (const gh of g.ghosts[PL]) {
+      mmctx.strokeStyle = TEAMS[gh.team].color;
+      mmctx.lineWidth = 1;
+      mmctx.strokeRect(gh.x * sx - 2, gh.y * sy - 2, 4, 4);
+    }
     for (const u of g.units)
-      if (u.seenBy[PL] || u.team === PL) {
+      if ((u.seenBy[PL] || u.team === PL) && !u.aboard) {
         // what the teammate has selected shows in their colour
         const mates = v.seat >= 0 && u.team === PL && u.heldBy !== undefined && u.heldBy !== v.seat;
         mmctx.fillStyle = mates ? MATE_COLOR : u.team === UA ? '#9cc4ff' : u.team < 0 ? '#e8e2cc' : '#ff7a7a';
@@ -830,6 +897,23 @@ export class Renderer {
       mmctx.beginPath();
       mmctx.arc(a.x * sx, a.y * sy, 4 + pulse * 3 + k * 4, 0, Math.PI * 2);
       mmctx.stroke();
+    }
+    for (const b of g.bridges)
+      if (b.down) {
+        mmctx.strokeStyle = '#ff6b6b';
+        mmctx.lineWidth = 1.5;
+        mmctx.beginPath();
+        mmctx.moveTo(b.x * sx - 3, b.y * sy - 3);
+        mmctx.lineTo(b.x * sx + 3, b.y * sy + 3);
+        mmctx.moveTo(b.x * sx + 3, b.y * sy - 3);
+        mmctx.lineTo(b.x * sx - 3, b.y * sy + 3);
+        mmctx.stroke();
+      }
+    for (const s of g.smokes) {
+      mmctx.fillStyle = 'rgba(214,214,206,0.45)';
+      mmctx.beginPath();
+      mmctx.arc(s.x * sx, s.y * sy, Math.max(2.5, s.r * sx), 0, Math.PI * 2);
+      mmctx.fill();
     }
     drawPoisMinimap(mmctx, g, v, sx, sy);
     mmctx.strokeStyle = '#fff';

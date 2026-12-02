@@ -153,6 +153,7 @@ for (const l of LEVELS) {
       passive: true,
       noGerans: true,
       scenario: l.scenario,
+      scouted: true,
       map: l.map,
       start: l.start,
     });

@@ -52,40 +52,48 @@ function crewText(type: string) {
 }
 function buildTitle(type: string) {
   const d = STRUCTS[type];
-  return d.pylon
-    ? 'Carries the grid ' +
-        POWER.pylonR +
-        ' farther. Chain them from a building or generator to a forward base; each breaks to two FPVs, and a broken line stalls everything past it.'
-    : type === 'powerPlant'
-      ? d.power +
-        ' power for the grid it stands on: enough for a second base and forty drones. Gerans and missiles will come for it.'
-      : d.tunnel
-        ? 'Five nets strung along the nearest road around the point you click: a safe corridor for trucks. Click within ' +
-          70 +
-          ' of a road.'
-        : d.produces
-          ? 'Produces: ' +
-            d.produces.map(k => UNITS[k].label[props.ctl.team]).join(', ') +
-            '. Draws ' +
-            d.demand +
-            ' power; stops without it.'
-          : d.power
-            ? 'Diesel generators: ' +
-              d.power +
-              ' power for the grid it stands on. Beside a lone forward building it needs no line at all.'
-            : d.heal
-              ? 'Heals troops within ' +
-                d.heal +
-                ' at ' +
-                Math.round((d.healRate || 0) * 100) +
-                '% a second. Put it in a wood behind the line.'
-              : type === 'radar'
-                ? 'Sees ' +
-                  d.vision +
-                  ' out. Buildings do not shoot; put fire groups and mobile air defense under its coverage.'
-                : d.netR
-                  ? 'Catches most FPVs that fly into its ' + d.netR + ' radius. Place over towns and truck routes.'
-                  : 'Jams enemy drones within ' + d.jam;
+  return d.bridge
+    ? 'On a river, near your base, a town you hold, or one of your squads: ground units cross there. So do the enemy.'
+    : d.site === 'gas'
+      ? 'Beside a gas site you hold: it pays half as much again, and the extra gas fuels more vehicles.'
+      : d.site === 'wheat'
+        ? 'Beside a wheat field you hold: its grain trucks carry twice the rations.'
+        : d.pylon
+          ? 'Carries the grid ' +
+            POWER.pylonR +
+            ' farther. Chain them from a building or generator to a forward base; each breaks to two FPVs, and a broken line stalls everything past it.'
+          : type === 'powerPlant'
+            ? d.power +
+              ' power for the grid it stands on: enough for a second base and forty drones. Gerans and missiles will come for it.'
+            : d.tunnel
+              ? 'Five nets strung along the nearest road around the point you click: a safe corridor for trucks. Click within ' +
+                70 +
+                ' of a road.'
+              : d.produces
+                ? 'Produces: ' +
+                  d.produces.map(k => UNITS[k].label[props.ctl.team]).join(', ') +
+                  '. Draws ' +
+                  d.demand +
+                  ' power; stops without it.'
+                : d.power
+                  ? 'Diesel generators: ' +
+                    d.power +
+                    ' power for the grid it stands on. Beside a lone forward building it needs no line at all.'
+                  : d.heal
+                    ? 'Heals troops within ' +
+                      d.heal +
+                      ' at ' +
+                      Math.round((d.healRate || 0) * 100) +
+                      '% a second. Put it in a wood behind the line.'
+                    : type === 'radar'
+                      ? 'Sees ' +
+                        d.vision +
+                        ' out. Buildings do not shoot; put fire groups and mobile air defense under its coverage.'
+                      : d.netR
+                        ? 'Catches most FPVs that fly into its ' +
+                          d.netR +
+                          ' radius. Place over towns and truck routes.'
+                        : 'Jams enemy drones within ' + d.jam;
 }
 function setTab(t: 'build' | 'procure') {
   props.ctl.cmdTab = t;

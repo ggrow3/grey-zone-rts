@@ -56,7 +56,7 @@ export const level01: Level = {
     },
     {
       title: 'Capture it',
-      text: 'Keep the squads inside the ring for five seconds. A captured town sends supply trucks and pays every time one arrives. You can now build near it.',
+      text: 'Keep the squads inside the ring for five seconds. A captured town fills a warehouse, and every 40 seconds a truck brings what is in it to your headquarters. You can now build near it.',
       done: townOwned('Lyptsi', UA),
       marker: town('Lyptsi'),
     },

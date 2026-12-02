@@ -1,6 +1,6 @@
 // Trucks: supply runs to held towns, grain and oil from the sites, trade convoys to the border and back,
 // ammunition trucks for the guns, capture of unescorted trucks, and the pumping stations' repair crews.
-import { UA, RU, UNITS, TRUCK_LOAD, TRUCK_PERIOD, TEAMS, SCORE, FOOD, REPAIR } from '../data';
+import { UA, RU, UNITS, TRUCK_LOAD, TRUCK_PERIOD, TEAMS, SCORE, FOOD, REPAIR, TOWN, SITE_BOOST } from '../data';
 import { W } from '../map';
 import { hyp, dist } from '../dmath';
 import type { Unit, Struct, Site, Pt } from '../types';
@@ -65,7 +65,7 @@ export function updateDepots(g: Game, dt: number) {
       b = 0;
     const first: (Unit | null)[] = [null, null];
     for (const u of g.units) {
-      if (u.dead || !u.def.canCapture) continue;
+      if (u.dead || !u.def.canCapture || u.aboard) continue;
       if (dist(u, d) <= d.r) {
         if (u.team === UA) a++;
         else b++;
@@ -87,6 +87,19 @@ export function updateDepots(g: Game, dt: number) {
         d.cap = 0;
         d.capTeam = -1;
         d.supplyT = 6;
+        if (!d.isRes) {
+          // the captor takes a share of what the warehouse held; the rest is lost in the fighting
+          const loot = Math.floor(d.stock * TOWN.loot);
+          d.stock = 0;
+          d.heldT = 0;
+          d.cashT = TOWN.firstTruck;
+          if (loot > 0) {
+            g.funds[team] += loot;
+            g.stats.looted[team] += loot;
+            g.notify(team, 'Looted ' + loot + ' from the ' + d.name + ' warehouse');
+            g.effects.push({ kind: 'text', x: d.x, y: d.y - 20, t: 0, dur: 1.5, team, text: 'looted +' + loot });
+          }
+        }
         g.notify(team, d.name + ' captured');
         if (was >= 0) {
           g.notify(
@@ -115,6 +128,13 @@ export function updateDepots(g: Game, dt: number) {
       if (d.cap === 0) d.capTeam = -1;
     }
     if (d.owner >= 0 && (!d.isRes || d.burnT <= 0)) {
+      if (!d.isRes) {
+        d.heldT += dt;
+        d.stock = Math.min(TOWN.cap, d.stock + g.townRate(d) * dt);
+        d.cashT -= dt;
+        if (d.cashT <= 0)
+          d.cashT = d.stock >= TOWN.minLoad && spawnCashTruck(g, d.owner, d) ? TRUCK_PERIOD : TOWN.retry;
+      }
       d.supplyT -= dt;
       if (d.supplyT <= 0) {
         d.supplyT = TRUCK_PERIOD;
@@ -202,15 +222,33 @@ export function spawnTruck(g: Game, team: number, d: Site) {
     g.units.push(u);
     return;
   }
+  // the truck takes rations from the larder for the town's stores; with nothing to carry it stays home
+  const load = Math.max(0, Math.min(g.food[team], FOOD.truckLoad, FOOD.townCap - (d.food || 0)));
+  if (load <= 0) return;
   const u = g.makeUnit('truck', team, hq.x + g.rand(-20, 20), hq.y + (team === UA ? -(hq.r + 22) : hq.r + 22));
   u.cargo = 'supply';
-  // the truck takes rations from the larder for the town's stores
-  u.food = Math.max(0, Math.min(g.food[team], FOOD.truckLoad, FOOD.townCap - (d.food || 0)));
+  u.food = load;
   g.food[team] -= u.food;
   u.dest = d;
   u.order = MOVE(d.x + g.rand(-20, 20), d.y + g.rand(-20, 20));
   planRoute(g, u, u.order.x, u.order.y);
   g.units.push(u);
+}
+
+/** the cash truck: it leaves a held town with everything in the warehouse and pays when it reaches the headquarters */
+export function spawnCashTruck(g: Game, team: number, d: Site): boolean {
+  const hq = g.hq(team);
+  if (!hq || g.freePeople(team) < g.crewOf(UNITS.truck, team)) return false;
+  const u = g.makeUnit('truck', team, d.x + g.rand(-20, 20), d.y + g.rand(-20, 20));
+  u.cargo = 'cash';
+  u.value = Math.floor(d.stock);
+  d.stock -= u.value;
+  u.src = d;
+  u.dest = hq;
+  u.order = MOVE(hq.x + g.rand(-30, 30), hq.y + (team === UA ? -(hq.r + 24) : hq.r + 24));
+  planRoute(g, u, u.order.x, u.order.y);
+  g.units.push(u);
+  return true;
 }
 
 /** where a side's trade convoys leave the map: Ukraine west, Russia east */
@@ -295,7 +333,7 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
   const px = u.x,
     py = u.y;
   const dest = u.dest as ((Struct | Site | Pt) & { dead?: boolean; r?: number; owner?: number }) | null;
-  if (u.cargo === 'export' || u.cargo === 'aid' || u.cargo === 'captured') {
+  if (u.cargo === 'export' || u.cargo === 'aid' || u.cargo === 'captured' || u.cargo === 'cash') {
     if (!dest || dest.dead) {
       killUnit(g, u, true);
       return;
@@ -334,7 +372,10 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
           t: 0,
           dur: 1.2,
           team: u.team,
-          text: (u.cargo === 'aid' ? 'aid: +' : 'captured: +') + u.value,
+          text:
+            u.cargo === 'cash'
+              ? 'warehouse: +' + Math.round((u.value || 0) * g.logiMul(u.team))
+              : (u.cargo === 'aid' ? 'aid: +' : 'captured: +') + u.value,
         });
       }
       g.effects.push({ kind: 'mark', x: u.x, y: u.y, t: 0, dur: 0.6, green: true });
@@ -436,8 +477,10 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
     if (stuckCheck()) return;
     if (dist(u, dest) < (dest.r || 0) + 40) {
       const mul = g.teamMul(u.team);
+      // a silo beside the field doubles what its trucks carry
+      const grain = FOOD.grainLoad * (u.src && g.siteBoost(u.src, u.team) ? SITE_BOOST.grain : 1) * g.logiMul(u.team);
       if (u.cargo === 'grain') {
-        g.food[u.team] += FOOD.grainLoad * g.logiMul(u.team);
+        g.food[u.team] += grain;
         if (u.team === UA) g.support = Math.min(100, g.support + 2);
       } else g.funds[u.team] += 120 * mul * g.logiMul(u.team);
       g.stats.deliveries[u.team]++;
@@ -449,8 +492,7 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
         t: 0,
         dur: 1.2,
         team: u.team,
-        text:
-          u.cargo === 'grain' ? 'grain: +' + Math.round(FOOD.grainLoad * g.logiMul(u.team)) + ' rations' : 'oil: +120',
+        text: u.cargo === 'grain' ? 'grain: +' + Math.round(grain) + ' rations' : 'oil: +120',
       });
       killUnit(g, u, true);
     }
@@ -463,7 +505,6 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
   stepMove(g, u, u.order.x, u.order.y, dt);
   if (stuckCheck()) return;
   if (dist(u, dest) < 40) {
-    g.funds[u.team] += TRUCK_LOAD * g.teamMul(u.team) * g.logiMul(u.team);
     const rations = Math.round((u.food || 0) * g.logiMul(u.team));
     (dest as Site).food = Math.min(FOOD.townCap, ((dest as Site).food || 0) + rations);
     g.stats.deliveries[u.team]++;
@@ -475,7 +516,7 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
       t: 0,
       dur: 1.2,
       team: u.team,
-      text: '+' + TRUCK_LOAD + (rations ? ', ' + rations + ' rations' : ''),
+      text: '+' + rations + ' rations',
     });
     killUnit(g, u, true);
   }

@@ -13,6 +13,10 @@ export interface Order {
   target: Entity | null;
   /** attack-move: stop and fight anything met on the way, then carry on */
   amove?: boolean;
+  /** a fire mission of one smoke round */
+  smoke?: boolean;
+  /** digging in to lay a minefield, not a trench */
+  mine?: boolean;
 }
 
 export interface Unit {
@@ -117,6 +121,21 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** seconds this unit is safe from a second charge after one went off under it */
+  mineT?: number;
+  /** a bomber drone: the point it is flying to lay a minefield at, and seconds until it can lay another */
+  layAt?: Pt | null;
+  layT?: number;
+  /** the vehicle this squad rides in, or is walking over to board */
+  aboard?: Unit | null;
+  boarding?: Unit | null;
+  /** squads riding in this vehicle right now (counted each tick) */
+  riders?: number;
+  /** a standing patrol: the points it walks between, fighting what it meets, and the one it is heading for */
+  patrol?: Pt[];
+  patrolI?: number;
+  /** a standing order to stay with one of its own side's units or buildings and fight what comes near */
+  escort?: Entity | null;
   /** the seat of the player who has this unit selected: that player's teammate cannot select or order it */
   heldBy?: number;
   /** the seat of the player who gave the order it is carrying out (set only in matches with seats) */
@@ -141,6 +160,11 @@ export interface Struct {
   cool: number;
   dead: boolean;
   seenBy: [boolean, boolean];
+  /** each side knows of this building: it has had eyes on it at some time (its own, the headquarters and civilian sites always) */
+  known: [boolean, boolean];
+  /** a minefield: charges left, and how long a robot has been at work lifting the next */
+  charges?: number;
+  clearT?: number;
   heat: number;
   overheated: boolean;
   civ?: boolean;
@@ -172,6 +196,55 @@ export interface Site {
   isRes?: boolean;
   /** rations stocked in a town by the supply trucks; squads nearby eat from them */
   food?: number;
+  /** a town's warehouse: funds waiting for the cash truck, half of which a captor loots */
+  stock: number;
+  /** seconds the present owner has held it unbroken, and seconds until its next cash truck */
+  heldT: number;
+  cashT: number;
+}
+
+/** one of the map's road or rail bridges, as it stands in this game */
+export interface Bridge {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  down: boolean;
+  /** seconds of engineers' work left before a fallen bridge stands again */
+  repairT: number;
+  /** its index in the terrain's list of crossings */
+  cross: number;
+}
+
+/** a building a side saw and that was destroyed out of its sight: it stays on that side's map until someone looks */
+export interface Ghost {
+  type: string;
+  x: number;
+  y: number;
+  r: number;
+  /** the side that owned it */
+  team: number;
+}
+
+/** a smoke cloud: it hides ground units inside it and blinds them, for both sides alike */
+export interface Smoke {
+  x: number;
+  y: number;
+  r: number;
+  /** the game time it was laid and the game time it clears */
+  at: number;
+  until: number;
+}
+
+/** what a destroyed vehicle leaves behind: funds for whoever reaches it first */
+export interface Wreck {
+  x: number;
+  y: number;
+  value: number;
+  /** seconds it has lain there */
+  t: number;
+  label: string;
+  team: number;
 }
 
 export interface PumpSite {
@@ -201,6 +274,8 @@ export interface Projectile {
   srcType?: string;
   /** a glide bomb or ballistic missile: heavier, ignores trench cover, drawn differently */
   strike?: 'kab' | 'missile';
+  /** a smoke round: no damage, a cloud where it lands */
+  smoke?: boolean;
 }
 /** a strike announced ahead of impact; interception is rolled when it arrives */
 export interface PendingStrike {
@@ -344,6 +419,10 @@ export interface Bot {
   traits?: BotTraits;
   /** stowing idle attack drones on the squads and launching them at the front */
   carryT?: number;
+  /** derricks and silos beside the sites it holds */
+  siteT?: number;
+  /** minefields on the roads by its towns */
+  mineT?: number;
 }
 
 /** what makes one game's bot differ from the next: rolled from the seeded generator on its first turn */
@@ -426,6 +505,18 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** squads lay a minefield where they stand; bomber drones fly to the point and lay one there */
+  | { kind: 'mine'; ids: number[]; x?: number; y?: number }
+  /** howitzers each fire one smoke round at the point */
+  | { kind: 'smoke'; ids: number[]; x: number; y: number }
+  /** squads walk to one of their side's vehicles that has seats and get in */
+  | { kind: 'board'; ids: number[]; targetId: number }
+  /** the squads riding in these vehicles get out beside them */
+  | { kind: 'unload'; ids: number[] }
+  /** walk between where they stand and this point until told otherwise; with queue, add a point to the round */
+  | { kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
+  /** stay with one of your own units or buildings and fight what comes near it */
+  | { kind: 'follow'; ids: number[]; targetId: number }
   /** what this player has selected: these are held for them, everything else they held is freed */
   | { kind: 'claim'; ids: number[] }
   /** frees everything this player holds (the server sends it for a player who has left) */

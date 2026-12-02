@@ -13,12 +13,15 @@ import {
   structPoints,
   SCORE,
   NET_LINE,
+  TRANSPORT,
 } from '../data';
 import type { UnitDef } from '../data';
 import { hyp, dist, clamp, dsin, dcos, datan2 } from '../dmath';
 import type { Unit, Struct, Entity, Projectile } from '../types';
 import type { Game } from './game';
 import { remember } from './entity';
+import { leaveWreck } from './salvage';
+import { hitBridges } from './bridges';
 import { rankOf, isVehicle, matchup, ADJ } from './entity';
 
 export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Entity | null {
@@ -27,7 +30,15 @@ export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Enti
   let best: Entity | null = null,
     bd = Infinity;
   for (const e of g.units) {
-    if (e.dead || e.team === src.team || e.team < 0 || !e.seenBy[src.team] || !g.canEngage(src.def, e) || e.landed)
+    if (
+      e.dead ||
+      e.team === src.team ||
+      e.team < 0 ||
+      !e.seenBy[src.team] ||
+      !g.canEngage(src.def, e) ||
+      e.landed ||
+      e.aboard
+    )
       continue;
     const dd = dist(src, e);
     if (dd <= maxR && dd >= minR && dd < bd) {
@@ -37,7 +48,8 @@ export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Enti
   }
   if (T.includes('struct'))
     for (const s of g.structs) {
-      if (s.dead || s.team === src.team || s.team < 0) continue;
+      // a building its side has never seen is not there to be picked
+      if (s.dead || s.team === src.team || s.team < 0 || !s.known[src.team] || s.def.mine) continue;
       const dd = dist(src, s) - s.r * 0.5;
       if (dd <= maxR && dd >= minR && dd < bd) {
         bd = dd;
@@ -132,7 +144,7 @@ export function launchShell(g: Game, u: Unit, t: Entity) {
   launchShellAt(g, u, t.x, t.y, 1);
 }
 
-export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMul: number) {
+export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMul: number, smoke = false) {
   const d = u.def;
   const spread = (d.salvo ? 34 : 14) * (spreadMul || 1);
   const tx = px + g.rand(-spread, spread),
@@ -154,8 +166,9 @@ export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMu
     ty,
     t: 0,
     dur: dd / (d.shellSpeed || 260),
-    dmg: d.dmg * (g.upgrades[u.team].ammo ? 1.15 : 1) * (1 + 0.06 * rankOf(u)),
+    dmg: smoke ? 0 : d.dmg * (g.upgrades[u.team].ammo ? 1.15 : 1) * (1 + 0.06 * rankOf(u)),
     splash: d.splash || 0,
+    smoke: smoke || undefined,
     team: u.team,
     arc: Math.min(110, dd * 0.22),
     rocket: !!d.salvo,
@@ -174,6 +187,12 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
   p.y = p.sy + (p.ty - p.sy) * k;
   if (p.t >= p.dur) {
     p.dead = true;
+    if (p.smoke) {
+      // a smoke round bursts into a cloud and hurts nobody
+      g.addSmoke(p.tx, p.ty);
+      g.effects.push({ kind: 'hit', x: p.tx, y: p.ty, t: 0, dur: 0.4 });
+      return;
+    }
     explosionFx(g, p.tx, p.ty, p.splash, true);
     if (p.strike) {
       // a glide bomb or missile: trench cover does not help, trenches are erased, buildings crumble
@@ -182,6 +201,7 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       for (const s of g.structs)
         if (!s.dead && s.def.trench && hyp(s.x - p.tx, s.y - p.ty) < p.splash) destroyStruct(g, s, p.team);
       damageArea(g, p.tx, p.ty, p.splash, p.dmg, p.team, null, 1.5, 1.2, false, undefined, undefined, true);
+      hitBridges(g, p.tx, p.ty, p.dmg, true, p.team);
       return;
     }
     const src = p.srcId !== undefined ? g.find(p.srcId) : undefined;
@@ -203,6 +223,8 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       false,
       !!(sd && sd.indirect)
     );
+    // sustained shelling brings a bridge down
+    if (g.bridges.length) hitBridges(g, p.tx, p.ty, p.dmg, false, p.team);
   }
 }
 
@@ -233,7 +255,7 @@ export function damageArea(
   const sd = src ? src.def : srcDef,
     vi = heavy ? 1.6 : sd && sd.vsInf ? sd.vsInf : 1;
   for (const e of g.units) {
-    if (e.dead || (e.team === team && !friendly) || e.def.air) continue;
+    if (e.dead || (e.team === team && !friendly) || e.def.air || e.aboard) continue;
     const dd = hyp(e.x - x, e.y - y) - e.def.r;
     if (dd <= r)
       applyDamage(
@@ -277,7 +299,7 @@ export function applyDamage(g: Game, t: Entity, amt: number, team: number, drone
   if (t.isUnit && t.def.morale) t.morale = clamp((t.morale === undefined ? 90 : t.morale) - amt * 0.25, 0, 100);
   t.hp -= amt;
   t.lastHitBy = team;
-  if (t.isStruct && !t.civ && t.team >= 0 && team !== t.team && !t.def.trench && t.hp > 0)
+  if (t.isStruct && !t.civ && t.team >= 0 && team !== t.team && !t.def.trench && !t.def.mine && t.hp > 0)
     g.alert(t.team, t.x, t.y, t.def.label + ' under attack');
   if (t.hp <= 0) {
     if (t.isUnit) killUnit(g, t, false, team, src);
@@ -315,9 +337,24 @@ export function credit(g: Game, src: Unit | undefined, victim: Entity) {
   }
 }
 
+/** a vehicle with squads inside is lost: they are put out beside it, hurt; a squad too weak for that dies with it */
+function spillRiders(g: Game, v: Unit, silent?: boolean, byTeam?: number, by?: Unit) {
+  for (const u of g.units) {
+    if (u.dead || u.aboard !== v) continue;
+    u.aboard = null;
+    u.x = v.x + ((u.id % 3) - 1) * 14;
+    u.y = v.y + v.def.r + u.def.r + 6;
+    u.order = { kind: 'idle', x: 0, y: 0, target: null };
+    if (silent) continue;
+    u.hp -= u.def.hp * TRANSPORT.spillLoss;
+    if (u.hp <= 0) killUnit(g, u, false, byTeam, by);
+  }
+}
+
 export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by?: Unit) {
   if (u.dead) return;
   u.dead = true;
+  if (u.def.seats) spillRiders(g, u, silent, byTeam, by);
   if (u.team < 0) {
     if (byTeam === UA) {
       g.civ.carsKilled[0]++;
@@ -384,6 +421,7 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
         );
     }
     credit(g, by, u);
+    leaveWreck(g, u);
     if (!u.def.auto) {
       const shouter = g.nearestTroop(byTeam, u.x, u.y, 260);
       if (shouter) g.bark('kill', shouter);
@@ -450,13 +488,19 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
 export function destroyStruct(g: Game, s: Struct, byTeam: number, by?: Unit) {
   if (s.dead) return;
   s.dead = true;
+  // the other side keeps it on its map if it knew of it and was not looking when it went
+  if (s.team >= 0 && !s.def.trench && !s.def.mine && !g.allKnown) {
+    const E = 1 - s.team;
+    if (s.known[E] && !g.inVision(E, s.x, s.y))
+      g.ghosts[E].push({ type: s.type, x: s.x, y: s.y, r: s.r, team: s.team });
+  }
   explosionFx(g, s.x, s.y, s.r + 30, true);
   g.scorches.push({ x: s.x, y: s.y, r: s.r + 18 });
   if (byTeam >= 0 && byTeam !== s.team) {
-    if (!s.def.trench) g.stats.structsKilled[byTeam]++;
+    if (!s.def.trench && !s.def.mine) g.stats.structsKilled[byTeam]++;
     g.stats.score[byTeam] += s.civ ? SCORE.civSite : structPoints(s.def);
     credit(g, by, s);
-    if (!s.def.trench)
+    if (!s.def.trench && !s.def.mine)
       g.addLog(
         byTeam,
         'struct',
@@ -483,7 +527,7 @@ export function destroyStruct(g: Game, s: Struct, byTeam: number, by?: Unit) {
     const ps = g.pumpSites.find(x => x.struct === s);
     if (ps) ps.rebuildT = 120;
     g.notify(s.team, 'Pumping station destroyed: gas flow stopped');
-  } else if (!s.def.trench) {
+  } else if (!s.def.trench && !s.def.mine) {
     g.notify(s.team, s.def.label + ' destroyed');
     g.alert(s.team, s.x, s.y, s.def.label + ' destroyed');
   }
