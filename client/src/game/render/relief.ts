@@ -42,51 +42,118 @@ function lowImage(T: Terrain): HTMLCanvasElement {
   return cv;
 }
 
-/** shade the low ground and draw the hills, in world coordinates */
-export function drawRelief(ctx: Ctx, T: Terrain) {
+/** points round a hill's or ridge's edge at radius `rr`, about `gap` apart, with the outward direction at each */
+function edgePoints(a: Pt, b: Pt, rr: number, gap: number): { x: number; y: number; nx: number; ny: number }[] {
+  const out: { x: number; y: number; nx: number; ny: number }[] = [];
+  const L = Math.hypot(b.x - a.x, b.y - a.y),
+    ux = L ? (b.x - a.x) / L : 1,
+    uy = L ? (b.y - a.y) / L : 0;
+  // the two straight sides of a ridge
+  for (const side of [1, -1])
+    for (let t = 0; t < L; t += gap)
+      out.push({ x: a.x + ux * t - uy * rr * side, y: a.y + uy * t + ux * rr * side, nx: -uy * side, ny: ux * side });
+  // the round ends (the whole circle for a hill)
+  const ends: [Pt, number][] = L
+    ? [
+        [a, -1],
+        [b, 1],
+      ]
+    : [[a, 0]];
+  for (const [p, dir] of ends) {
+    const n = Math.max(8, Math.round((Math.PI * rr * (L ? 1 : 2)) / gap));
+    for (let i = 0; i < n; i++) {
+      const base = Math.atan2(uy, ux),
+        ang = L ? base + (dir < 0 ? Math.PI / 2 : -Math.PI / 2) + (i / n) * Math.PI : (i / n) * Math.PI * 2;
+      const nx = Math.cos(ang),
+        ny = Math.sin(ang);
+      out.push({ x: p.x + nx * rr, y: p.y + ny * rr, nx, ny });
+    }
+  }
+  return out;
+}
+
+/** the ground by the water, darker: baked once with the map */
+export function drawLowGround(ctx: Ctx, T: Terrain) {
   ctx.save();
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(lowImage(T), 0, 0, T.cols * HEIGHT.cell, T.rows * HEIGHT.cell);
+  ctx.restore();
+}
+
+/**
+ * the hills, in world coordinates, drawn every frame so they stay sharp at any zoom: a deep shadow to the south-east,
+ * a warm fill lit from the north-west, hachures down the slope, and three contours to a pale crest
+ */
+export function drawHills(ctx: Ctx, T: Terrain, zoom = 1) {
+  ctx.save();
   for (const h of T.hillPx) {
     const cx = (h.a.x + h.b.x) / 2,
       cy = (h.a.y + h.b.y) / 2,
       ext = h.r + Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y) / 2;
-    // the slope away from the light, to the south-east
-    ctx.save();
-    ctx.translate(7, 9);
-    capsule(ctx, h.a, h.b, h.r * 1.02);
-    ctx.fillStyle = 'rgba(22,18,10,0.16)';
-    ctx.fill();
-    ctx.restore();
-    // the hill lit from the north-west
-    const lit = ctx.createLinearGradient(cx - ext, cy - ext, cx + ext, cy + ext);
-    lit.addColorStop(0, 'rgba(248,234,190,0.32)');
-    lit.addColorStop(0.5, 'rgba(226,206,150,0.1)');
-    lit.addColorStop(1, 'rgba(40,32,18,0.24)');
+    // the slope away from the light throws a shadow to the south-east
+    for (const [k, al] of [
+      [1.0, 0.16],
+      [0.6, 0.14],
+    ] as [number, number][]) {
+      ctx.save();
+      ctx.translate(14 * k, 18 * k);
+      capsule(ctx, h.a, h.b, h.r);
+      ctx.fillStyle = 'rgba(16,12,6,' + al + ')';
+      ctx.fill();
+      ctx.restore();
+    }
+    // the hill: a warm tint, lit from the north-west and shaded on the far side
     capsule(ctx, h.a, h.b, h.r);
+    ctx.fillStyle = 'rgba(206,182,124,0.3)';
+    ctx.fill();
+    const lit = ctx.createLinearGradient(cx - ext, cy - ext, cx + ext, cy + ext);
+    lit.addColorStop(0, 'rgba(255,244,205,0.45)');
+    lit.addColorStop(0.45, 'rgba(240,220,170,0.08)');
+    lit.addColorStop(1, 'rgba(36,26,12,0.42)');
     ctx.fillStyle = lit;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(139,107,62,0.85)';
-    ctx.lineWidth = 2.2;
+    // hachures: short strokes down the slope, between the foot and the first contour
+    if (zoom > 0.45) {
+      ctx.strokeStyle = 'rgba(110,80,40,0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (const p of edgePoints(h.a, h.b, h.r * 0.98, 9)) {
+        // longer on the shaded side
+        const shade = (p.nx + p.ny) * 0.7071,
+          len = h.r * (0.12 + 0.1 * Math.max(0, shade));
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.nx * len, p.y - p.ny * len);
+      }
+      ctx.stroke();
+    }
+    // the contours: a heavy foot, a middle line, a dashed upper line, and the crest
+    capsule(ctx, h.a, h.b, h.r);
+    ctx.strokeStyle = 'rgba(122,88,44,0.95)';
+    ctx.lineWidth = 3;
     ctx.stroke();
-    // contours climbing to the crest
-    capsule(ctx, h.a, h.b, h.r * 0.74);
-    ctx.strokeStyle = 'rgba(139,107,62,0.5)';
-    ctx.lineWidth = 1.4;
+    capsule(ctx, h.a, h.b, h.r * 0.72);
+    ctx.strokeStyle = 'rgba(122,88,44,0.7)';
+    ctx.lineWidth = 1.8;
     ctx.stroke();
-    capsule(ctx, h.a, h.b, h.r * 0.5);
-    ctx.fillStyle = 'rgba(236,220,170,0.1)';
+    capsule(ctx, h.a, h.b, h.r * 0.46);
+    ctx.fillStyle = 'rgba(244,228,180,0.16)';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(139,107,62,0.45)';
-    ctx.lineWidth = 1.2;
-    ctx.setLineDash([6, 5]);
+    ctx.strokeStyle = 'rgba(122,88,44,0.6)';
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([7, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
-    capsule(ctx, h.a, h.b, h.r * 0.26);
-    ctx.fillStyle = 'rgba(244,232,190,0.14)';
+    capsule(ctx, h.a, h.b, h.r * 0.22);
+    ctx.fillStyle = 'rgba(255,244,210,0.24)';
     ctx.fill();
   }
   ctx.restore();
+}
+
+/** shade the low ground and draw the hills, in world coordinates */
+export function drawRelief(ctx: Ctx, T: Terrain, zoom = 1) {
+  drawLowGround(ctx, T);
+  drawHills(ctx, T, zoom);
 }
 
 /** the shadow squares of the fog, twice as fine as the level grid */

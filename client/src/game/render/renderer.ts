@@ -2,7 +2,7 @@
 // `render()` is the list of passes in the order they are painted; each pass is a method below.
 // Everything here is visual only: it reads the game and never changes it (except handing scorch
 // marks to the terrain painter).
-import { drawRelief, HillShadows } from './relief';
+import { drawLowGround, drawHills, HillShadows } from './relief';
 
 import { fineGrain, noiseBlots } from './ground';
 import { GFX } from './quality';
@@ -152,10 +152,15 @@ export class Renderer {
   private drawGround(ctx: Ctx, g: Game, v: View) {
     ctx.drawImage(this.tc.terrain, 0, 0);
     this.drawCloseGrain(ctx, v);
-    if (this.tc.basemap && this.tc.basemapTiles > 0) {
-      ctx.drawImage(this.tc.basemap, 0, 0);
-      // the tiles cover the painted hills: draw them again on top
-      drawRelief(ctx, g.terrain);
+    const tiles = !!this.tc.basemap && this.tc.basemapTiles > 0;
+    if (tiles) {
+      ctx.drawImage(this.tc.basemap!, 0, 0);
+      // the tiles cover the painted low ground: draw it again on top
+      drawLowGround(ctx, g.terrain);
+    }
+    // the hills, drawn every frame so they stay sharp at any zoom
+    drawHills(ctx, g.terrain, v.cam.z);
+    if (tiles) {
       poly(ctx, g.map, g.map.border, false);
       ctx.strokeStyle = 'rgba(193,18,31,0.85)';
       ctx.lineWidth = 3;

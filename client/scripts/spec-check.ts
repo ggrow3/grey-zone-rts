@@ -42,6 +42,7 @@ import { LEVELS } from '../src/game/levels';
 import { H_LAND } from '../src/game/map';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
+import { advise } from '../src/game/advisor';
 import { recordCampaign, loadCampaign, applyCampaign, LOSS_PENALTY } from '../src/game/campaign';
 
 // ---------------------------------------------------------------- the harness
@@ -3557,6 +3558,42 @@ check('GZ-37-R3', 'a tank in Plow goes through a wood, at 0.55 of its speed', ()
   };
   const ratio = pace('plow') / pace('mobile');
   expect(Math.abs(ratio - WOODS.plowSpeed) < 0.05, 'Plow covered ' + ratio.toFixed(2) + ' of the Mobile distance');
+});
+
+// ================================================================== GZ-38: the advisor's warnings
+console.log('GZ-38 the advisor warnings');
+
+check('GZ-38-R5', 'squads in the open under an enemy FPV, with no air defence, get the drone warning', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const hq = hqOf(g, UA);
+  const p = { x: hq.x + 300, y: hq.y - 420 };
+  g.spawn('infantry', UA, p.x, p.y);
+  g.spawn('infantry', UA, p.x + 30, p.y);
+  const fpv = g.spawn('fpv', RU, p.x, p.y - 80);
+  run(g, 0.2);
+  fpv.seenBy[UA] = true;
+  for (const u of g.units) if (u.team === UA && u.def.troop) u.cover = 'open';
+  const tip = advise(g, UA) || '';
+  expect(tip.startsWith('Enemy drones are hunting'), 'the advisor said: ' + tip);
+  const aa = g.spawn('infantry', UA, p.x + 15, p.y + 20);
+  aa.kit = 'aa';
+  const tip2 = advise(g, UA) || '';
+  expect(!tip2.startsWith('Enemy drones are hunting'), 'still warned with air defence beside them: ' + tip2);
+});
+
+check('GZ-38-R7', 'squads sent far into unseen ground get told to scout ahead', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const hq = hqOf(g, UA);
+  const ids = [0, 1, 2].map(i => g.spawn('infantry', UA, hq.x + i * 20, hq.y - 200).id);
+  const far = hqOf(g, RU);
+  g.apply(UA, { kind: 'move', ids, x: far.x, y: far.y + 400, formation: 'line' });
+  run(g, 0.2);
+  const tip = advise(g, UA) || '';
+  expect(tip.includes('nobody of yours can see'), 'the advisor said: ' + tip);
 });
 
 // ---------------------------------------------------------------- the result

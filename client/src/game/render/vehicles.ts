@@ -624,6 +624,8 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
   c.save();
   c.rotate(hull.a);
   c.drawImage(hs.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+  // damage on the hull: scorches below 75% health, more and a broken track below 50%, fire below 45%
+  if (!air && !far) hullDamage(c, u, r, now);
   // a tank ploughing: a dozer blade across its front
   if (u.mode === 'plow') {
     const bx = r * 1.0,
@@ -647,17 +649,86 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     if (model.live) model.live(c, a);
   }
   c.restore();
-  // a badly hurt vehicle smokes
-  if (GFX.high && !air && u.hp < u.def.hp * 0.4) {
+  // smoke rising from a damaged vehicle: a wisp below 75%, steady grey below 50%, thick black below 45%
+  const k = u.hp / u.def.hp;
+  if (GFX.high && !air && k < DAMAGE.light) {
+    const heavy = k < DAMAGE.heavy,
+      mid = k < DAMAGE.mid,
+      n = heavy ? 6 : mid ? 4 : 2;
     c.save();
-    for (let i = 0; i < 3; i++) {
-      const ph = (now / 1800 + i / 3 + u.id * 0.17) % 1;
-      c.globalAlpha = (1 - ph) * 0.45;
-      c.fillStyle = '#2c2925';
+    for (let i = 0; i < n; i++) {
+      const ph = (now / (heavy ? 1400 : 1900) + i / n + u.id * 0.17) % 1;
+      c.globalAlpha = (1 - ph) * (heavy ? 0.6 : mid ? 0.42 : 0.25);
+      c.fillStyle = heavy ? '#1f1d1b' : mid ? '#4a4742' : '#8a867c';
       c.beginPath();
-      c.arc(ph * 9 + Math.sin(now / 500 + i) * 2, -ph * r * 2, r * (0.2 + ph * 0.35), 0, Math.PI * 2);
+      c.arc(
+        ph * 10 + Math.sin(now / 500 + i) * 2,
+        -ph * r * (heavy ? 2.6 : 2),
+        r * ((heavy ? 0.26 : 0.18) + ph * 0.4),
+        0,
+        Math.PI * 2
+      );
       c.fill();
     }
     c.restore();
   }
+}
+
+/** the health below which a vehicle shows light, middling and heavy damage */
+export const DAMAGE = { light: 0.75, mid: 0.5, heavy: 0.45 };
+
+/** a fixed fraction from a unit's id and a slot: where its scorches are, the same every frame */
+function frac(id: number, k: number): number {
+  const x = Math.sin(id * 91.7 + k * 13.3) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** burns, scratches, a broken track and fire, drawn on the hull in the hull's own frame */
+function hullDamage(c: Ctx, u: Unit, r: number, now: number) {
+  const k = u.hp / u.def.hp;
+  if (k >= DAMAGE.light) return;
+  const mid = k < DAMAGE.mid,
+    heavy = k < DAMAGE.heavy,
+    marks = heavy ? 7 : mid ? 5 : 3;
+  c.save();
+  // scorch marks and shell scrapes
+  for (let i = 0; i < marks; i++) {
+    const x = (frac(u.id, i) - 0.5) * r * 1.6,
+      y = (frac(u.id, i + 20) - 0.5) * r * 0.9,
+      s = r * (0.1 + frac(u.id, i + 40) * 0.14);
+    c.fillStyle = 'rgba(18,14,10,' + (heavy ? 0.75 : 0.55) + ')';
+    c.beginPath();
+    c.ellipse(x, y, s * 1.4, s, frac(u.id, i + 60) * 3, 0, Math.PI * 2);
+    c.fill();
+    c.fillStyle = 'rgba(190,180,160,0.5)';
+    c.fillRect(x - s * 0.5, y - 0.4, s, 0.8);
+  }
+  if (mid) {
+    // a track torn: a gap and loose links on one side
+    const side = frac(u.id, 80) < 0.5 ? -1 : 1,
+      x0 = (frac(u.id, 81) - 0.5) * r;
+    c.fillStyle = 'rgba(70,64,52,0.95)';
+    c.fillRect(x0, side * r * 0.5 - r * 0.07, r * 0.3, r * 0.14);
+    c.fillStyle = '#1f201b';
+    c.fillRect(x0 + r * 0.34, side * r * 0.62, r * 0.12, r * 0.06);
+  }
+  if (heavy) {
+    // the whole hull blackened, and fire on the engine deck
+    c.fillStyle = 'rgba(10,8,6,0.28)';
+    c.fillRect(-r * 0.95, -r * 0.5, r * 1.9, r);
+    for (let i = 0; i < 2; i++) {
+      const fx = -r * (0.55 + i * 0.2),
+        fy = (i ? 0.15 : -0.12) * r,
+        fr = r * (0.2 + 0.05 * Math.sin(now / 80 + i * 2 + u.id));
+      const fl = c.createRadialGradient(fx, fy, 0, fx, fy, fr);
+      fl.addColorStop(0, 'rgba(255,240,170,0.95)');
+      fl.addColorStop(0.45, 'rgba(255,140,40,0.85)');
+      fl.addColorStop(1, 'rgba(200,40,10,0)');
+      c.fillStyle = fl;
+      c.beginPath();
+      c.arc(fx, fy, fr, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  c.restore();
 }
