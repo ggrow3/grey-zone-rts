@@ -48,21 +48,43 @@ export function drawRelief(ctx: Ctx, T: Terrain) {
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(lowImage(T), 0, 0, T.cols * HEIGHT.cell, T.rows * HEIGHT.cell);
   for (const h of T.hillPx) {
+    const cx = (h.a.x + h.b.x) / 2,
+      cy = (h.a.y + h.b.y) / 2,
+      ext = h.r + Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y) / 2;
+    // the slope away from the light, to the south-east
+    ctx.save();
+    ctx.translate(7, 9);
+    capsule(ctx, h.a, h.b, h.r * 1.02);
+    ctx.fillStyle = 'rgba(22,18,10,0.16)';
+    ctx.fill();
+    ctx.restore();
+    // the hill lit from the north-west
+    const lit = ctx.createLinearGradient(cx - ext, cy - ext, cx + ext, cy + ext);
+    lit.addColorStop(0, 'rgba(248,234,190,0.32)');
+    lit.addColorStop(0.5, 'rgba(226,206,150,0.1)');
+    lit.addColorStop(1, 'rgba(40,32,18,0.24)');
     capsule(ctx, h.a, h.b, h.r);
-    ctx.fillStyle = 'rgba(226,206,150,0.17)';
+    ctx.fillStyle = lit;
     ctx.fill();
     ctx.strokeStyle = 'rgba(139,107,62,0.85)';
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.2;
     ctx.stroke();
-    // a second contour inside: the crest
-    capsule(ctx, h.a, h.b, h.r * 0.55);
-    ctx.fillStyle = 'rgba(232,214,162,0.12)';
+    // contours climbing to the crest
+    capsule(ctx, h.a, h.b, h.r * 0.74);
+    ctx.strokeStyle = 'rgba(139,107,62,0.5)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    capsule(ctx, h.a, h.b, h.r * 0.5);
+    ctx.fillStyle = 'rgba(236,220,170,0.1)';
     ctx.fill();
     ctx.strokeStyle = 'rgba(139,107,62,0.45)';
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1.2;
     ctx.setLineDash([6, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
+    capsule(ctx, h.a, h.b, h.r * 0.26);
+    ctx.fillStyle = 'rgba(244,232,190,0.14)';
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -126,9 +148,9 @@ export class HillShadows {
           if (dx * dx + dy * dy > c.r * c.r) continue;
           const lv = T.levelAt(px, py);
           if (T.lineClear(c.x, c.y, c.lvl, px, py, lv) || g.inVision(team, px, py, lv)) continue;
-          d[i] = 8;
-          d[i + 1] = 10;
-          d[i + 2] = 6;
+          d[i] = 16;
+          d[i + 1] = 22;
+          d[i + 2] = 30;
           d[i + 3] = 153;
           this.any = true;
         }

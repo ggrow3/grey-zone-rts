@@ -5,6 +5,9 @@
 //   npm run validate
 //
 // Exit code 1 and a list of problems if anything is wrong; nothing but "ok" otherwise.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 // the page's own tables, which read the unit and research tables when they load: a name removed there fails here
 import { factionFacts } from '../src/game/factions';
 import {
@@ -121,6 +124,17 @@ for (const [id, m] of Object.entries(MAPS)) {
       for (const hq of m.hq) if (Math.hypot(hq.x - p.x, hq.y - p.y) < h.r + 100) bad(where + ' covers a headquarters');
     }
   }
+}
+
+const here = dirname(fileURLToPath(import.meta.url));
+// ---------------------------------------------------------------- drawing never touches the game's dice
+// the drawing code (render/, terrainCanvas.ts) has its own random sources: Math.random and g.rng are not used there
+for (const f of readdirSync(join(here, '../src/game/render'))
+  .map(n => 'render/' + n)
+  .concat(['terrainCanvas.ts'])) {
+  const text = readFileSync(join(here, '../src/game', f), 'utf8');
+  if (/Math\.random\(/.test(text)) bad('src/game/' + f + ' uses Math.random: drawing has its own random source');
+  if (/\bg\.rng\b/.test(text)) bad('src/game/' + f + ' uses g.rng, the simulation random source');
 }
 
 // ---------------------------------------------------------------- research and postures

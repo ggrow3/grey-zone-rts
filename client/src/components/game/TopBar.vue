@@ -12,6 +12,7 @@ const props = defineProps<{
   canPause: boolean;
   speed: number;
   basemap: string;
+  gfx?: string;
   audio: string;
   advisor: boolean;
   opponent?: string;
@@ -19,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'toggle', panel: 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor'): void;
   (e: 'basemap'): void;
+  (e: 'gfx'): void;
   (e: 'leave'): void;
 }>();
 const menuOpen = ref(false);
@@ -329,6 +331,13 @@ function gasClass(r: { owner: number }) {
           title="Cycle the background: drawn terrain, street map tiles, satellite imagery"
         >
           Map: {{ basemap }}
+        </button>
+        <button
+          type="button"
+          @click="emit('gfx')"
+          title="High draws smoke, fire and sparks, lights at night, rain and snow in layers, fog banks, cloud shadows and close-up grain. Low leaves them out for slower machines."
+        >
+          Graphics: {{ gfx === 'low' ? 'low' : 'high' }}
         </button>
         <button type="button" class="danger" @click="emit('leave')">Leave the game</button>
       </div>

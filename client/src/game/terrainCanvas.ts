@@ -2,6 +2,7 @@
 // Visual only: uses its own seeded random so it never touches the simulation's RNG.
 import { W, H, H_LAND, MM_W, MM_H, MAP_SCALE, px } from './map';
 import { drawRelief } from './render/relief';
+import { paintLand, paintFeatures } from './render/ground';
 import type { LatLon, WorldMap } from './map';
 import { getTerrain } from './terrain';
 import { Rng } from './rng';
@@ -54,14 +55,30 @@ export function drawPipelines(c: CanvasRenderingContext2D, map: WorldMap) {
     }
   }
 }
+const scorchRng = new Rng(0x5c0c);
+/** a burnt patch with ragged edges: several overlapping blots, darkest in the middle, and a few thrown clods */
 export function scorch(t: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  const g = t.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, 'rgba(25,22,16,0.75)');
-  g.addColorStop(1, 'rgba(25,22,16,0)');
-  t.fillStyle = g;
-  t.beginPath();
-  t.arc(x, y, r, 0, Math.PI * 2);
-  t.fill();
+  const R = scorchRng;
+  for (let i = 0; i < 5; i++) {
+    const a = R.next() * Math.PI * 2,
+      d = i ? r * (0.2 + R.next() * 0.45) : 0,
+      cx = x + Math.cos(a) * d,
+      cy = y + Math.sin(a) * d,
+      rr = r * (i ? 0.45 + R.next() * 0.4 : 0.8);
+    const g = t.createRadialGradient(cx, cy, 0, cx, cy, rr);
+    g.addColorStop(0, i ? 'rgba(30,26,18,0.45)' : 'rgba(22,19,14,0.8)');
+    g.addColorStop(1, 'rgba(30,26,18,0)');
+    t.fillStyle = g;
+    t.beginPath();
+    t.arc(cx, cy, rr, 0, Math.PI * 2);
+    t.fill();
+  }
+  t.fillStyle = 'rgba(52,42,28,0.7)';
+  for (let i = 0; i < Math.round(r / 3); i++) {
+    const a = R.next() * Math.PI * 2,
+      d = r * (0.7 + R.next() * 0.6);
+    t.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.5, 1.5);
+  }
 }
 
 export type BasemapMode = 'drawn' | 'street' | 'satellite';
@@ -114,139 +131,12 @@ export class TerrainCanvas {
     this.terrain.height = H;
     const t = this.terrain.getContext('2d')!;
     const R = new Rng(20220224);
-    // fields
-    t.fillStyle = '#4e5b3c';
-    t.fillRect(0, 0, W, H);
-    const fields = ['#56643f', '#5f6a41', '#6b6242', '#495837', '#7a7048', '#5a5f3a', '#66603d'];
-    for (let i = 0; i < Math.round(230 * MAP_SCALE * MAP_SCALE); i++) {
-      const w = px(120 + R.next() * 320),
-        h = px(90 + R.next() * 260);
-      const x = R.next() * W - w / 2,
-        y = R.next() * H - h / 2;
-      t.fillStyle = fields[Math.floor(R.next() * fields.length)];
-      t.globalAlpha = 0.85;
-      t.fillRect(x, y, w, h);
-      t.globalAlpha = 0.18;
-      t.strokeStyle = '#2f3524';
-      t.lineWidth = 1;
-      const horiz = R.next() < 0.5;
-      for (let k = 8; k < (horiz ? h : w); k += 9) {
-        t.beginPath();
-        if (horiz) {
-          t.moveTo(x, y + k);
-          t.lineTo(x + w, y + k);
-        } else {
-          t.moveTo(x + k, y);
-          t.lineTo(x + k, y + h);
-        }
-        t.stroke();
-      }
-      t.globalAlpha = 1;
-    }
-    // woods
-    for (const [lat, lon, rad0] of map.forests) {
-      const c = geo(lat, lon),
-        rad = px(rad0);
-      for (let k = 0; k < rad * 1.6 * MAP_SCALE; k++) {
-        const a = R.next() * Math.PI * 2,
-          d = Math.sqrt(R.next()) * rad;
-        t.fillStyle = R.next() < 0.5 ? '#2f4a2a' : '#385a30';
-        t.beginPath();
-        t.arc(c.x + Math.cos(a) * d * 1.3, c.y + Math.sin(a) * d, 6 + R.next() * 6, 0, Math.PI * 2);
-        t.fill();
-      }
-    }
+    // fields, hedgerows and woods
+    paintLand(t, R, map);
     // high and low ground
     drawRelief(t, T);
-    // water, roads, rails, bridges
-    t.lineCap = 'round';
-    t.lineJoin = 'round';
-    for (const [, pts] of map.reservoirs) {
-      poly(t, map, pts, true);
-      t.fillStyle = '#3d6f8f';
-      t.fill();
-      t.strokeStyle = '#6fa3c4';
-      t.lineWidth = 1.5;
-      t.stroke();
-    }
-    for (const [, pts, w0] of map.rivers) {
-      const w = px(w0);
-      poly(t, map, pts, false);
-      t.strokeStyle = '#3d6f8f';
-      t.lineWidth = w + 2;
-      t.stroke();
-      t.strokeStyle = '#6fa3c4';
-      t.lineWidth = w;
-      t.stroke();
-    }
-    for (const r of map.roads) {
-      poly(t, map, r.pts, false);
-      t.strokeStyle = '#75705f';
-      t.lineWidth = px(r.w);
-      t.stroke();
-      if (r.w >= 8) {
-        t.strokeStyle = '#a89f86';
-        t.lineWidth = 1;
-        t.setLineDash([12, 12]);
-        t.stroke();
-        t.setLineDash([]);
-      }
-    }
-    for (const pts of map.railways) {
-      poly(t, map, pts, false);
-      t.strokeStyle = '#2a2822';
-      t.lineWidth = 3;
-      t.stroke();
-      t.strokeStyle = '#c8c2ae';
-      t.lineWidth = 1.2;
-      t.setLineDash([7, 7]);
-      t.stroke();
-      t.setLineDash([]);
-    }
-    for (const b of T.bridges) {
-      t.fillStyle = '#8a7a5a';
-      t.strokeStyle = '#2a2621';
-      t.lineWidth = 1.5;
-      t.fillRect(b.x - 9, b.y - 5, 18, 10);
-      t.strokeRect(b.x - 9, b.y - 5, 18, 10);
-    }
-    // towns and cities
-    for (const [, lat, lon, size0] of map.places) {
-      const c = geo(lat, lon),
-        size = px(size0);
-      t.beginPath();
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2,
-          rr = size * (0.7 + R.next() * 0.5);
-        const px = c.x + Math.cos(a) * rr * 1.15,
-          py = c.y + Math.sin(a) * rr;
-        if (i) t.lineTo(px, py);
-        else t.moveTo(px, py);
-      }
-      t.closePath();
-      t.fillStyle = '#7d7969';
-      t.fill();
-      t.strokeStyle = '#4f4c43';
-      t.lineWidth = 1.5;
-      t.stroke();
-      if (size0 >= 14) {
-        t.save();
-        t.clip();
-        t.strokeStyle = 'rgba(60,58,50,0.5)';
-        t.lineWidth = 1;
-        for (let k = -size * 1.3; k < size * 1.3; k += 9) {
-          t.beginPath();
-          t.moveTo(c.x + k, c.y - size * 1.2);
-          t.lineTo(c.x + k, c.y + size * 1.2);
-          t.stroke();
-          t.beginPath();
-          t.moveTo(c.x - size * 1.4, c.y + k);
-          t.lineTo(c.x + size * 1.4, c.y + k);
-          t.stroke();
-        }
-        t.restore();
-      }
-    }
+    // water, roads, railways, bridges, towns, and the grain over all of it
+    paintFeatures(t, R, map, T.bridges);
     // the state border and the scorched ground along it
     poly(t, map, map.border, false);
     t.strokeStyle = '#1a1712';

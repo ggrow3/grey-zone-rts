@@ -2,20 +2,111 @@
 import { UA, RU, TEAMS, STRUCTS } from '../data';
 import type { Struct, Site, Effect, Wreck, Ghost, Bridge } from '../types';
 import { hpBar } from './shapes';
+import { softShadow } from './units';
+import { Rng } from '../rng';
+
+/** the drawing's own random source: never the simulation's */
+const drawRng = new Rng(0xd4a7);
 
 export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
   if (s.def.trench || s.def.netR || s.def.mine) return;
   c.save();
-  c.translate(s.x + 4, s.y + 7);
-  c.globalAlpha = 0.32;
-  c.fillStyle = '#000';
-  c.beginPath();
-  c.ellipse(0, 0, s.r * 1.15, s.r * 0.85, 0, 0, Math.PI * 2);
-  c.fill();
+  c.translate(s.x + 5, s.y + 8);
+  c.globalAlpha = 0.95;
+  c.drawImage(softShadow(), -s.r * 1.5, -s.r * 1.2, s.r * 3, s.r * 2.4);
   c.restore();
 }
 
-export function drawCiv(c: CanvasRenderingContext2D, s: Struct) {
+/** a fixed fraction from a building's id: where its cracks and fires are, the same every frame */
+function hash01(n: number): number {
+  const x = Math.sin(n * 12.9898) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/** roofs lit from the north-west: lighter there, darker to the south-east, cached per side and size */
+const ROOF_TONES: [string, string][] = [
+  ['#2f5aa8', '#152d5a'],
+  ['#80232a', '#3c0c10'],
+];
+const roofCache = new Map<string, CanvasGradient>();
+function roof(c: CanvasRenderingContext2D, team: number, r: number): CanvasGradient {
+  const key = team + ':' + Math.round(r);
+  let gr = roofCache.get(key);
+  if (!gr) {
+    gr = c.createLinearGradient(-r, -r, r, r);
+    gr.addColorStop(0, ROOF_TONES[team][0]);
+    gr.addColorStop(1, ROOF_TONES[team][1]);
+    roofCache.set(key, gr);
+  }
+  return gr;
+}
+
+/** scaffolding over a building that is going up */
+function scaffold(c: CanvasRenderingContext2D, r: number) {
+  c.save();
+  c.beginPath();
+  c.rect(-r, -r, r * 2, r * 2);
+  c.clip();
+  c.strokeStyle = 'rgba(214,190,120,0.45)';
+  c.lineWidth = 1;
+  c.beginPath();
+  for (let k = -r * 2; k < r * 2; k += 6) {
+    c.moveTo(k, -r);
+    c.lineTo(k + r * 2, r);
+  }
+  c.stroke();
+  c.restore();
+}
+
+/** a damaged building: cracks and thin smoke below two-thirds, flames and thick smoke below one-third */
+function damage(c: CanvasRenderingContext2D, id: number, r: number, k: number, now: number) {
+  if (k >= 0.67) return;
+  c.save();
+  c.strokeStyle = 'rgba(12,10,8,0.8)';
+  c.lineWidth = 1.2;
+  const cracks = k < 0.33 ? 4 : 2;
+  for (let i = 0; i < cracks; i++) {
+    let x = (hash01(id * 7 + i) - 0.5) * r * 1.4,
+      y = (hash01(id * 13 + i) - 0.5) * r * 1.4;
+    c.beginPath();
+    c.moveTo(x, y);
+    for (let j = 0; j < 4; j++) {
+      x += (hash01(id + i * 5 + j) - 0.5) * r * 0.5;
+      y += (hash01(id * 3 + i * 7 + j) - 0.2) * r * 0.35;
+      c.lineTo(x, y);
+    }
+    c.stroke();
+  }
+  const heavy = k < 0.33;
+  if (heavy)
+    for (let i = 0; i < 2; i++) {
+      const fx = (hash01(id * 17 + i) - 0.5) * r,
+        fy = (hash01(id * 19 + i) - 0.5) * r,
+        fr = r * (0.2 + 0.06 * Math.sin(now / 90 + i * 2 + id));
+      const fl = c.createRadialGradient(fx, fy, 0, fx, fy, fr);
+      fl.addColorStop(0, 'rgba(255,240,170,0.95)');
+      fl.addColorStop(0.45, 'rgba(255,140,40,0.8)');
+      fl.addColorStop(1, 'rgba(200,40,10,0)');
+      c.fillStyle = fl;
+      c.beginPath();
+      c.arc(fx, fy, fr, 0, Math.PI * 2);
+      c.fill();
+    }
+  for (let i = 0; i < (heavy ? 5 : 3); i++) {
+    const ph = (now / 2400 + i / (heavy ? 5 : 3) + hash01(id)) % 1,
+      x = (hash01(id * 23 + i) - 0.5) * r * 0.8 + Math.sin(now / 700 + i) * 3 + ph * 10,
+      y = -ph * r * 1.8,
+      pr = r * (0.16 + ph * 0.32);
+    c.globalAlpha = (1 - ph) * (heavy ? 0.55 : 0.3);
+    c.fillStyle = heavy ? '#2a2724' : '#77736a';
+    c.beginPath();
+    c.arc(x, y, pr, 0, Math.PI * 2);
+    c.fill();
+  }
+  c.restore();
+}
+
+export function drawCiv(c: CanvasRenderingContext2D, s: Struct, now = 0) {
   const r = s.r;
   drawFootprintShadow(c, s);
   c.save();
@@ -72,6 +163,7 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct) {
       for (let i = 0; i < 4; i++) c.fillRect(-r + i * r * 0.5, -r * 0.7, r * 0.25, r * 0.4);
       break;
   }
+  damage(c, s.id, r, s.hp / s.def.hp, now);
   c.fillStyle = 'rgba(232,228,212,0.85)';
   c.font = '10px Barlow, sans-serif';
   c.textAlign = 'center';
@@ -113,15 +205,15 @@ function drawMinefield(c: CanvasRenderingContext2D, s: Struct) {
   c.restore();
 }
 
-export function drawStruct(c: CanvasRenderingContext2D, s: Struct) {
-  if (s.civ) return drawCiv(c, s);
+export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
+  if (s.civ) return drawCiv(c, s, now);
   if (s.def.mine) return drawMinefield(c, s);
   drawFootprintShadow(c, s);
   const team = TEAMS[s.team],
     r = s.r;
   c.save();
   c.translate(s.x, s.y);
-  c.fillStyle = team.dark;
+  c.fillStyle = s.team === UA || s.team === RU ? roof(c, s.team, r) : team.dark;
   c.strokeStyle = team.color;
   c.lineWidth = 2;
   if (s.build < 1) c.setLineDash([6, 5]);
@@ -367,6 +459,8 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct) {
     }
   }
   c.setLineDash([]);
+  if (s.build < 1) scaffold(c, r);
+  else if (!s.def.trench && !s.def.pylon) damage(c, s.id, r, s.hp / s.def.hp, now);
   c.fillStyle = 'rgba(232,228,212,0.92)';
   c.font = '11px Barlow, sans-serif';
   c.textAlign = 'center';
@@ -440,11 +534,11 @@ export function drawResource(c: CanvasRenderingContext2D, rs: Site, fx: Effect[]
       c.stroke();
     }
     c.restore();
-    if (rs.burnT > 0 && Math.random() < 0.3)
+    if (rs.burnT > 0 && drawRng.next() < 0.3)
       fx.push({
         kind: 'caught',
-        x: rs.x + (Math.random() * 2 - 1) * rs.r * 0.7,
-        y: rs.y + (Math.random() * 2 - 1) * rs.r * 0.7,
+        x: rs.x + (drawRng.next() * 2 - 1) * rs.r * 0.7,
+        y: rs.y + (drawRng.next() * 2 - 1) * rs.r * 0.7,
         t: 0,
         dur: 0.9,
       });

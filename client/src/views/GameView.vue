@@ -12,6 +12,8 @@ import type { PoiKind } from '../game/types';
 import { Renderer } from '../game/render';
 import type { Mate } from '../game/render';
 import { TerrainCanvas } from '../game/terrainCanvas';
+import { loadQuality, saveQuality } from '../game/render/quality';
+import type { Quality } from '../game/render/quality';
 import type { BasemapMode } from '../game/terrainCanvas';
 import { AudioDirector } from '../game/audio';
 import { levelById } from '../game/levels';
@@ -399,6 +401,29 @@ function attach() {
       LocalSession,
       ReplaySession,
       voice: voice.value,
+      // timing the drawing: gz.frame(n) is the script time of a frame (n frames, average ms); gz.fps(ms) the frames the
+      // running game really shows a second. Neither reads pixels back, which would push the canvas off the GPU
+      renderer,
+      frame: (n: number) => {
+        const t0 = performance.now();
+        for (let i = 0; i < n; i++) renderer.render(ctx, game, controller.view, performance.now(), 0);
+        return (performance.now() - t0) / n;
+      },
+      fps: (ms: number) =>
+        new Promise<{ fps: number; worst: number }>(done => {
+          const t0 = performance.now();
+          let last = t0,
+            n = 0,
+            worst = 0;
+          const step = (t: number) => {
+            n++;
+            worst = Math.max(worst, t - last);
+            last = t;
+            if (t - t0 < ms) requestAnimationFrame(step);
+            else done({ fps: Math.round((n * 1000) / (t - t0)), worst: Math.round(worst) });
+          };
+          requestAnimationFrame(step);
+        }),
     };
   level.value?.objectives[0]?.onStart?.(game);
 
@@ -576,6 +601,13 @@ function togglePause() {
   if (!session.canPause || result.value || cut.value) return;
   session.paused = !session.paused;
   paused.value = session.paused;
+}
+
+const gfx = ref<Quality>(loadQuality());
+saveQuality(gfx.value);
+function cycleGfx() {
+  gfx.value = gfx.value === 'high' ? 'low' : 'high';
+  saveQuality(gfx.value);
 }
 
 function cycleBasemap() {
@@ -912,6 +944,8 @@ function continuePlaying() {
         :opponent="opponent || undefined"
         @toggle="onToggle"
         @basemap="cycleBasemap"
+        :gfx="gfx"
+        @gfx="cycleGfx"
         @leave="leave"
       />
       <div id="stage" ref="stage">
