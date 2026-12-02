@@ -203,6 +203,19 @@ export interface Site {
   cashT: number;
 }
 
+/** one of the map's road or rail bridges, as it stands in this game */
+export interface Bridge {
+  id: number;
+  x: number;
+  y: number;
+  hp: number;
+  down: boolean;
+  /** seconds of engineers' work left before a fallen bridge stands again */
+  repairT: number;
+  /** its index in the terrain's list of crossings */
+  cross: number;
+}
+
 /** a building a side saw and that was destroyed out of its sight: it stays on that side's map until someone looks */
 export interface Ghost {
   type: string;

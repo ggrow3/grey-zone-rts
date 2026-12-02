@@ -1,6 +1,6 @@
 // Drawing buildings, civilian sites, towns, and gas and wheat sites.
 import { UA, RU, TEAMS, STRUCTS } from '../data';
-import type { Struct, Site, Effect, Wreck, Ghost } from '../types';
+import type { Struct, Site, Effect, Wreck, Ghost, Bridge } from '../types';
 import { hpBar } from './shapes';
 
 export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
@@ -194,6 +194,20 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct) {
       c.stroke();
       c.beginPath();
       c.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+      c.stroke();
+      break;
+    case 'pontoon':
+      // planks on floats
+      c.fillStyle = '#8a7a5a';
+      c.fillRect(-r, -r * 0.45, r * 2, r * 0.9);
+      c.strokeRect(-r, -r * 0.45, r * 2, r * 0.9);
+      c.strokeStyle = '#2a2621';
+      c.lineWidth = 1;
+      c.beginPath();
+      for (let i = -2; i <= 2; i++) {
+        c.moveTo(i * r * 0.4, -r * 0.45);
+        c.lineTo(i * r * 0.4, r * 0.45);
+      }
       c.stroke();
       break;
     case 'derrick':
@@ -547,5 +561,42 @@ export function drawGhost(c: CanvasRenderingContext2D, gh: Ghost) {
   c.textBaseline = 'top';
   c.fillStyle = '#d8d4c2';
   c.fillText((STRUCTS[gh.type]?.label || 'Building') + ' (last seen)', 0, r + 3);
+  c.restore();
+}
+
+/** a bridge that is down: the span broken over the painted one, and the engineers' progress when they are at work */
+export function drawBridgeDown(c: CanvasRenderingContext2D, b: Bridge, repairOf: number) {
+  c.save();
+  c.translate(b.x, b.y);
+  c.fillStyle = '#3b6f8a';
+  c.fillRect(-10, -6, 20, 12);
+  c.strokeStyle = '#2a2621';
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.moveTo(-10, -5);
+  c.lineTo(-3, 2);
+  c.moveTo(10, 5);
+  c.lineTo(3, -2);
+  c.stroke();
+  c.strokeStyle = '#ff6b6b';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.arc(0, 0, 15, 0, Math.PI * 2);
+  c.stroke();
+  c.font = '600 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(12,14,10,0.9)';
+  c.strokeText('bridge down', 0, 18);
+  c.fillStyle = '#ffb0a8';
+  c.fillText('bridge down', 0, 18);
+  if (b.repairT < repairOf) {
+    c.fillStyle = '#000';
+    c.fillRect(-12, -22, 24, 4);
+    c.fillStyle = '#8bc34a';
+    c.fillRect(-12, -22, 24 * (1 - Math.max(0, b.repairT) / repairOf), 4);
+  }
   c.restore();
 }

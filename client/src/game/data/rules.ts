@@ -334,6 +334,25 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
   },
 };
 
+// ---- bridges
+/**
+ * a road or rail bridge has `hp`; a shell of `minShell` damage or more landing within `hitR` takes its damage off,
+ * a glide bomb or missile within `strikeR` brings it down outright. A fallen bridge within `reach` of a
+ * headquarters or a held town, with no enemy ground unit within `enemyNear`, is rebuilt after `repair` seconds.
+ * A pontoon bridge goes within `pontoonRiver` of a river, near a base, a town or a squad within `pontoonTroop`.
+ */
+export const BRIDGE = {
+  hp: 600,
+  hitR: 30,
+  strikeR: 60,
+  minShell: 50,
+  repair: 60,
+  reach: 600,
+  enemyNear: 250,
+  pontoonRiver: 40,
+  pontoonTroop: 250,
+};
+
 // ---- minefields
 /**
  * a field costs `cost` and holds `charges`; a squad lays one in `layTime` seconds, a bomber drone one every

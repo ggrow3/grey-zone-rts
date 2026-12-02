@@ -572,6 +572,9 @@ table.log th {
 .cmd.powerPlant {
   border-left-color: #ffd60a;
 }
+.cmd.pontoon {
+  border-left-color: #8a7a5a;
+}
 .cmd.derrick {
   border-left-color: #a58a5a;
 }

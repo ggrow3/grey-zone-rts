@@ -14,7 +14,12 @@ export function planRoute(g: Game, u: Unit, tx: number, ty: number) {
   const s0 = g.terrain.nearestRoad(u.x, u.y),
     s1 = g.terrain.nearestRoad(tx, ty);
   if (!s0 || !s1) return;
-  const r = g.terrain.roadPath(s0, s1);
+  // a stretch of road whose bridge is down is no road at all: from it or to it the unit goes across country,
+  // and finds the nearest crossing that still stands when it meets the river
+  const cut = g.bridgeState.blocked,
+    N = g.terrain.roadNodes.length;
+  if (cut.size && (cut.has(s0.e.a * N + s0.e.b) || cut.has(s1.e.a * N + s1.e.b))) return;
+  const r = g.terrain.roadPath(s0, s1, cut);
   if (!r) return;
   const mul = u.def.roadMul || 1.4,
     roadTime = s0.d + s1.d + r.len / mul;
@@ -90,7 +95,7 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
   const nx = u.x + (dx / dd) * step,
     ny = u.y + (dy / dd) * step;
   if (!u.def.air) {
-    const blk = g.terrain.waterBlock(u.x, u.y, nx, ny);
+    const blk = g.terrain.waterBlock(u.x, u.y, nx, ny, g.bridgeState);
     if (blk) {
       if (blk !== 'poly') {
         const tx_ = blk[1].x - blk[0].x,
@@ -101,7 +106,7 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
         const proj = (dx / dd) * step * ux + (dy / dd) * step * uy;
         const sx = u.x + ux * proj,
           sy = u.y + uy * proj;
-        if (Math.abs(proj) > 0.05 && !g.terrain.waterBlock(u.x, u.y, sx, sy)) {
+        if (Math.abs(proj) > 0.05 && !g.terrain.waterBlock(u.x, u.y, sx, sy, g.bridgeState)) {
           u.x = sx;
           u.y = sy;
           u.angle = datan2(uy * Math.sign(proj), ux * Math.sign(proj));
@@ -109,7 +114,7 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
         }
       }
       if (!u.detour) {
-        const b = g.terrain.nearestBridge(u, 900);
+        const b = g.terrain.nearestBridge(u, 900, g.bridgeState);
         if (b) u.detour = b;
       }
       return;
@@ -156,7 +161,7 @@ export function separate(g: Game) {
       }
     }
     for (const s of g.structs) {
-      if (s.dead || s.def.trench || s.def.mine) continue;
+      if (s.dead || s.def.trench || s.def.mine || s.def.bridge) continue;
       const dx = a.x - s.x,
         dy = a.y - s.y,
         min = s.r + a.def.r + 3,

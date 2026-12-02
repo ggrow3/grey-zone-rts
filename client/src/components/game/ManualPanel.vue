@@ -372,6 +372,15 @@ const CONTROLS: [string, string][] = [
           lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only from very close, and
           sees little itself.
         </p>
+        <h4>Bridges</h4>
+        <p>
+          Rivers stop everything on the ground except at bridges. A road or rail bridge can be brought down: a glide
+          bomb or a missile does it at once, howitzers and rockets after several hits. Trucks and columns then go round
+          by the next crossing, which may be a long way, or do not go at all. Engineers rebuild a fallen bridge in about
+          a minute if it lies near a headquarters or a town its side holds and no enemy stands beside it. A crossing in
+          the middle of a town cannot be destroyed. A pontoon bridge (Build tab) makes a new crossing on any river near
+          your base, a town you hold, or one of your squads, and the enemy can use it too.
+        </p>
         <h4>Weather and night</h4>
         <p>
           Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Rain: batteries

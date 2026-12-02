@@ -35,6 +35,8 @@ export interface StructDef {
   trench?: boolean;
   /** a minefield: laid by squads and bomber drones, hidden from the other side until found */
   mine?: boolean;
+  /** a pontoon bridge: built on a river, it lets ground units of both sides cross there */
+  bridge?: boolean;
   range?: number;
 }
 
@@ -190,6 +192,15 @@ export const STRUCTS: Record<string, StructDef> = {
     vision: 60,
     site: 'wheat',
   },
+  pontoon: {
+    label: 'Pontoon bridge',
+    hp: 150,
+    r: 14,
+    cost: 300,
+    time: 20,
+    vision: 40,
+    bridge: true,
+  },
   minefield: {
     label: 'Minefield',
     hp: 60,
@@ -219,6 +230,7 @@ export const BUILDABLE = [
   'netLine',
   'derrick',
   'silo',
+  'pontoon',
   'aidPost',
   'radar',
   'ewStation',
@@ -300,6 +312,8 @@ export const BUILDING_NOTES: Record<string, string> = {
     'A diesel source of 20 power. Put it beside a forward barracks or radar and that building runs with no line to the grid at all; at home it is insurance against losing the substation.',
   powerPlant:
     'A 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
+  pontoon:
+    'A floating bridge on a river: ground units cross there, yours and the enemy alike. Build it by a river near your base, a town you hold, or a squad of yours. It is easily destroyed. Road and rail bridges themselves can be brought down by a glide bomb, a missile or sustained shelling, and engineers rebuild one near ground you hold in about a minute.',
   minefield:
     'Four charges under the ground, laid by an infantry squad where it stands (H) or by a heavy bomber drone at a point. The enemy does not see it: a ground unit that enters sets off a charge. Found by a squad that comes close, a robot, or a recon drone flying low; cleared by a robot driving in, or by shellfire.',
   derrick:

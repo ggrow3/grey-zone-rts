@@ -15,7 +15,7 @@ types:
   Drone: [Fpv, FiberFpv, Mavic, Interceptor, HeavyBomber]
   SquadKind: [Infantry, Mercenary, ForeignVolunteer, NorthKorean, FireGroup, Motorcycle]
   Building: [Headquarters, Barracks, DroneWorks, ArmorPlant, ArtilleryDepot, RadarPost, EwStation, Net, NetTunnel,
-             PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, GasDerrick, GrainSilo, Minefield, Trench, Apartments, Hospital, School,
+             PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, GasDerrick, GrainSilo, PontoonBridge, Minefield, Trench, Apartments, Hospital, School,
              Substation, Market]
 
 symbols:

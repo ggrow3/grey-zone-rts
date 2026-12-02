@@ -21,6 +21,7 @@ import {
   TOWN,
   SITE_BOOST,
   SMOKE,
+  BRIDGE,
   TOWN_BUILD_RADIUS,
   BUILD_RADIUS,
   AUTO_SMALL,
@@ -71,6 +72,7 @@ import type {
   Wreck,
   Smoke,
   Ghost,
+  Bridge,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
@@ -79,6 +81,8 @@ import { applyCommand } from './commands';
 import { updatePois } from './sharing';
 import { updateWrecks } from './salvage';
 import { updateMines } from './mines';
+import { makeBridges, updateBridges } from './bridges';
+import type { BridgeState } from '../terrain';
 import { setup } from './setup';
 import { updateWeather } from './weather';
 import { computeVision, updateKillZone, updateKnown } from './vision';
@@ -306,6 +310,9 @@ export class Game {
   allKnown = false;
   /** for each side, the buildings it saw that were destroyed while it was not looking */
   ghosts: [Ghost[], Ghost[]] = [[], []];
+  /** the map's road and rail bridges as they stand in this game, and what movement reads of them */
+  bridges: Bridge[] = [];
+  bridgeState: BridgeState = { closed: new Set(), blocked: new Set(), extra: [] };
   /** some unit is still counting down a minefield timer */
   mineTimers = false;
   /** smoke clouds drifting on the field */
@@ -328,6 +335,7 @@ export class Game {
     this.rng = new Rng(opts.seed);
     this.map = mapById(opts.map);
     this.terrain = getTerrain(this.map);
+    this.bridges = makeBridges(this);
     this.isBot = opts.bots;
     this.difficulty = opts.difficulty;
     this.allKnown = !!opts.scouted;
@@ -421,6 +429,7 @@ export class Game {
     updateJamming(this, dt);
     updateNets(this, dt);
     updateMines(this, dt);
+    updateBridges(this, dt);
     updateCivilians(this, dt);
     updateSwarms(this, dt);
     updateHealing(this, dt);
@@ -524,6 +533,7 @@ export class Game {
       mix(Math.floor(d.stock));
     }
     mix(this.wrecks.length);
+    for (const b of this.bridges) if (b.down) mix(b.id + 1);
     return (h >>> 0).toString(16);
   }
 
@@ -1150,6 +1160,13 @@ export class Game {
     if (def.pylon) {
       if (!powerReach(this, team, x, y, def.r))
         return 'A pylon must stand within reach of your grid: a building, another pylon, or a generator set';
+    } else if (def.bridge) {
+      if (this.terrain.riverDist(x, y) > BRIDGE.pontoonRiver) return 'A pontoon bridge goes on a river';
+      const squadNear = this.units.some(
+        u => !u.dead && u.team === team && u.def.troop && !u.aboard && dist(u, { x, y }) <= BRIDGE.pontoonTroop
+      );
+      if (dist(hq, { x, y }) > BUILD_RADIUS && !nearTown && !squadNear)
+        return 'Build it near headquarters, a town you hold, or one of your squads';
     } else if (def.site) {
       const what = def.site === 'gas' ? 'gas site' : 'wheat field';
       const rs = this.resources.find(r => r.kind === def.site && dist(r, { x, y }) <= r.r + 40);

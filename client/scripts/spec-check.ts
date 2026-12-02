@@ -16,6 +16,8 @@ import type { Struct, Unit } from '../src/game/types';
 import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/sim/combat';
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
+import { hitBridges, setBridge } from '../src/game/sim/bridges';
+import { H_LAND } from '../src/game/map';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
 import { recordCampaign, loadCampaign, applyCampaign, LOSS_PENALTY } from '../src/game/campaign';
@@ -571,6 +573,7 @@ check('GZ-8-R1', 'the durability table', () => {
     pylon: 120,
     derrick: 200,
     silo: 175,
+    pontoon: 150,
     minefield: 60,
     trench: 170,
   };
@@ -2043,6 +2046,220 @@ check('GZ-23-R12', 'a robot in the field sets nothing off and lifts a charge eve
   run(g, 6.5);
   expect(field.dead, 'after 9 s the field still has ' + field.charges + ' charges');
 });
+
+// ================================================================== GZ-24 bridges
+console.log('GZ-24 bridges cut and rebuilt');
+
+/**
+ * a quiet game and one of its bridges that stands alone: no other crossing within 220, so that with it down the
+ * river there is closed. `near` and `far` are points 55 either side of it along the road.
+ */
+function loneBridge(pick?: (g: Game, b: { x: number; y: number }) => boolean) {
+  const g = quiet();
+  clearSquads(g, UA);
+  const T = g.terrain;
+  const b = g.bridges.find(br => {
+    const c = T.crossings[br.cross];
+    if (!c.edges.length) return false;
+    if (T.crossings.some(o => o !== c && Math.hypot(o.x - c.x, o.y - c.y) < 220)) return false;
+    return !pick || pick(g, br);
+  })!;
+  expect(b, 'no bridge on the map stands alone');
+  const e = T.crossings[b.cross].edges[0],
+    A = T.roadNodes[e.a],
+    B = T.roadNodes[e.b],
+    L = Math.hypot(B.x - A.x, B.y - A.y),
+    ux = (B.x - A.x) / L,
+    uy = (B.y - A.y) / L;
+  const near = { x: b.x - ux * 55, y: b.y - uy * 55 },
+    far = { x: b.x + ux * 55, y: b.y + uy * 55 };
+  return { g, b, near, far, ux, uy };
+}
+/** is a straight walk from one point to the other stopped by water, as the game now stands */
+function blocked(g: Game, a: { x: number; y: number }, b: { x: number; y: number }): boolean {
+  const n = 22;
+  for (let i = 0; i < n; i++) {
+    const x0 = a.x + ((b.x - a.x) * i) / n,
+      y0 = a.y + ((b.y - a.y) * i) / n,
+      x1 = a.x + ((b.x - a.x) * (i + 1)) / n,
+      y1 = a.y + ((b.y - a.y) * (i + 1)) / n;
+    if (g.terrain.waterBlock(x0, y0, x1, y1, g.bridgeState)) return true;
+  }
+  return false;
+}
+
+check(
+  'GZ-24-R1, GZ-24-R2',
+  'every road bridge starts standing with 600 health; a town crossing cannot be closed',
+  () => {
+    const g = quiet();
+    expect(g.bridges.length > 5, 'the map has ' + g.bridges.length + ' bridges');
+    expect(
+      g.bridges.every(b => !b.down && is(b.hp, 600)),
+      'a bridge does not start whole'
+    );
+    expect(
+      g.bridges.every(b => !g.terrain.crossings[b.cross].town),
+      'a town crossing is among the bridges'
+    );
+    const town = g.terrain.crossings.find(c => c.town)!;
+    hitBridges(g, town.x, town.y, 900, true, RU);
+    expect(g.terrain.nearBridge(town.x, town.y, 70, g.bridgeState), 'a strike closed the crossing in a town');
+  }
+);
+
+check('GZ-24-R3', 'a glide bomb on a bridge brings it down', () => {
+  const { g, b } = loneBridge();
+  g.funds[RU] = 5000;
+  g.apply(RU, { kind: 'kab', x: b.x, y: b.y });
+  let fell = -1;
+  const t0 = g.gameTime;
+  run(g, 20, () => {
+    if (fell < 0 && b.down) fell = g.gameTime - t0;
+  });
+  expect(b.down, 'the bridge still stands after the bomb');
+  expect(fell > 2, 'it fell before the bomb could have arrived: ' + fell.toFixed(1));
+});
+
+check('GZ-24-R4', 'seven howitzer shells bring a bridge down; small or wide ones do nothing', () => {
+  const { g, b } = loneBridge();
+  hitBridges(g, b.x, b.y, 40, false, RU);
+  hitBridges(g, b.x + 50, b.y, 95, false, RU);
+  expect(is(b.hp, 600), 'a small shell or a wide one hurt it: ' + b.hp);
+  for (let i = 0; i < 6; i++) hitBridges(g, b.x + 10, b.y - 10, 95, false, RU);
+  expect(!b.down && is(b.hp, 30), 'after six shells: health ' + b.hp + ', down ' + b.down);
+  hitBridges(g, b.x, b.y, 95, false, RU);
+  expect(b.down, 'the seventh shell did not bring it down');
+});
+
+check('GZ-24-R5', 'with its bridge down a river is closed to ground units there', () => {
+  const { g, b, near, far } = loneBridge();
+  expect(
+    blocked(g, near, { x: near.x + (near.x - b.x) * 3, y: near.y + (near.y - b.y) * 3 }) === false,
+    'the near bank is cut off from itself'
+  );
+  expect(!blocked(g, near, far), 'the standing bridge cannot be crossed');
+  const over = g.spawn('tank', UA, near.x, near.y);
+  g.apply(UA, moveTo([over.id], far.x, far.y));
+  run(g, 6);
+  expect(dist(over, far) < 20, 'a tank did not cross the standing bridge: ' + dist(over, far).toFixed(0) + ' short');
+  setBridge(g, b, true);
+  expect(blocked(g, near, far), 'the fallen bridge can still be crossed');
+  const stuck = g.spawn('tank', UA, near.x, near.y);
+  g.apply(UA, moveTo([stuck.id], far.x, far.y));
+  run(g, 6);
+  expect(dist(stuck, far) > 40, 'a tank crossed a fallen bridge');
+});
+
+check(
+  'GZ-24-R6, GZ-24-R7',
+  'no road route is planned over a fallen bridge, and routes are planned again when it falls',
+  () => {
+    const { g, b, ux, uy } = loneBridge();
+    const from = { x: b.x - ux * 260, y: b.y - uy * 260 },
+      to = { x: b.x + ux * 260, y: b.y + uy * 260 };
+    const overBridge = (u: Unit) => {
+      const pts = [{ x: u.x, y: u.y }, ...(u.path || []), { x: u.order.x, y: u.order.y }];
+      for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i],
+          q = pts[i + 1],
+          l2 = (q.x - p.x) ** 2 + (q.y - p.y) ** 2 || 1,
+          t = Math.max(0, Math.min(1, ((b.x - p.x) * (q.x - p.x) + (b.y - p.y) * (q.y - p.y)) / l2));
+        if (Math.hypot(p.x + t * (q.x - p.x) - b.x, p.y + t * (q.y - p.y) - b.y) < 6) return true;
+      }
+      return false;
+    };
+    const truck = g.spawn('tank', UA, from.x, from.y);
+    g.apply(UA, moveTo([truck.id], to.x, to.y));
+    expect(truck.path && truck.path.length > 0 && overBridge(truck), 'the route does not use the standing bridge');
+    setBridge(g, b, true);
+    expect(!(truck.path && truck.path.length && overBridge(truck)), 'the route still runs over the fallen bridge');
+    const second = g.spawn('tank', UA, from.x + 10, from.y);
+    g.apply(UA, moveTo([second.id], to.x, to.y));
+    expect(
+      !(second.path && second.path.length && overBridge(second)),
+      'a new route was planned over the fallen bridge'
+    );
+  }
+);
+
+check(
+  'GZ-24-R8, GZ-24-R9',
+  'engineers rebuild a fallen bridge near their ground in 60 seconds, unless the enemy is beside it',
+  () => {
+    /** a game with a fallen bridge that lies within 500 of a town Ukraine has just been given, far from the Russian base */
+    const fallen = () => {
+      const g = quiet();
+      clearSquads(g, UA);
+      const ru = hqOf(g, RU);
+      const b = g.bridges.find(br => dist(br, ru) > 800 && g.depots.some(d => dist(d, br) < 500))!;
+      expect(b, 'no bridge near a town');
+      const town = g.depots.filter(d => dist(d, b) < 500).sort((p, q) => dist(p, b) - dist(q, b))[0];
+      g.capture(town.name, UA);
+      setBridge(g, b, true);
+      return { g, b };
+    };
+    const s = fallen();
+    run(s.g, 59);
+    expect(s.b.down, 'it was rebuilt in under 60 seconds');
+    run(s.g, 2);
+    expect(!s.b.down && is(s.b.hp, 600), 'it was not rebuilt after 61 seconds');
+    const t = fallen();
+    const tank = t.g.spawn('tank', RU, t.b.x + 60, t.b.y + 60);
+    run(t.g, 70, () => {
+      tank.hp = tank.def.hp;
+    });
+    expect(!tank.dead && dist(tank, t.b) < 250, 'the tank did not stay beside the bridge');
+    expect(t.b.down, 'it was rebuilt with an enemy tank beside it');
+  }
+);
+
+check(
+  'GZ-24-R10, GZ-24-R11, GZ-24-R12',
+  'a pontoon bridge goes on a river beside a squad and makes a crossing while it stands',
+  () => {
+    const g = quiet();
+    clearSquads(g, UA);
+    g.funds[UA] = 5000;
+    const T = g.terrain;
+    // the middle of a stretch of river with no crossing for 260 around and no reservoir
+    const seg = T.waterSegs
+      .map(([a, b]) => ({ a, b, m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }))
+      .find(
+        s =>
+          !T.crossings.some(c => Math.hypot(c.x - s.m.x, c.y - s.m.y) < 260) &&
+          !T.inWater(s.m.x, s.m.y) &&
+          Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y) > 60 &&
+          s.m.y < H_LAND - 200 &&
+          s.m.y > 200
+      )!;
+    expect(seg, 'no open stretch of river on the map');
+    const L = Math.hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y),
+      nx = -(seg.b.y - seg.a.y) / L,
+      ny = (seg.b.x - seg.a.x) / L;
+    const here = { x: seg.m.x + nx * 45, y: seg.m.y + ny * 45 },
+      there = { x: seg.m.x - nx * 45, y: seg.m.y - ny * 45 };
+    expect(blocked(g, here, there), 'the river can be crossed there with no bridge');
+    const why = (x: number, y: number) => g.placementError(UA, 'pontoon', x, y) || 'allowed';
+    expect(/squads/.test(why(seg.m.x, seg.m.y)), 'far from any squad: ' + why(seg.m.x, seg.m.y));
+    g.spawn('infantry', UA, here.x + nx * 40, here.y + ny * 40);
+    expect(
+      /on a river/.test(why(here.x + nx * 60, here.y + ny * 60)),
+      'away from the water: ' + why(here.x + nx * 60, here.y + ny * 60)
+    );
+    expect(why(seg.m.x, seg.m.y) === 'allowed', 'on the water beside a squad: ' + why(seg.m.x, seg.m.y));
+    g.apply(UA, { kind: 'place', type: 'pontoon', x: seg.m.x, y: seg.m.y });
+    const pontoon = g.structs.find(s => s.type === 'pontoon')!;
+    expect(pontoon, 'no pontoon was placed');
+    run(g, 1);
+    expect(blocked(g, here, there), 'an unfinished pontoon can be crossed');
+    run(g, 21);
+    expect(pontoon.build >= 1 && !blocked(g, here, there), 'the finished pontoon cannot be crossed');
+    destroyStruct(g, pontoon, RU);
+    run(g, 0.1);
+    expect(blocked(g, here, there), 'the crossing outlived the pontoon');
+  }
+);
 
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));

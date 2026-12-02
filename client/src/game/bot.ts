@@ -480,7 +480,16 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
     if (g.funds[T] >= 800 && g.kabT[T] <= 0) {
       const trenches = enemyStructs.filter(s => s.def.trench),
         pool = trenches.length ? trenches : enemyStructs.filter(s => !s.def.trench && !s.def.mine);
-      if (pool.length) {
+      // now and then, and whenever there is nothing better, the bomb goes on a bridge behind the enemy's forward town
+      const enemyHq = g.hq(E);
+      const span =
+        enemyHq && (!pool.length || g.rng.next() < 0.25)
+          ? g.bridges
+              .filter(b => !b.down && dist(b, enemyHq) < 1100 && dist(b, enemyHq) > 250)
+              .sort((a, b) => dist(a, bot.staging) - dist(b, bot.staging))[0]
+          : undefined;
+      if (span) g.apply(T, { kind: 'kab', x: span.x, y: span.y });
+      else if (pool.length) {
         pool.sort((a, b) => dist(a, bot.staging) - dist(b, bot.staging));
         const t = pool[0];
         g.apply(T, { kind: 'kab', x: t.x, y: t.y });

@@ -21,6 +21,7 @@ import type { Unit, Struct, Entity, Projectile } from '../types';
 import type { Game } from './game';
 import { remember } from './entity';
 import { leaveWreck } from './salvage';
+import { hitBridges } from './bridges';
 import { rankOf, isVehicle, matchup, ADJ } from './entity';
 
 export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Entity | null {
@@ -200,6 +201,7 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       for (const s of g.structs)
         if (!s.dead && s.def.trench && hyp(s.x - p.tx, s.y - p.ty) < p.splash) destroyStruct(g, s, p.team);
       damageArea(g, p.tx, p.ty, p.splash, p.dmg, p.team, null, 1.5, 1.2, false, undefined, undefined, true);
+      hitBridges(g, p.tx, p.ty, p.dmg, true, p.team);
       return;
     }
     const src = p.srcId !== undefined ? g.find(p.srcId) : undefined;
@@ -221,6 +223,8 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       false,
       !!(sd && sd.indirect)
     );
+    // sustained shelling brings a bridge down
+    if (g.bridges.length) hitBridges(g, p.tx, p.ty, p.dmg, false, p.team);
   }
 }
 

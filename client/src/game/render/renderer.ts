@@ -18,6 +18,7 @@ import {
   MATE_COLOR,
   SALVAGE,
   SMOKE,
+  BRIDGE,
 } from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
@@ -28,7 +29,7 @@ import { altOf, parallaxOf, toWorld } from './view';
 import type { Cam, View } from './view';
 import { hpBar } from './shapes';
 import { drawUnit, drawModeTag } from './units';
-import { drawStruct, drawDepot, drawResource, drawWreck, drawGhost } from './structures';
+import { drawStruct, drawDepot, drawResource, drawWreck, drawGhost, drawBridgeDown } from './structures';
 import { drawEffects, drawProjectiles } from './effects';
 import { drawIncoming, drawPilotHud, drawHover } from './hud';
 import { drawRoute, drawStanding, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
@@ -139,6 +140,7 @@ export class Renderer {
     this.drawMud(ctx, g);
     this.drawSnow(ctx, g, v);
     for (const rs of g.resources) drawResource(ctx, rs, this.localFx);
+    for (const b of g.bridges) if (b.down) drawBridgeDown(ctx, b, BRIDGE.repair);
     for (const d of g.depots) drawDepot(ctx, d);
     for (const w of g.wrecks) if (g.inVision(v.team, w.x, w.y)) drawWreck(ctx, w, SALVAGE.ttl);
     // the grids: own lines in yellow, the enemy's in red, drawn under the buildings
@@ -896,6 +898,17 @@ export class Renderer {
       mmctx.arc(a.x * sx, a.y * sy, 4 + pulse * 3 + k * 4, 0, Math.PI * 2);
       mmctx.stroke();
     }
+    for (const b of g.bridges)
+      if (b.down) {
+        mmctx.strokeStyle = '#ff6b6b';
+        mmctx.lineWidth = 1.5;
+        mmctx.beginPath();
+        mmctx.moveTo(b.x * sx - 3, b.y * sy - 3);
+        mmctx.lineTo(b.x * sx + 3, b.y * sy + 3);
+        mmctx.moveTo(b.x * sx + 3, b.y * sy - 3);
+        mmctx.lineTo(b.x * sx - 3, b.y * sy + 3);
+        mmctx.stroke();
+      }
     for (const s of g.smokes) {
       mmctx.fillStyle = 'rgba(214,214,206,0.45)';
       mmctx.beginPath();

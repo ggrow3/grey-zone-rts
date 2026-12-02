@@ -14,6 +14,7 @@ export function powerNodes(g: Game, T: number, building = false): Struct[] {
       (building || s.build >= 1) &&
       !s.def.trench &&
       !s.def.mine &&
+      !s.def.bridge &&
       !s.def.netR &&
       (s.civ ? s.type === 'power' && s.nation === T : s.team === T)
   );

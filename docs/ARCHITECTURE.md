@@ -65,6 +65,11 @@ systems in order:
 | `strikes.ts` | glide bombs, missiles, deep strikes, Geran waves |
 | `commands.ts` | one handler per player command |
 | `sharing.ts` | two players on one side: what each holds, and their points of interest (specs/GZ-16) |
+| `standing.ts` | patrol rounds and following one of your own (specs/GZ-18) |
+| `salvage.ts` | wrecks and who collects them (specs/GZ-19) |
+| `transport.ts` | squads riding in vehicles (specs/GZ-20) |
+| `mines.ts` | minefields: laying, finding, setting off, clearing (specs/GZ-23) |
+| `bridges.ts` | which bridges are down in this game, pontoons, engineers (specs/GZ-24) |
 | `setup.ts` | the opening position |
 
 `orders.ts`, `entity.ts`, and `constants.ts` are small leaves (order constructors, rank and matchup helpers,
