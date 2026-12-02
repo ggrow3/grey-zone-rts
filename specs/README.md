@@ -39,6 +39,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-33](GZ-33-hit-chance.md) | Direct fire hits by chance; weapons that aim better, cannot fire close, or hurt their own side | 16 | 0 | 13 |
 | [GZ-34](GZ-34-graphics.md) | Better-looking graphics in the same map style | 25 | 0 | 1 |
 | [GZ-35](GZ-35-cars-that-get-there.md) | Civilian cars that get where they are going, and units that go round buildings | 5 | 0 | 2 |
+| [GZ-36](GZ-36-real-vehicles.md) | Units that look like real vehicles and drones | 9 | 0 | 1 |
 
 ## How a requirement is written
 

@@ -1,0 +1,334 @@
+// Drones and Gerans drawn as the airframes they are, from above: quadcopters with spinning props, the Mavic's grey
+// folding arms, the interceptor's bullet body, the heavy bomber's six rotors and its bomb, the Liutyi's straight
+// wings, the Lancet's two crosses of wings, and the Gerans' deltas. The airframe is painted once into a cached
+// image; rotors, propellers, the fiber line and the bomb are drawn live.
+import { addModels, fillPart, marking } from './vehicles';
+import type { Art, ArtCtx, Model } from './vehicles';
+
+type Ctx = CanvasRenderingContext2D;
+const TAU = Math.PI * 2;
+
+const DARK = '#34373a',
+  FRAME = '#26282a',
+  GREY = '#8c9094';
+
+/** a spinning rotor: a faint disc and a blade line turning fast */
+function rotor(c: Ctx, x: number, y: number, rad: number, now: number, seed: number) {
+  c.fillStyle = 'rgba(200,204,206,0.22)';
+  c.beginPath();
+  c.arc(x, y, rad, 0, TAU);
+  c.fill();
+  const a = now / 22 + seed;
+  c.strokeStyle = 'rgba(30,32,34,0.75)';
+  c.lineWidth = Math.max(0.7, rad * 0.14);
+  c.beginPath();
+  c.moveTo(x + Math.cos(a) * rad, y + Math.sin(a) * rad);
+  c.lineTo(x - Math.cos(a) * rad, y - Math.sin(a) * rad);
+  c.stroke();
+}
+
+/** the side's marking on an airframe, a small one */
+function tag(c: Ctx, a: ArtCtx, x: number, y: number) {
+  marking(c, a.team, x, y, Math.max(2.5, a.r * 0.3), Math.max(2, a.r * 0.22));
+}
+
+// ---------------------------------------------------------------- multirotors
+/** an X-frame quad: arms to four rotors, a body, a camera, and a warhead on the nose for the strike drones */
+function quad(opts: { body?: string; warhead?: boolean; arm?: number; prop?: number; fiber?: boolean }): Model {
+  const arm = opts.arm ?? 0.78,
+    prop = opts.prop ?? 0.42;
+  const tips = (r: number): [number, number][] => [
+    [r * arm * 0.7071, -r * arm * 0.7071],
+    [r * arm * 0.7071, r * arm * 0.7071],
+    [-r * arm * 0.7071, -r * arm * 0.7071],
+    [-r * arm * 0.7071, r * arm * 0.7071],
+  ];
+  return {
+    hull: (c, a) => {
+      const r = a.r;
+      c.strokeStyle = FRAME;
+      c.lineWidth = Math.max(1.2, r * 0.16);
+      c.lineCap = 'round';
+      c.beginPath();
+      for (const [x, y] of tips(r)) {
+        c.moveTo(0, 0);
+        c.lineTo(x, y);
+      }
+      c.stroke();
+      for (const [x, y] of tips(r)) {
+        c.fillStyle = FRAME;
+        c.beginPath();
+        c.arc(x, y, r * 0.12, 0, TAU);
+        c.fill();
+      }
+      const body = new Path2D();
+      body.roundRect(-r * 0.32, -r * 0.22, r * 0.64, r * 0.44, r * 0.08);
+      fillPart(c, body, opts.body || DARK, null);
+      if (opts.warhead) {
+        // the warhead strapped to the nose
+        c.fillStyle = '#4f5a32';
+        c.beginPath();
+        c.ellipse(r * 0.46, 0, r * 0.22, r * 0.12, 0, 0, TAU);
+        c.fill();
+        c.fillStyle = '#c8b46a';
+        c.beginPath();
+        c.arc(r * 0.66, 0, r * 0.07, 0, TAU);
+        c.fill();
+      } else {
+        c.fillStyle = '#111';
+        c.beginPath();
+        c.arc(r * 0.34, 0, r * 0.08, 0, TAU);
+        c.fill();
+      }
+      if (opts.fiber) {
+        // the spool of fiber at the back
+        c.fillStyle = '#d8d2c0';
+        c.beginPath();
+        c.arc(-r * 0.36, 0, r * 0.13, 0, TAU);
+        c.fill();
+      }
+      tag(c, a, -r * 0.05, 0);
+    },
+    live: (c, a) => {
+      if (opts.fiber && !a.far) {
+        // the fiber line trailing back to the pilot
+        c.strokeStyle = 'rgba(230,226,210,0.55)';
+        c.lineWidth = 0.6;
+        c.beginPath();
+        c.moveTo(-a.r * 0.4, 0);
+        c.quadraticCurveTo(-a.r * 2, a.r * 0.6 * Math.sin(a.now / 700), -a.r * 4, 0);
+        c.stroke();
+      }
+      tips(a.r).forEach(([x, y], i) => rotor(c, x, y, a.r * prop, a.now, i * 1.7 + a.u.id));
+    },
+  };
+}
+
+/** the Mavic: grey, arms folded out forward and back, a camera on a gimbal at the nose */
+const mavic: Model = {
+  hull: (c, a) => {
+    const r = a.r;
+    c.strokeStyle = '#5e6266';
+    c.lineWidth = Math.max(1.1, r * 0.14);
+    c.lineCap = 'round';
+    c.beginPath();
+    for (const [x, y] of [
+      [r * 0.62, -r * 0.62],
+      [r * 0.62, r * 0.62],
+      [-r * 0.55, -r * 0.7],
+      [-r * 0.55, r * 0.7],
+    ]) {
+      c.moveTo(x > 0 ? r * 0.2 : -r * 0.2, 0);
+      c.lineTo(x, y);
+    }
+    c.stroke();
+    const body = new Path2D();
+    body.ellipse(0, 0, r * 0.45, r * 0.24, 0, 0, TAU);
+    fillPart(c, body, GREY, null);
+    c.fillStyle = '#1b1c1e';
+    c.beginPath();
+    c.arc(r * 0.45, 0, r * 0.1, 0, TAU);
+    c.fill();
+    tag(c, a, -r * 0.1, 0);
+  },
+  live: (c, a) => {
+    const r = a.r;
+    (
+      [
+        [r * 0.62, -r * 0.62],
+        [r * 0.62, r * 0.62],
+        [-r * 0.55, -r * 0.7],
+        [-r * 0.55, r * 0.7],
+      ] as [number, number][]
+    ).forEach(([x, y], i) => rotor(c, x, y, r * 0.38, a.now, i + a.u.id));
+  },
+};
+
+/** the interceptor: a bullet-shaped body on four small rotors */
+const interceptor: Model = {
+  hull: (c, a) => {
+    const r = a.r;
+    c.strokeStyle = FRAME;
+    c.lineWidth = Math.max(1, r * 0.12);
+    c.beginPath();
+    c.moveTo(-r * 0.5, -r * 0.6);
+    c.lineTo(-r * 0.5, r * 0.6);
+    c.moveTo(r * 0.3, -r * 0.6);
+    c.lineTo(r * 0.3, r * 0.6);
+    c.stroke();
+    const body = new Path2D();
+    body.ellipse(0, 0, r * 0.75, r * 0.2, 0, 0, TAU);
+    fillPart(c, body, '#4a4d50', null);
+    c.fillStyle = '#c84a30';
+    c.beginPath();
+    c.arc(r * 0.72, 0, r * 0.1, 0, TAU);
+    c.fill();
+    tag(c, a, -r * 0.15, 0);
+  },
+  live: (c, a) => {
+    const r = a.r;
+    (
+      [
+        [-r * 0.5, -r * 0.6],
+        [-r * 0.5, r * 0.6],
+        [r * 0.3, -r * 0.6],
+        [r * 0.3, r * 0.6],
+      ] as [number, number][]
+    ).forEach(([x, y], i) => rotor(c, x, y, r * 0.3, a.now, i + a.u.id));
+  },
+};
+
+/** the heavy bomber: six arms, big rotors, and a bomb slung under it while it has one */
+const bomber: Model = {
+  hull: (c, a) => {
+    const r = a.r;
+    c.strokeStyle = FRAME;
+    c.lineWidth = Math.max(1.4, r * 0.12);
+    c.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const t = (i / 6) * TAU + Math.PI / 6;
+      c.moveTo(0, 0);
+      c.lineTo(Math.cos(t) * r * 0.82, Math.sin(t) * r * 0.82);
+    }
+    c.stroke();
+    const body = new Path2D();
+    body.arc(0, 0, r * 0.32, 0, TAU);
+    fillPart(c, body, DARK, null);
+    tag(c, a, 0, 0);
+  },
+  live: (c, a) => {
+    const r = a.r,
+      bombs = a.u.bombs ?? a.u.def.bombs ?? 0;
+    if (bombs > 0) {
+      c.fillStyle = '#4f5a32';
+      c.beginPath();
+      c.ellipse(r * 0.05, 0, r * 0.3, r * 0.11, 0, 0, TAU);
+      c.fill();
+      c.fillStyle = '#2b2e1c';
+      c.fillRect(-r * 0.3, -r * 0.14, r * 0.08, r * 0.28);
+    }
+    for (let i = 0; i < 6; i++) {
+      const t = (i / 6) * TAU + Math.PI / 6;
+      rotor(c, Math.cos(t) * r * 0.82, Math.sin(t) * r * 0.82, r * 0.36, a.now, i + a.u.id);
+    }
+  },
+};
+
+// ---------------------------------------------------------------- fixed wings
+/** a propeller spinning at x */
+function prop(c: Ctx, x: number, rad: number, now: number) {
+  c.fillStyle = 'rgba(200,204,206,0.25)';
+  c.beginPath();
+  c.ellipse(x, 0, rad * 0.25, rad, 0, 0, TAU);
+  c.fill();
+  const s = Math.sin(now / 18);
+  c.strokeStyle = 'rgba(30,32,34,0.7)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(x, -rad * s);
+  c.lineTo(x, rad * s);
+  c.stroke();
+}
+
+/** the Liutyi: a high-wing plane with a tail and a propeller at the nose */
+const liutyi: Model = {
+  hull: (c, a) => {
+    const r = a.r;
+    const wing = new Path2D();
+    wing.rect(-r * 0.05, -r * 1.05, r * 0.32, r * 2.1);
+    fillPart(c, wing, '#5d6550', null);
+    const tail = new Path2D();
+    tail.rect(-r * 0.92, -r * 0.42, r * 0.18, r * 0.84);
+    fillPart(c, tail, '#5d6550', null);
+    const body = new Path2D();
+    body.ellipse(0, 0, r * 0.95, r * 0.13, 0, 0, TAU);
+    fillPart(c, body, '#6a7258', null);
+    tag(c, a, r * 0.1, r * 0.6);
+  },
+  live: (c, a) => prop(c, a.r * 0.98, a.r * 0.32, a.now),
+};
+
+/** the Lancet: a slim body with two crosses of wings, fore and aft */
+const lancet: Model = {
+  hull: (c, a) => {
+    const r = a.r;
+    c.strokeStyle = '#4c5148';
+    c.lineWidth = Math.max(1.2, r * 0.14);
+    c.beginPath();
+    for (const x of [r * 0.35, -r * 0.55]) {
+      c.moveTo(x - r * 0.3, -r * 0.55);
+      c.lineTo(x + r * 0.3, r * 0.55);
+      c.moveTo(x - r * 0.3, r * 0.55);
+      c.lineTo(x + r * 0.3, -r * 0.55);
+    }
+    c.stroke();
+    const body = new Path2D();
+    body.ellipse(0, 0, r * 0.95, r * 0.13, 0, 0, TAU);
+    fillPart(c, body, '#5a5f55', null);
+    c.fillStyle = '#c84a30';
+    c.beginPath();
+    c.arc(r * 0.92, 0, r * 0.08, 0, TAU);
+    c.fill();
+    tag(c, a, -r * 0.1, 0);
+  },
+  live: (c, a) => prop(c, -a.r * 0.98, a.r * 0.22, a.now),
+};
+
+/** a Geran: a delta wing with fins at the tips; a pusher propeller, or an engine pod on the jets */
+function delta(colour: string, jet: boolean, scale = 1): Model {
+  return {
+    hull: (c, a) => {
+      const r = a.r * scale;
+      const w = new Path2D();
+      w.moveTo(r * 0.95, 0);
+      w.lineTo(-r * 0.7, -r * 0.95);
+      w.lineTo(-r * 0.55, 0);
+      w.lineTo(-r * 0.7, r * 0.95);
+      w.closePath();
+      fillPart(c, w, colour, null);
+      // wingtip fins and the fuselage line
+      c.strokeStyle = 'rgba(10,10,10,0.7)';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(-r * 0.7, -r * 0.95);
+      c.lineTo(-r * 0.45, -r * 0.95);
+      c.moveTo(-r * 0.7, r * 0.95);
+      c.lineTo(-r * 0.45, r * 0.95);
+      c.moveTo(r * 0.9, 0);
+      c.lineTo(-r * 0.6, 0);
+      c.stroke();
+      if (jet) {
+        c.fillStyle = '#18191b';
+        c.beginPath();
+        c.ellipse(-r * 0.35, 0, r * 0.32, r * 0.13, 0, 0, TAU);
+        c.fill();
+      }
+      tag(c, a, r * 0.1, 0);
+    },
+    live: jet
+      ? (c, a) => {
+          // the hot exhaust
+          c.fillStyle = 'rgba(255,170,80,0.55)';
+          c.beginPath();
+          c.arc(-a.r * scale * 0.68, 0, a.r * scale * 0.09 * (1 + 0.3 * Math.sin(a.now / 40)), 0, TAU);
+          c.fill();
+        }
+      : (c, a) => prop(c, -a.r * scale * 0.6, a.r * scale * 0.28, a.now),
+  };
+}
+
+addModels({
+  fpv: quad({ warhead: true }),
+  fiberFpv: quad({ warhead: true, fiber: true }),
+  mavic,
+  interceptor,
+  bomber,
+  liutyi,
+  lancet,
+  geran: delta('#2e3133', false),
+  geran3: delta('#25282a', true),
+  geran5: delta('#1f2224', true),
+  gerbera: delta('#cbc2aa', false, 0.92),
+});
+
+export type { Art };
