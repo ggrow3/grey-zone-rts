@@ -10,7 +10,7 @@ export function advise(g: Game, T: number): string | null {
   const n = (f: (u: (typeof mine)[number]) => boolean) => mine.filter(f).length;
   const guns = n(u => !!u.def.indirect),
     recon = n(u => !!u.def.recon),
-    airDefense = n(u => u.type === 'aa' || u.type === 'fireGroup' || u.type === 'interceptor'),
+    airDefense = n(u => u.type === 'aa' || u.kit === 'aa' || u.type === 'interceptor'),
     squads = n(u => !!u.def.troop),
     fibers = n(u => u.type === 'fiberFpv' || u.type === 'tank');
   const eAir = seen.filter(u => u.def.air).length,
@@ -25,11 +25,11 @@ export function advise(g: Game, T: number): string | null {
   const tips: [boolean, string][] = [
     [
       sp.hungry > 0,
-      'Squads are out of rations. Stock the nearest town with a supply truck, or pull them back toward the headquarters.',
+      'Squads are out of supplies. Stock the nearest town with a supply truck, or pull them back toward the headquarters.',
     ],
     [
-      g.food[T] < 100 && g.wheatHeld(T) === 0 && squads > 0,
-      'The larder is nearly empty and you hold no wheat field. Take one, or the barracks stops recruiting.',
+      g.food[T] < 100 && squads > 0,
+      'The supply stock is nearly empty: no new squads or vehicles, no shells, no bombs. Take a wheat field or a gas site and keep its trucks alive.',
     ],
     [
       guns >= 1 && recon === 0,
@@ -40,10 +40,13 @@ export function advise(g: Game, T: number): string | null {
     ],
     [
       eAir >= 4 && airDefense === 0,
-      'Enemy drones are over you and you have no air defense. A mobile fire group at the barracks reaches the low ones; a Sting hunts the rest.',
+      'Enemy drones are over you and you have no air defense. Give squads air-defence kits at the barracks for the low ones; a Sting hunts the rest.',
     ],
-    [sp.power < 1, 'Charging capacity is short: a generator set or a power plant, or the drones sit on the ground.'],
-    [sp.fuel < 1, 'Fuel is short. Hold the gas sites and keep the pipeline whole, or the vehicles crawl.'],
+    [
+      sp.power < 1,
+      'Power is short: more battery drones than spare power to charge them. A generator, or upgrade one to a power plant.',
+    ],
+    [sp.dry > 0, 'Vehicles are out of supplies and crawl. Bring them back toward the headquarters or a stocked town.'],
     [dark, 'A building of yours has no power. Run pylons to it from the grid, or park a generator set beside it.'],
     [
       eArmor >= 2 && fibers === 0,

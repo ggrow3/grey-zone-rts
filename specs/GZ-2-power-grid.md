@@ -25,7 +25,6 @@ As a commander, I want a forward base to need a power line, so that a pylon is w
 - **GZ-2-R5** (State-driven) While a grid's supply is above zero and below its demand, the game shall run every building on it at the share of supply to demand.
 - **GZ-2-R6** (Ubiquitous) The game shall advance a factory's production in proportion to its power.
 - **GZ-2-R7** (Ubiquitous) The game shall heal squads at a field hospital in proportion to its power.
-- **GZ-2-R8** (State-driven) While an EW station has less than half power, the game shall not jam with it.
 - **GZ-2-R9** (Ubiquitous) The game shall draw no power for nets, trenches, pylons and pumping stations.
 - **GZ-2-R10** (Ubiquitous) The game shall let each point of supply that buildings do not use charge one battery drone.
 - **GZ-2-R11** (Event-driven) When a building that draws power is left with none, the game shall tell its side once, and again only after power has returned and been lost again.
@@ -55,3 +54,4 @@ All are run by `npm run spec:check` in `client/`.
 
 - The exact share in GZ-2-R5 is supply divided by demand. The logic says only that it is below full, because the
   solver is kept to linear arithmetic.
+- GZ-2-R8 (an EW station below half power does not jam) was withdrawn when the EW station was taken out of the game (GZ-25). The number is not used again.

@@ -270,9 +270,9 @@ export class Renderer {
       ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
       ctx.stroke();
       if (e.isUnit) hpBar(ctx, sp.x - 12, sp.y - r - 8, 24, e.hp / e.def.hp);
-      if (e.isUnit && e.def.ammo) {
-        const max = e.def.ammo,
-          n = e.ammo || 0;
+      if (e.isUnit && (e.def.ammo || e.def.bombs)) {
+        const max = e.def.ammo || e.def.bombs!,
+          n = e.def.bombs ? (e.bombs ?? e.def.bombs) : e.ammo || 0;
         for (let i = 0; i < max; i++) {
           ctx.fillStyle = i < n ? '#f5e9c8' : 'rgba(0,0,0,0.5)';
           ctx.fillRect(e.x - max * 1.5 + i * 3, e.y + r + 3, 2, 3);
@@ -340,7 +340,7 @@ export class Renderer {
         ctx.setLineDash([4, 8]);
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.arc(e.x, e.y, 650 + (g.upgrades[PL].auto1 ? 150 : 0), 0, Math.PI * 2);
+        ctx.arc(e.x, e.y, 650 + (g.upgrades[PL].relay ? 400 : 0), 0, Math.PI * 2);
         ctx.stroke();
         for (const dr of e.drones || [])
           if (!dr.dead) {
@@ -569,7 +569,9 @@ export class Renderer {
   private drawPlacementGhost(ctx: Ctx, g: Game, v: View) {
     const PL = v.team;
     const w = toWorld(v, v.mouse.x, v.mouse.y),
-      def = STRUCTS[v.placing!];
+      resolved = g.resolveBuild(v.placing!, w.x, w.y),
+      // site works away from any site: show it as a derrick to place
+      def = STRUCTS[resolved === 'siteWorks' ? 'derrick' : resolved];
     const hq = g.hq(PL);
     if (hq) dashedCircle(ctx, hq.x, hq.y, BUILD_RADIUS, [6, 8], 'rgba(255,214,10,0.35)', 1);
     for (const d of g.depots)

@@ -75,31 +75,68 @@ export const SALVAGE = { frac: 0.25, minCost: 300, reach: 34, ttl: 120 };
 export const SITE_BOOST = { gasYield: 1.5, grain: 2 };
 /** funds per second from a gas site (the Belgorod depot pays 2.4 times this) */
 export const GAS_YIELD = 5;
-/** rations: what squads eat, where it comes from, and how it gets to them */
+/** supplies: what squads eat and vehicles burn, where it comes from, and how it gets to them */
 export const FOOD = {
-  /** rations a squad carries; it eats `eat` a second, so a full squad lasts five minutes in the field */
+  /** supplies a squad carries; it eats `eat` a second, so a full squad lasts five minutes in the field */
   rations: 100,
   eat: 1 / 3,
-  /** the headquarters larder at the start, and what its kitchens add a second */
+  /** the headquarters stock at the start, and what its kitchens add a second */
   start: 300,
   kitchens: 1.5,
-  /** rations a grain truck brings from a wheat field (one every grainPeriod seconds), and a supply truck carries to a town */
+  /** supplies a grain or oil truck brings from a wheat field or gas site (one every grainPeriod seconds), and a supply truck carries to a town */
   grainLoad: 100,
   grainPeriod: 40,
   truckLoad: 100,
-  /** the most rations a town's stores hold; trucks only bring what fits */
+  /** the most supplies a town's stores hold; trucks only bring what fits */
   townCap: 300,
   /** how fast a squad restocks, and how close it must be to the headquarters, or to a town's ring, to eat */
   resupply: 25,
   hqRange: 300,
   townRange: 120,
-  /** fire and speed of a squad whose rations have run out */
+  /** fire and speed of a squad whose supplies have run out */
   hungryFire: 0.6,
   hungrySpeed: 0.8,
 };
-/** vehicles fuelled with no gas, and per gas site on an intact pipeline */
-export const FUEL_BASE = 3;
-export const FUEL_PER_NODE = 6;
+/** supplies also run the vehicles and the guns: a vehicle's meter drains as it drives (a little standing still) and
+ * refills where a squad's does; an empty vehicle crawls; every shell and bomb is paid from the headquarters stock */
+/** trade: supplies sold and bought in lots for funds, and the technology exchange (Ukraine with NATO, Russia with
+ * its partners) */
+export const TRADE = {
+  /** supplies in a lot, and the funds a lot fetches at rest */
+  lot: 50,
+  base: 60,
+  /** buying a lot costs this many times what selling one pays */
+  spread: 1.5,
+  /** each sale lowers the next price by this share, each purchase raises it; prices stay within min and max */
+  step: 0.1,
+  min: 20,
+  max: 200,
+  /** seconds over which prices drift back toward the resting price */
+  recover: 120,
+  /** a licence pays this share of an item's cost; buying an item outright costs this many times its cost */
+  licence: 0.5,
+  premium: 1.5,
+  /** support a licence sold adds for Ukraine, and the support Ukraine needs to buy */
+  licenceSupport: 3,
+  supportMin: 50,
+  /** items on offer at a time, and seconds before the list turns over */
+  offers: 3,
+  offerPeriod: 180,
+  /** what each side's partners sell, in the order the offer list walks through them */
+  pools: [
+    ['aaRange', 'thermal', 'atKits', 'samNet', 'cages', 'freqHop', 'smoke', 'launchRail', 'medevac'],
+    ['relay', 'aaKits', 'freqHop', 'auto2', 'cages', 'launchRail', 'engineers', 'thermal', 'logistics'],
+  ] as string[][],
+};
+
+export const SUPPLY = {
+  vehicleMax: 100,
+  driveUse: 0.4,
+  idleUse: 0.04,
+  emptySpeed: 0.35,
+  perShell: 3,
+  perBomb: 10,
+};
 /** the grid: sources and consumers link when their edges are within linkR (a pylon reaches pylonR); one point of spare supply charges one battery drone */
 export const POWER = {
   linkR: 150,
@@ -351,6 +388,9 @@ export const BRIDGE = {
   enemyNear: 250,
   pontoonRiver: 40,
   pontoonTroop: 250,
+  /** a squad builds a pontoon on a river within `squadReach` of it, working `squadTime` seconds before it goes in */
+  squadReach: 90,
+  squadTime: 8,
 };
 
 // ---- minefields
@@ -388,6 +428,10 @@ export const SMOKE = { r: 110, life: 30, seenWithin: 60, sightMul: 0.4 };
 // ---- squads riding in vehicles
 /** how near a squad must come to board, and the share of its full health it loses when its vehicle is destroyed */
 export const TRANSPORT = { reach: 16, spillLoss: 0.4 };
+
+// ---- recon
+/** a recon drone of a side with Launch rails flies long range: it sees this far, and this much farther from its squad */
+export const LONG_RECON = { vision: 450, link: 450 };
 
 // ---- standing orders
 /** follow and guard: how close a unit keeps to what it follows, and how far it may go after an enemy before turning back */

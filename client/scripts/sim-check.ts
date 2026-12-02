@@ -91,7 +91,7 @@ const uaScript: Script = (g, t) => {
         { kind: 'enqueue', facId: works.id, type: 'fpv' },
         { kind: 'enqueue', facId: works.id, type: 'mavic' },
         { kind: 'enqueue', facId: barracks.id, type: 'infantry' },
-        { kind: 'enqueue', facId: barracks.id, type: 'fireGroup' },
+        { kind: 'enqueue', facId: barracks.id, type: 'moto' },
         { kind: 'enqueue', facId: depot.id, type: 'howitzer' },
       ];
     case 20:
@@ -171,7 +171,7 @@ const uaScript: Script = (g, t) => {
       return [{ kind: 'place', type: 'netLine', x: lyptsi.x, y: lyptsi.y + 60 }];
     case 4000:
       return [
-        { kind: 'upgrade', key: 'auto1' },
+        { kind: 'upgrade', key: 'relay' },
         { kind: 'mode', ids: ids(own(g, UA, 'tank')), mode: 'hullDown' },
       ];
     case 4500:
@@ -206,16 +206,13 @@ const ruScript: Script = (g, t) => {
       return [{ kind: 'upgrade', key: 'launchRail' }];
     case 400:
       return [
-        { kind: 'enqueue', facId: works.id, type: 'molniya' },
-        { kind: 'enqueue', facId: works.id, type: 'fwRecon' },
+        { kind: 'enqueue', facId: works.id, type: 'lancet' },
+        { kind: 'enqueue', facId: works.id, type: 'mavic' },
       ];
     case 2000:
       return [{ kind: 'kab', x: g.hq(UA)!.x, y: g.hq(UA)!.y - 200 }];
     case 3000:
-      return [
-        { kind: 'mode', ids: ids(own(g, RU, 'aa')), mode: 'passive' },
-        { kind: 'mode', ids: ids(own(g, RU, 'fireGroup')), mode: 'escort' },
-      ];
+      return [{ kind: 'mode', ids: ids(own(g, RU, 'aa')), mode: 'passive' }];
   }
   return [];
 };

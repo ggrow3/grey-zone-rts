@@ -1,7 +1,7 @@
 // The campaign thread: what a side carries from one level to the next. Veteran squads keep their kills, callsigns
 // and records; research bought stays bought; public support carries; and a lost level makes the next one harder
 // instead of blocking it. Kept in localStorage per side, so it needs no account.
-import { UA, UPGRADES } from './data';
+import { UA, UPGRADES, OLD_RESEARCH } from './data';
 import type { Game } from './sim';
 
 export interface CampaignVet {
@@ -86,7 +86,8 @@ export function applyCampaign(g: Game, side: number, c: Campaign): string {
     placed++;
   }
   const research: string[] = [];
-  for (const k of c.upgrades)
+  // research saved before the tree was rebuilt counts as what it became; what was cut is dropped
+  for (const k of new Set(c.upgrades.map(o => (UPGRADES[o] ? o : OLD_RESEARCH[o])).filter(Boolean)))
     if (UPGRADES[k] && !g.upgrades[side][k]) {
       g.upgrades[side][k] = true;
       research.push(UPGRADES[k].label);

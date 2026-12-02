@@ -49,13 +49,13 @@ export const level04: Level = {
     },
     {
       title: 'Logistics',
-      text: 'Watch the trucks. Supply trucks bring funds and rations to each town you hold, grain trucks carry rations from the wheat fields to the larder, oil trucks carry funds from the wells, trade convoys go west to the NATO border. All of it is prey for drones, and an enemy squad standing over a truck takes it. Squads at the front eat what the trucks bring; keep three deliveries coming in.',
+      text: 'Watch the trucks. Supply trucks bring supplies to each town you hold, grain and oil trucks carry supplies from the wheat fields and wells to the headquarters, cash trucks bring the town funds home, trade convoys go west to the NATO border. All of it is prey for drones, and an enemy squad standing over a truck takes it. Squads at the front eat what the trucks bring; keep three deliveries coming in.',
       done: g => g.stats.deliveries[UA] >= 3,
     },
     {
       title: 'Research',
-      text: 'Open Procurement (T) and buy Terminal guidance. Drone swarm control after it lets one squad fly more drones; Full autonomy frees them entirely.',
-      done: researched(UA, 'auto1'),
+      text: 'Open Procurement (T) and buy Signal relay. Drone swarm control after it lets one squad fly more drones; Full autonomy frees them entirely.',
+      done: researched(UA, 'relay'),
     },
     {
       title: 'Guns',
@@ -80,7 +80,7 @@ export const level04: Level = {
     },
     {
       title: 'Trade',
-      text: 'Every 75 seconds a trade convoy leaves the headquarters for the border in the west and comes back with aid. Its cargo is worth more for every wheat field and gas site you hold. Earn 150 from trade; a fire group on Escort trucks keeps the convoys alive.',
+      text: 'Every 75 seconds a trade convoy leaves the headquarters for the border in the west and comes back with aid. Its cargo is worth more for every wheat field and gas site you hold. Earn 150 from trade; a squad told to follow a convoy (right-click the truck) keeps it alive.',
       done: g => g.tradeTotal[UA] >= 150,
     },
     {

@@ -1,4 +1,4 @@
-import type { UnitDef, StructDef, FormationType } from './data';
+import type { UnitDef, StructDef, FormationType, Kit } from './data';
 
 export interface Pt {
   x: number;
@@ -17,6 +17,10 @@ export interface Order {
   smoke?: boolean;
   /** digging in to lay a minefield, not a trench */
   mine?: boolean;
+  /** working on the bank to put a pontoon bridge across the river here */
+  bridge?: Pt;
+  /** changing to this kit */
+  kit?: Kit;
 }
 
 export interface Unit {
@@ -58,7 +62,7 @@ export interface Unit {
   grace?: number;
   digT?: number;
   morale?: number;
-  /** rations carried by a squad (0 to FOOD.rations); food carried by a supply truck */
+  /** supplies carried by a squad or a vehicle (0 to 100); supplies carried by a supply truck */
   rations?: number;
   food?: number;
   shaken?: boolean;
@@ -121,11 +125,16 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** a bomber's bombs left, and where it was working when it went home to rearm */
+  bombs?: number;
+  rearmFrom?: Pt | null;
   /** seconds this unit is safe from a second charge after one went off under it */
   mineT?: number;
   /** a bomber drone: the point it is flying to lay a minefield at, and seconds until it can lay another */
   layAt?: Pt | null;
   layT?: number;
+  /** a squad's weapons; rifles when absent */
+  kit?: Kit;
   /** the vehicle this squad rides in, or is walking over to board */
   aboard?: Unit | null;
   boarding?: Unit | null;
@@ -165,8 +174,6 @@ export interface Struct {
   /** a minefield: charges left, and how long a robot has been at work lifting the next */
   charges?: number;
   clearT?: number;
-  heat: number;
-  overheated: boolean;
   civ?: boolean;
   nation?: number;
   lastHitBy?: number;
@@ -377,16 +384,14 @@ export interface Swarm {
 }
 
 export interface Supply {
-  /** the share of squads that still have rations (0 to 1) */
+  /** the share of squads that still have supplies (0 to 1) */
   food: number;
-  fuel: number;
   power: number;
-  /** the headquarters larder, its change per second, and the squads out of rations */
+  /** the headquarters stock, its change per second, the squads and the vehicles out of supplies */
   foodStock: number;
   foodRate: number;
   hungry: number;
-  fuelUsed: number;
-  fuelCap: number;
+  dry: number;
   powerUsed: number;
   powerCap: number;
 }
@@ -423,6 +428,10 @@ export interface Bot {
   siteT?: number;
   /** minefields on the roads by its towns */
   mineT?: number;
+  /** anti-tank and air-defence kits for its squads */
+  kitT?: number;
+  /** seconds to the next look at the market */
+  tradeT?: number;
 }
 
 /** what makes one game's bot differ from the next: rolled from the seeded generator on its first turn */
@@ -490,6 +499,9 @@ export type Command =
   | { kind: 'enqueue'; facId: number; type: string }
   | { kind: 'cancel'; facId: number; index: number }
   | { kind: 'upgrade'; key: string }
+  | { kind: 'trade'; act: 'sell' | 'buy' }
+  | { kind: 'licence'; key: string }
+  | { kind: 'buyTech'; key: string }
   | { kind: 'wave' }
   | { kind: 'ops'; ids: number[]; delta: 1 | -1 }
   | { kind: 'kab'; x: number; y: number }
@@ -505,6 +517,12 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** squads near their headquarters or a barracks change to a kit */
+  | { kind: 'kit'; ids: number[]; kit: Kit }
+  /** a squad puts a pontoon bridge across the river beside it */
+  | { kind: 'pontoon'; ids: number[] }
+  /** a building is upgraded in place: a generator becomes a power plant */
+  | { kind: 'improve'; id: number }
   /** squads lay a minefield where they stand; bomber drones fly to the point and lay one there */
   | { kind: 'mine'; ids: number[]; x?: number; y?: number }
   /** howitzers each fire one smoke round at the point */

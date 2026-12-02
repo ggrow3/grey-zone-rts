@@ -7,6 +7,15 @@ import type { Game } from './game';
 import { computeVision } from './vision';
 import { updateSupply } from './economy';
 import { spawnCivCar } from './civilians';
+import { setKit } from './kits';
+import type { Kit } from '../data';
+import type { Unit } from '../types';
+
+/** a squad with a kit other than rifles, for the starting forces */
+function withKit(u: Unit, kit: Kit): Unit {
+  setKit(u, kit);
+  return u;
+}
 
 export function setup(g: Game) {
   const { map } = g;
@@ -73,8 +82,7 @@ export function setup(g: Game) {
   S('radar', UA, ua.x - 200, ua.y - 40);
   S('radar', UA, ua.x + 205, ua.y - 60);
   g.units.push(g.makeUnit('aa', UA, ua.x - 60, ua.y - 260));
-  for (let i = 0; i < 2; i++) g.units.push(g.makeUnit('fireGroup', UA, ua.x + 40 + i * 40, ua.y - 260));
-  S('ewStation', UA, ua.x, ua.y - 130);
+  for (let i = 0; i < 2; i++) g.units.push(withKit(g.makeUnit('infantry', UA, ua.x + 40 + i * 40, ua.y - 260), 'aa'));
   for (let i = 0; i < 5; i++) g.units.push(g.makeUnit('infantry', UA, ua.x - 68 + i * 34, ua.y - 200));
   g.units.push(g.makeUnit('ifv', UA, ua.x, ua.y - 240));
 
@@ -86,8 +94,7 @@ export function setup(g: Game) {
   S('barracks', RU, ru.x + 110, ru.y - 46);
   S('radar', RU, ru.x - 200, ru.y + 40);
   S('radar', RU, ru.x + 205, ru.y + 60);
-  for (let i = 0; i < 2; i++) g.units.push(g.makeUnit('fireGroup', RU, ru.x - 40 + i * 40, ru.y + 300));
-  S('ewStation', RU, ru.x, ru.y + 130);
+  for (let i = 0; i < 2; i++) g.units.push(withKit(g.makeUnit('infantry', RU, ru.x - 40 + i * 40, ru.y + 300), 'aa'));
   for (const T of [UA, RU]) {
     const b = g.bots[T];
     if (b)

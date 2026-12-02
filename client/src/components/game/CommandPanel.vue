@@ -5,6 +5,7 @@ import {
   UNITS,
   STRUCTS,
   BUILDABLE,
+  buildMeta,
   UPGRADES,
   HOTKEYS,
   POWER,
@@ -13,8 +14,10 @@ import {
   upgLabel,
   RU,
   UA,
+  TRADE,
 } from '../../game/data';
 import { clamp } from '../../game/dmath';
+import { sellPrice, buyPrice, offersOf, techPrice, licenceValue } from '../../game/sim/trade';
 
 const props = defineProps<{ ctl: Controller; tick: number }>();
 const emit = defineEmits<{ (e: 'tech'): void }>();
@@ -51,13 +54,15 @@ function crewText(type: string) {
       : g().crewLabel(d, props.ctl.team);
 }
 function buildTitle(type: string) {
+  if (type === 'siteWorks')
+    return 'Beside a gas site you hold it is a derrick (the site pays half as much again); beside a wheat field it is a silo (grain trucks carry twice the supplies).';
   const d = STRUCTS[type];
   return d.bridge
     ? 'On a river, near your base, a town you hold, or one of your squads: ground units cross there. So do the enemy.'
     : d.site === 'gas'
       ? 'Beside a gas site you hold: it pays half as much again, and the extra gas fuels more vehicles.'
       : d.site === 'wheat'
-        ? 'Beside a wheat field you hold: its grain trucks carry twice the rations.'
+        ? 'Beside a wheat field you hold: its grain trucks carry twice the supplies.'
         : d.pylon
           ? 'Carries the grid ' +
             POWER.pylonR +
@@ -88,14 +93,38 @@ function buildTitle(type: string) {
                     : type === 'radar'
                       ? 'Sees ' +
                         d.vision +
-                        ' out. Buildings do not shoot; put fire groups and mobile air defense under its coverage.'
+                        ' out. Buildings do not shoot; put air-defence squads and mobile air defense under its coverage.'
                       : d.netR
                         ? 'Catches most FPVs that fly into its ' +
                           d.netR +
                           ' radius. Place over towns and truck routes.'
                         : 'Jams enemy drones within ' + d.jam;
 }
-function setTab(t: 'build' | 'procure') {
+const market = computed(() => {
+  void props.tick;
+  const T = props.ctl.team;
+  const partner = T === UA ? 'NATO' : 'Partners';
+  return {
+    partner,
+    sell: sellPrice(g(), T),
+    buy: buyPrice(g(), T),
+    stock: Math.floor(g().food[T]),
+    next: Math.ceil(g().offerT[T]),
+    offers: offersOf(g(), T).map(k => ({
+      key: k,
+      label: upgLabel(T, k),
+      desc: UPGRADES[k].desc,
+      price: techPrice(k),
+      owned: !!g().upgrades[T][k],
+      needs: UPGRADES[k].requires && !g().upgrades[T][UPGRADES[k].requires!] ? upgLabel(T, UPGRADES[k].requires!) : '',
+    })),
+    licences: Object.keys(UPGRADES)
+      .filter(k => g().upgrades[T][k] && !g().licences[T][k])
+      .map(k => ({ key: k, label: upgLabel(T, k), pay: licenceValue(k) })),
+    blocked: T === UA && g().support < TRADE.supportMin,
+  };
+});
+function setTab(t: 'build' | 'procure' | 'trade') {
   props.ctl.cmdTab = t;
   props.ctl.onSelectionChange();
 }
@@ -122,16 +151,6 @@ function setTab(t: 'build' | 'procure') {
               :style="{ width: clamp((fac.progress / UNITS[type].time) * 100, 0, 100).toFixed(0) + '%' }"
             />
           </div>
-          <template v-if="fac.def.heatPer">
-            <span class="heat" :title="'Production heat ' + Math.round(fac.heat) + '%'"
-              ><i
-                :style="{
-                  width: Math.round(fac.heat) + '%',
-                  background: fac.overheated ? 'var(--ru)' : fac.heat > 70 ? 'var(--warn)' : 'var(--ok)',
-                }"
-            /></span>
-            <span class="hint">{{ fac.overheated ? 'overheated' : 'heat ' + Math.round(fac.heat) + '%' }}</span>
-          </template>
           <span class="hint"
             >{{ fac.queue.length ? fac.queue.length + ' in queue' : 'Queue empty' }} · Shift-click for 5</span
           >
@@ -148,7 +167,9 @@ function setTab(t: 'build' | 'procure') {
           <div class="name">{{ UNITS[type].label[ctl.team] }}</div>
           <div class="meta">
             <span>{{ UNITS[type].cost }} funds</span><span>{{ crewText(type) }}</span
-            ><span v-if="UNITS[type].kamikaze" class="tag">kamikaze</span><span>{{ UNITS[type].time }}s</span>
+            ><span v-if="UNITS[type].kamikaze" class="tag">one-way</span
+            ><span v-else-if="UNITS[type].bombs" class="tag">{{ UNITS[type].bombs }} bombs</span
+            ><span>{{ UNITS[type].time }}s</span>
           </div>
           <span class="key">{{ HOTKEYS[i] }}</span>
         </button>
@@ -158,6 +179,7 @@ function setTab(t: 'build' | 'procure') {
       <div id="tabs">
         <button type="button" :class="{ on: ctl.cmdTab === 'build' }" @click="setTab('build')">Build</button>
         <button type="button" :class="{ on: ctl.cmdTab === 'procure' }" @click="setTab('procure')">Procurement</button>
+        <button type="button" :class="{ on: ctl.cmdTab === 'trade' }" @click="setTab('trade')">Trade</button>
       </div>
       <div id="cmdbody" v-if="ctl.cmdTab === 'build'">
         <button
@@ -169,9 +191,9 @@ function setTab(t: 'build' | 'procure') {
           :title="buildTitle(type)"
           @click="ctl.startPlacing(type)"
         >
-          <div class="name">{{ STRUCTS[type].label }}</div>
+          <div class="name">{{ buildMeta(type).label }}</div>
           <div class="meta">
-            <span>{{ STRUCTS[type].cost }} funds</span><span>{{ STRUCTS[type].time }}s</span>
+            <span>{{ buildMeta(type).cost }} funds</span><span>{{ buildMeta(type).time }}s</span>
           </div>
         </button>
         <button
@@ -255,6 +277,85 @@ function setTab(t: 'build' | 'procure') {
                     ? g().refineriesBurning() + ' burning'
                     : 'ready'
             }}</span>
+          </div>
+        </button>
+      </div>
+      <div id="cmdbody" v-else-if="ctl.cmdTab === 'trade'">
+        <button
+          type="button"
+          class="cmd trade"
+          :disabled="market.stock < TRADE.lot"
+          :title="
+            'Sell ' +
+            TRADE.lot +
+            ' supplies from the stock. A truck takes them to ' +
+            (ctl.team === UA ? 'the NATO border' : 'the Russian interior') +
+            ' and the funds are paid when it arrives; lose the truck and the sale is lost. Each sale lowers the next price; prices drift back over a few minutes.'
+          "
+          @click="ctl.trade('sell')"
+        >
+          <div class="name">Sell {{ TRADE.lot }} supplies</div>
+          <div class="meta">
+            <span>+{{ market.sell }} funds</span><span>stock {{ market.stock }}</span>
+          </div>
+        </button>
+        <button
+          type="button"
+          class="cmd trade"
+          :disabled="g().funds[ctl.team] < market.buy"
+          :title="
+            'Buy ' +
+            TRADE.lot +
+            ' supplies now; a truck brings them from the border to the headquarters. Each purchase raises the next price.'
+          "
+          @click="ctl.trade('buy')"
+        >
+          <div class="name">Buy {{ TRADE.lot }} supplies</div>
+          <div class="meta">
+            <span>{{ market.buy }} funds</span><span>by truck</span>
+          </div>
+        </button>
+        <button
+          v-for="o in market.offers"
+          :key="o.key"
+          type="button"
+          class="cmd trade"
+          :class="{ owned: o.owned }"
+          :disabled="o.owned || !!o.needs || market.blocked || g().funds[ctl.team] < o.price"
+          :title="
+            o.desc +
+            '. Bought outright from ' +
+            (ctl.team === UA ? 'NATO' : 'partners') +
+            (o.needs ? '. Needs ' + o.needs + ' first' : '') +
+            (market.blocked ? '. NATO sells only while support is ' + TRADE.supportMin + '% or more' : '') +
+            '. The offer list changes in ' +
+            market.next +
+            ' s.'
+          "
+          @click="ctl.buyTech(o.key)"
+        >
+          <div class="name">{{ market.partner }}: {{ o.label }}</div>
+          <div class="meta">
+            <span>{{ o.owned ? 'owned' : o.price + ' funds' }}</span
+            ><span>{{ market.next }}s</span>
+          </div>
+        </button>
+        <button
+          v-for="l in market.licences"
+          :key="l.key"
+          type="button"
+          class="cmd trade"
+          :title="
+            'Sell a licence for ' +
+            l.label +
+            ': paid once, and you keep it' +
+            (ctl.team === UA ? '. Partners see the war paying back: +' + TRADE.licenceSupport + ' support' : '')
+          "
+          @click="ctl.sellLicence(l.key)"
+        >
+          <div class="name">Licence: {{ l.label }}</div>
+          <div class="meta">
+            <span>+{{ l.pay }} funds</span><span>once</span>
           </div>
         </button>
       </div>

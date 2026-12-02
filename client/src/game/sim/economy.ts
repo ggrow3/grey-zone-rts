@@ -1,6 +1,6 @@
 // Supply: the power grids (buildings and pylons joined by union-find, each grid sharing its sources) and the
-// food, fuel, and drone-charging capacities that scale fire, speed, and recharging when they run short.
-import { UA, RU, STRUCTS, FUEL_USERS, GAS_YIELD, FUEL_BASE, FUEL_PER_NODE, POWER } from '../data';
+// summary of supplies and drone charging that the top bar, the advisor and the bot read.
+import { UA, RU, STRUCTS, POWER } from '../data';
 import { dist } from '../dmath';
 import type { Struct } from '../types';
 import type { Game } from './game';
@@ -85,7 +85,6 @@ export function updateSupply(g: Game) {
     const sp = g.supply[T];
     let squads = 0,
       fed = 0,
-      fuelUsed = 0,
       powerUsed = 0;
     for (const u of g.units) {
       if (u.dead || u.team !== T) continue;
@@ -93,25 +92,11 @@ export function updateSupply(g: Game) {
         squads++;
         if ((u.rations ?? 1) > 0) fed++;
       }
-      if (FUEL_USERS.has(u.type)) fuelUsed++;
       if (u.def.electric) powerUsed++;
     }
-    const fuelCap = FUEL_BASE + Math.round((FUEL_PER_NODE * g.gasIncome(T)) / GAS_YIELD);
     const powerCap = g.powerCapGrid[T];
     const food = squads ? fed / squads : 1,
-      fuel = fuelUsed > fuelCap ? fuelCap / fuelUsed : 1,
       power = powerUsed > powerCap ? powerCap / powerUsed : 1;
-    if (fuel < 1 && sp.fuel >= 1)
-      g.notify(
-        T,
-        'Fuel shortage: ' +
-          fuelUsed +
-          ' vehicles, fuel for ' +
-          fuelCap +
-          '. Vehicles slow to ' +
-          Math.round((0.35 + 0.65 * fuel) * 100) +
-          '%. Hold gas and keep the pipeline whole.'
-      );
     if (power < 1 && sp.power >= 1)
       g.notify(
         T,
@@ -122,14 +107,10 @@ export function updateSupply(g: Game) {
           '. Recharging takes three times longer and no more battery drones can be built.'
       );
     if (power >= 1 && sp.power < 1) g.notify(T, 'Charging capacity restored');
-    if (fuel >= 1 && sp.fuel < 1) g.notify(T, 'Fuel supply restored');
     sp.food = food;
-    sp.fuel = fuel;
     sp.power = power;
     sp.foodStock = g.food[T];
     sp.foodRate = foodRate(g, T);
-    sp.fuelUsed = fuelUsed;
-    sp.fuelCap = fuelCap;
     sp.powerUsed = powerUsed;
     sp.powerCap = powerCap;
   }

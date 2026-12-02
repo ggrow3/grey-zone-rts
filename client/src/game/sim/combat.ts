@@ -21,6 +21,9 @@ import type { Unit, Struct, Entity, Projectile } from '../types';
 import type { Game } from './game';
 import { remember } from './entity';
 import { leaveWreck } from './salvage';
+
+/** seconds a dropped bomb falls before it bursts */
+const BOMB_FALL = 0.8;
 import { hitBridges } from './bridges';
 import { rankOf, isVehicle, matchup, ADJ } from './entity';
 
@@ -91,6 +94,8 @@ export function fireAt(g: Game, u: Unit, t: Entity) {
       u.salvoLeft = d.salvo - 1;
       u.salvoT = 0.18;
     }
+  } else if (d.bombs) {
+    dropBomb(g, u, t);
   } else {
     directHit(
       g,
@@ -99,12 +104,39 @@ export function fireAt(g: Game, u: Unit, t: Entity) {
       d.dmg *
         (d.troop ? COVER[u.cover || 'open'].give * g.rationMul(u) : 1) *
         g.moraleMul(u) *
-        (!d.air && g.upgrades[u.team].ammo ? 1.15 : 1) *
         (1 + 0.06 * rankOf(u)) *
         (u.grief && u.grief > 0 ? 0.8 : 1),
       d.splash || 0
     );
   }
+}
+
+/** a bomber lets one bomb go over its target: it falls for a moment and bursts where it lands */
+export function dropBomb(g: Game, u: Unit, t: Entity) {
+  const d = u.def;
+  if ((u.bombs ?? d.bombs!) <= 0) return;
+  u.bombs = (u.bombs ?? d.bombs!) - 1;
+  const tx = t.x + g.rand(-6, 6),
+    ty = t.y + g.rand(-6, 6);
+  g.projectiles.push({
+    x: u.x,
+    y: u.y,
+    sx: u.x,
+    sy: u.y,
+    tx,
+    ty,
+    t: 0,
+    dur: BOMB_FALL,
+    dmg: d.dmg * (1 + 0.06 * rankOf(u)),
+    splash: d.splash || 0,
+    team: u.team,
+    arc: 0,
+    rocket: false,
+    dead: false,
+    srcId: u.id,
+    srcType: u.type,
+  });
+  if ((u.bombs || 0) <= 0) g.notify(u.team, d.label[u.team] + ' has dropped its last bomb: going home to rearm');
 }
 
 export function directHit(g: Game, src: Unit, t: Entity, dmg: number, splash: number) {
@@ -113,14 +145,11 @@ export function directHit(g: Game, src: Unit, t: Entity, dmg: number, splash: nu
     const ev = clamp(
       (t.def.evade || 0) +
         0.04 * rankOf(t) +
-        (src.def.air &&
-        !(src.team >= 0 && g.upgrades[src.team].aiIntercept && src.def.targets && src.def.targets.includes('air'))
-          ? AIR_VS_AIR_EVADE
-          : 0) +
+        (src.def.air ? AIR_VS_AIR_EVADE : 0) +
         (g.piloted(t) ? PILOT.evade : 0) -
         (g.weather.kind === 'rain' ? 0.1 : 0) +
-        (t.team >= 0 && g.upgrades[t.team].evasion ? 0.15 : 0) -
-        (src.team >= 0 && g.upgrades[src.team].gunnery ? 0.15 : 0),
+        0 -
+        (src.team >= 0 && g.upgrades[src.team].aaRange ? 0.15 : 0),
       0,
       0.9
     );
@@ -166,7 +195,7 @@ export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMu
     ty,
     t: 0,
     dur: dd / (d.shellSpeed || 260),
-    dmg: smoke ? 0 : d.dmg * (g.upgrades[u.team].ammo ? 1.15 : 1) * (1 + 0.06 * rankOf(u)),
+    dmg: smoke ? 0 : d.dmg * (1 + 0.06 * rankOf(u)),
     splash: d.splash || 0,
     smoke: smoke || undefined,
     team: u.team,
@@ -217,7 +246,8 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       null,
       sd && sd.vsStruct ? sd.vsStruct : 1,
       sd && sd.vsVehicle ? sd.vsVehicle : 1,
-      false,
+      // a bomb from a drone: the cover and nets that work against drones work against it
+      !!(sd && sd.air),
       src && src.isUnit ? src : undefined,
       sd,
       false,
@@ -477,7 +507,7 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
     for (const dr of u.drones) dr.operator = null;
     u.drones = [];
   }
-  if (!u.def.air && u.def.crew && !(u.def.auto && g.upgrades[u.team].ugvLogistics)) {
+  if (!u.def.air && u.def.crew && !(u.def.auto && g.upgrades[u.team].logistics)) {
     const lost = Math.floor((u.def.crew + (u.ops || 1) - 1) * (g.upgrades[u.team].medevac ? 0.25 : 0.5) + g.rng.next());
     g.people[u.team].total = Math.max(0, g.people[u.team].total - lost);
     g.stats.peopleLost[u.team] += lost;

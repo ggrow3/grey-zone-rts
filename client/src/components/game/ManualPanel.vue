@@ -80,14 +80,17 @@ const CONTROLS: [string, string][] = [
   ['Left-drag', 'select units'],
   ['Right-click', 'move, attack, or set a factory rally point'],
   ['Shift+right-click', 'queue a waypoint: units go there after finishing their current move, as many as you like'],
-  ['Z X C V B', 'produce from the selected factory'],
+  [
+    'Z X C V B H J U I',
+    'with one factory selected: produce the first to ninth thing on its list. With units selected the same letters are orders (X patrol, B fire, H mines, J smoke, U dismount, I stow or launch)',
+  ],
   [
     'Y',
     'take the sticks of the selected drone: it flies to your cursor, left-click attacks a target (or dives a kamikaze drone onto a point), right-click lets go, Y or Esc hands the drone back',
   ],
   [
     'R',
-    'cycle the posture of the selected units: hunt, hold, or ambush for FPVs; patrol or guard for interceptors; high or low for Mavics; shoot and scoot for guns; hull down for armor; creep for infantry; silent jammers, passive air defense, truck escort for fire groups',
+    'cycle the posture of the selected units: hunt, hold, or ambush for FPVs; patrol or guard for interceptors; high or low for Mavics; shoot and scoot for guns; hull down for armor; creep for infantry; silent jammers, passive air defense',
   ],
   [
     'Q, then click',
@@ -99,11 +102,20 @@ const CONTROLS: [string, string][] = [
   ],
   [
     'H',
-    'minefield: a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
+    'minefield (needs Combat engineers): a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
   ],
   [
+    'Kit buttons (squads)',
+    'a squad within 300 of the headquarters or a barracks changes its weapons: rifles (against troops), anti-tank missiles (against vehicles and buildings) or air defence (against low drones). Anti-tank and air-defence kits are researched first (Infantry branch) and cost 120 and 100 a squad',
+  ],
+  [
+    'V',
+    'with a squad on a river bank (needs Combat engineers): it puts a pontoon bridge across in 8 seconds of work (300 funds), which both sides can use',
+  ],
+  ['Ctrl-click (placing a net)', 'lays the road net tunnel: five nets along the nearest road in one order'],
+  [
     'J, then click',
-    'smoke: each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
+    'smoke (needs Smoke rounds): each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
   ],
   [
     'Right-click an IFV with infantry selected',
@@ -220,7 +232,6 @@ const CONTROLS: [string, string][] = [
                   d.netR ? 'net ' + d.netR : '',
                   d.heal ? 'heals ' + d.heal : '',
                   d.power ? 'charges ' + d.power + ' drones' : '',
-                  d.heatPer ? 'heats ' + d.heatPer + ' per drone' : '',
                 ]
                   .filter(Boolean)
                   .join(' · ')
@@ -247,10 +258,10 @@ const CONTROLS: [string, string][] = [
         </div>
         <h4>Sites on the map</h4>
         <p>
-          Towns: captured by troops, fill a warehouse that a cash truck empties, take supply trucks of rations, allow
-          building nearby. Wheat fields: send a grain truck with 100 rations to your headquarters every 40 seconds (and
-          2 support for Ukraine), burn under heavy fire; recruiting a squad takes 100 rations from the larder. Gas wells
-          and the Belgorod fuel depot: pay 5 funds a second and fuel 6 vehicles each while the pipeline is intact.
+          Towns: captured by troops, fill a warehouse that a cash truck empties, take supply trucks, allow building
+          nearby. Wheat fields: send a grain truck with 100 supplies to your headquarters every 40 seconds (and 2
+          support for Ukraine), burn under heavy fire. Gas wells and the Belgorod fuel depot: pay 5 funds a second and
+          send an oil truck with 100 supplies every 40 seconds, both only while the pipeline is intact.
         </p>
       </template>
       <template v-else-if="tab === 'armies'">
@@ -295,6 +306,13 @@ const CONTROLS: [string, string][] = [
           control, so a squad of four flies a dozen. Drones link to the nearest squad with a free slot within 900 and
           must stay inside its control range.
         </p>
+        <h4>One-way and reusable drones</h4>
+        <p>
+          FPVs, fiber FPVs, Lancets, Liutyis and Gerans are one-way: they blow up on their target, and each strike costs
+          the whole drone. The heavy bomber is reusable: it carries two bombs, drops one on each attack, and with both
+          gone it flies to its squad, the drone works or the headquarters, rearms while its battery is swapped, and
+          flies back to where it was working. Recon drones and interceptors come home only for batteries.
+        </p>
         <h4>Flying a drone yourself</h4>
         <p>
           Select one airborne drone and press Y to take the sticks. The camera rides with it and it flies toward your
@@ -334,10 +352,10 @@ const CONTROLS: [string, string][] = [
           interceptors need numbers and machine guns and air defense do the real shooting. Move squads from cover to
           cover and dig in the moment they stop. Artillery follows the same rule: a gun in a wood is hidden beyond 140,
           shows on radar for only two seconds after a shot, and takes 65% less from drones; in the open it is exposed
-          for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the Mavic, Shark, and Orlan are
-          out of reach of machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of that,
-          so expect them to keep watching. On the map, the higher a drone flies the farther its shadow falls from it,
-          and high drones drift across the ground as the camera moves.
+          for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the Mavic is out of reach of
+          machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of that, so expect them
+          to keep watching. On the map, the higher a drone flies the farther its shadow falls from it, and high drones
+          drift across the ground as the camera moves.
         </p>
         <h4>Air power and strikes from beyond the map</h4>
         <p>
@@ -355,7 +373,7 @@ const CONTROLS: [string, string][] = [
           any strike; a red ring under every enemy drone you can see marks its zone, and cover or a friendly net stops
           it. A Road net tunnel strings five nets along the nearest road in one order. Ukraine's armor plant builds
           assault robots (capture towns, nobody aboard, drones hit them 40% less, cannot dig in) and relay carriers
-          (your squads' drones are in control range anywhere within 520 of one). Robot logistics research makes every
+          (your squads' drones are in control range anywhere within 520 of one). Logistics reform research makes every
           truck unmanned. Launch rails research lets the drone works build the fixed-wing aircraft, and AI terminal
           guidance lets interceptors hit other drones as well as guns do. From fifteen minutes in, a jet Geran-5 leads
           each wave.
@@ -397,7 +415,7 @@ const CONTROLS: [string, string][] = [
           track once one of your units has had eyes on it, so a Mavic over a snowfield reads where the enemy drove,
           until 5 cm of fresh snow fills it in. Night comes three minutes of every eight: ground units see 60%, drones
           85% (Thermal cameras remove that), radar posts see farther, and the Russian side moves. Bad weather and
-          darkness are when the enemy attacks; keep the infantry dug in and the fire groups awake.
+          darkness are when the enemy attacks; keep the infantry dug in and the air-defence squads awake.
         </p>
         <h4>Score</h4>
         <p>
@@ -419,13 +437,33 @@ const CONTROLS: [string, string][] = [
           move in the chosen formation: wedge, line, column, or a block. Your last solo game is saved: Watch last replay
           on the home page runs it again from the same seed. The end screen graphs both scores over time.
         </p>
+        <h4>Four resources</h4>
+        <p>
+          Funds buy everything; towns, gas and aid bring them. People crew every vehicle, fly every drone and fill every
+          squad; they come slowly, faster with towns and wheat held. Power comes from the grid (below) and charges the
+          battery drones. Supplies are one stock at the headquarters, filled by the kitchens and by the grain and oil
+          trucks from your wheat fields and gas sites. A new squad or vehicle takes 100 from it, a shell 3, a bomb 10.
+          Squads eat and vehicles burn supplies as they drive, and both refill near the headquarters or a town your
+          supply trucks have stocked. Out of supplies a squad fights at 60%, a vehicle crawls, a gun waits for shells
+          and a bomber for bombs: cut the trucks and a whole front starves.
+        </p>
+        <h4>Trade</h4>
+        <p>
+          The Trade tab (beside Procurement) sells 50 supplies for funds or buys 50 for half again the price. A sold lot
+          leaves the stock at once and is paid when its truck reaches the border; a bought lot is paid at once and arrives
+          by truck. Lose the truck and the deal is lost. Every sale lowers the next price by a tenth and every purchase
+          raises it; prices drift back to 60 over a few minutes. Technology is traded too, with NATO for Ukraine and with
+          its partners for Russia: sell a licence for anything you have researched (half its cost, once, and you keep
+          it; Ukraine gains 3 support), or buy one of three offered items outright for half again its cost. The offer
+          list changes every three minutes, and Ukraine buys only while support is 50% or more.
+        </p>
         <h4>The grid</h4>
         <p>
           Every building except nets and trenches needs power from the grid it stands on. Sources: the headquarters ({{
             30
-          }}), the city substation (60), a power plant (90), a generator set (20). Buildings link to neighbours within
-          150 of each other; a pylon carries the line 190 and costs 40. A grid short of supply runs every building on it
-          at the ratio; a grid with no source runs nothing: factories stop, radar sees 30%, EW stations go quiet,
+          }}), the city substation (60), a generator (20), upgraded in place to a power plant (90). Buildings link to
+          neighbours within 150 of each other; a pylon carries the line 190 and costs 40. A grid short of supply runs
+          every building on it at the ratio; a grid with no source runs nothing: factories stop, radar sees 30%,
           hospitals slow. What is left after the buildings charges battery drones, one point each. Cut the enemy's
           pylons with two FPVs or a shell and everything past the break stalls; the substation and the plant are what
           the Gerans and missiles want. A generator set beside a lone forward building is the island that needs no line.

@@ -128,20 +128,6 @@ export const MODE_SETS: Record<string, ModeDef[]> = {
       desc: 'Stops in a scrape: takes 30% less damage and reaches 10% farther until it gets a move order',
     },
   ],
-  fireGroup: [
-    {
-      key: 'post',
-      label: 'Post',
-      short: '',
-      desc: 'Stays where it is put',
-    },
-    {
-      key: 'escort',
-      label: 'Escort trucks',
-      short: 'ESCORT',
-      desc: 'Shadows the nearest friendly truck within 700, guns up. Drones love trucks',
-    },
-  ],
 };
 
 export const MODE_SET_OF: Record<string, string> = {
@@ -159,7 +145,6 @@ export const MODE_SET_OF: Record<string, string> = {
   defector: 'troop',
   tank: 'armor',
   ifv: 'armor',
-  fireGroup: 'fireGroup',
 };
 
 export function modesOf(type: string): ModeDef[] | null {

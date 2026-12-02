@@ -1,10 +1,14 @@
 // The computer opponent. Team-parametric; uses the game's seeded RNG so it is deterministic.
-import { UA, RU, UNITS, STRUCTS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD } from './data';
+import { UA, RU, UNITS, STRUCTS, UPGRADES, DIG_TIME, KITS, KIT_TYPES } from './data';
+import type { Kit } from './data';
 import { dist } from './dmath';
 import type { Game } from './sim';
 import { MOVE, ATTACK } from './sim';
 import { planRoute } from './sim/movement';
 import { embark, freeSeats } from './sim/transport';
+import { canRearmAt } from './sim/kits';
+import { supplyPack } from './sim/food';
+import { buyPrice, offersOf, techPrice } from './sim/trade';
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
@@ -50,10 +54,10 @@ function rollTraits(g: Game): BotTraits {
 
 /** what each doctrine buys more of */
 const DOCTRINE: Record<BotTraits['doctrine'], Record<string, number>> = {
-  guns: { howitzer: 1.8, mlrs: 1.8, fwRecon: 1.6, mavic: 1.3 },
-  air: { fpv: 1.5, fiberFpv: 1.6, bomber: 1.6, interceptor: 1.3, lancet: 1.4, molniya: 1.4, liutyi: 1.4 },
+  guns: { howitzer: 1.8, mlrs: 1.8, mavic: 1.5 },
+  air: { fpv: 1.5, fiberFpv: 1.6, bomber: 1.6, interceptor: 1.3, lancet: 1.4, liutyi: 1.4 },
   armor: { tank: 2, ifv: 1.8, ugv: 1.6 },
-  infantry: { infantry: 1.4, merc: 1.5, dprk: 1.5, moto: 1.5, fireGroup: 1.3 },
+  infantry: { infantry: 1.5, merc: 1.5, dprk: 1.5, moto: 1.5 },
   ew: { jammer: 1.8, aa: 1.6, interceptor: 1.5, relay: 1.4 },
 };
 
@@ -368,6 +372,64 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   }
   // attack drones ride with the squads: idle ones stow between sorties, and a squad launches its load
   // when it meets the enemy or comes under fire
+  // kits: anti-tank squads against armor, air-defence squads against a drone-heavy enemy
+  bot.kitT = (bot.kitT === undefined ? 60 : bot.kitT) - dt;
+  if (bot.kitT <= 0) {
+    bot.kitT = 20;
+    const seenE = g.units.filter(e => e.team === E && !e.dead && e.seenBy[T]);
+    const eArmorN = seenE.filter(e => !e.def.air && !e.def.troop && !e.def.auto && e.def.hp >= 200).length,
+      eAirN = seenE.filter(e => e.def.air).length;
+    const mine = g.units.filter(u => u.team === T && !u.dead && KIT_TYPES.has(u.type) && !u.aboard);
+    const nAT = mine.filter(u => u.kit === 'at').length,
+      nAA = mine.filter(u => u.kit === 'aa').length;
+    const want: [Kit, boolean][] = [
+      ['aa', eAirN >= 4 && nAA < 2 + Math.floor(eAirN / 4)],
+      ['at', eArmorN >= 2 && nAT < 1 + eArmorN],
+    ];
+    for (const [kit, needed] of want) {
+      if (!needed) continue;
+      const research = KITS[kit].research!;
+      if (!g.upgrades[T][research]) {
+        if (g.funds[T] >= UPGRADES[research].cost + 300) g.apply(T, { kind: 'upgrade', key: research });
+        continue;
+      }
+      if (g.funds[T] < KITS[kit].cost + 200) continue;
+      const sq = mine.find(u => (u.kit || 'rifle') === 'rifle' && u.order.kind === 'idle' && canRearmAt(g, u));
+      if (sq) {
+        g.apply(T, { kind: 'kit', ids: [sq.id], kit });
+        break;
+      }
+    }
+  }
+  // trade: sell surplus supplies, buy when short, sell licences when broke, and buy an offered item it would want
+  bot.tradeT = (bot.tradeT === undefined ? 90 : bot.tradeT) - dt;
+  if (bot.tradeT <= 0) {
+    bot.tradeT = 25;
+    const stock = g.food[T];
+    if (stock > 700) g.apply(T, { kind: 'trade', act: 'sell' });
+    else if (stock < 120 && g.funds[T] >= buyPrice(g, T) + 250) g.apply(T, { kind: 'trade', act: 'buy' });
+    if (g.funds[T] < 150) {
+      const lic = Object.keys(g.upgrades[T]).find(k => g.upgrades[T][k] && !g.licences[T][k] && UPGRADES[k]);
+      if (lic) g.apply(T, { kind: 'licence', key: lic });
+    }
+    const seenE = g.units.filter(e => e.team === E && !e.dead && e.seenBy[T]);
+    const eAir = seenE.filter(e => e.def.air).length,
+      eArmor = seenE.filter(e => !e.def.air && !e.def.troop && !e.def.auto && e.def.hp >= 200).length;
+    // what it sees decides what it wants from the list
+    const wants = (k: string) =>
+      (eAir >= 6 && (k === 'aaRange' || k === 'aaKits' || k === 'samNet' || k === 'freqHop')) ||
+      (eArmor >= 3 && (k === 'atKits' || k === 'cages')) ||
+      k === 'thermal' ||
+      k === 'relay';
+    const buy = offersOf(g, T).find(
+      k =>
+        !g.upgrades[T][k] &&
+        wants(k) &&
+        (!UPGRADES[k].requires || g.upgrades[T][UPGRADES[k].requires!]) &&
+        g.funds[T] >= techPrice(k) + 600
+    );
+    if (buy) g.apply(T, { kind: 'buyTech', key: buy });
+  }
   // a minefield on the road in front of a town it holds, laid by a bomber drone that has nothing else to do
   bot.mineT = (bot.mineT === undefined ? 120 : bot.mineT) - dt;
   if (bot.mineT <= 0 && !g.botPassive) {
@@ -385,7 +447,7 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
         !u.target
     );
     const enemyHq = g.hq(E);
-    if (layer && enemyHq && g.funds[T] >= 500) {
+    if (layer && enemyHq && g.funds[T] >= 500 && g.upgrades[T].engineers) {
       // the held town nearest the enemy: the road out of it on the enemy's side
       const towns = g.depots.filter(d => d.owner === T).sort((a, b) => dist(a, enemyHq) - dist(b, enemyHq));
       for (const d of towns) {
@@ -406,8 +468,9 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
     bot.siteT = 60;
     for (const rs of g.resources) {
       if (rs.owner !== T || !rs.kind || rs.burnT > 0) continue;
-      const type = rs.kind === 'gas' ? 'derrick' : 'silo';
-      if (g.funds[T] < STRUCTS[type].cost + 400) continue;
+      // site works: a derrick beside gas, a silo beside wheat
+      const type = 'siteWorks';
+      if (g.funds[T] < STRUCTS[rs.kind === 'gas' ? 'derrick' : 'silo'].cost + 400) continue;
       // beside the site, on the side away from the enemy first
       const away = T === UA ? 1 : -1;
       const spots = [
@@ -520,35 +583,29 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   if (bot.resT <= 0) {
     bot.resT = 90 * tr.tempo;
     const prio = [
-      'launchRail',
-      'auto1',
-      'training',
-      'armorDrone',
+      'aaKits',
+      'relay',
       'cages',
+      'atKits',
       'auto2',
       'aaRange',
-      'repeaters',
+      'engineers',
+      'smoke',
       'logistics',
       'medevac',
-      'evasion',
-      'ammo',
-      'ugvLogistics',
-      'gunnery',
-      'relay',
       'thermal',
-      'aiIntercept',
-      'auto3',
-      'nightOps',
-      'ewPlus',
-      'shells',
-      'mobilization',
       'freqHop',
+      'launchRail',
+      'auto3',
+      'mobilization',
       'aid',
       'samNet',
     ];
     // short of pilots: the autonomy branch comes first
     const shortOfPilots = g.needsOperator(UNITS.fpv, T) && g.freeSlots(T) < 3;
-    const order = shortOfPilots ? ['auto1', 'auto2', 'auto3', ...prio.filter(k => !k.startsWith('auto'))] : prio;
+    const order = shortOfPilots
+      ? ['relay', 'auto2', 'auto3', ...prio.filter(k => !['relay', 'auto2', 'auto3'].includes(k))]
+      : prio;
     // not always the first thing on the list: one of the next three it can afford
     const ready = order.filter(k => g.upgAvailable(T, k) && g.funds[T] >= UPGRADES[k].cost * 0.6).slice(0, 3);
     const pick = ready.length ? ready[Math.floor(g.rng.next() * ready.length)] : undefined;
@@ -611,10 +668,7 @@ function botSpend(g: Game, bot: Bot) {
       ],
       ['moto', t > 45 ? 3 : 0],
       ['infantry', slots < 2 ? 6 : 2],
-      // fire groups against a drone-heavy enemy
-      ['fireGroup', (t > 60 ? 2 : 0) + (eAir >= 4 ? 1.5 : 0)],
       ['mavic', ((recon < 3 ? 1 : 0) + spotter) * hasOp],
-      ['fwRecon', ((recon < 3 && t > 90 ? 0.7 : 0) + spotter) * hasOp],
       // interceptors and air defense scale with the enemy's air
       ['interceptor', ((t > 120 ? 1 : 0) + Math.min(3, eAir / 3) - (myInt > eAir ? 1 : 0)) * hasOp],
       ['aa', (t > 90 ? 1.2 : 0.7) + (eAir >= 6 && myAA < 4 ? 1.5 : 0) + (eHeavyAir >= 1 ? 1 : 0)],
@@ -631,7 +685,6 @@ function botSpend(g: Game, bot: Bot) {
       ['merc', t > 150 && g.typeCount(T, 'merc') < UNITS.merc.cap! && g.funds[T] > 400 ? (slots < 2 ? 3 : 1) : 0],
       // Lancets hunt guns, air defense, and jammers; Liutyis go for the grid and the refinery
       ['lancet', ((T === RU && t > 120 ? 1 : 0) + (T === RU && (eGuns >= 1 || eAA >= 2 || eJam >= 1) ? 2 : 0)) * hasOp],
-      ['molniya', (T === RU && t > 180 ? 1.2 : 0) * hasOp],
       ['liutyi', (T === UA && t > 300 ? 0.6 : 0) + (T === UA && t > 300 && eGrid ? 1 : 0)],
       // jammers against a drone-heavy enemy
       ['jammer', (t > 120 ? 1 : 0) + (eAir >= 6 && myJam < 2 ? 1.5 : 0)],
@@ -659,17 +712,16 @@ function botSpend(g: Game, bot: Bot) {
       (def.side !== undefined && def.side !== T) ||
       (def.fixedWing && !g.upgrades[T].launchRail) ||
       (def.cap && g.typeCount(T, bot.pending) >= def.cap) ||
-      (FUEL_USERS.has(bot.pending) && g.supply[T].fuelUsed + 1 > g.supply[T].fuelCap) ||
       (def.electric && g.supply[T].powerUsed + 1 > g.supply[T].powerCap) ||
-      (def.troop && g.food[T] < FOOD.rations)
+      g.food[T] < supplyPack(bot.pending)
     ) {
       bot.pending = weightedPick(g, table);
       continue;
     }
     if (g.funds[T] < def.cost) break;
     g.funds[T] -= def.cost;
-    // the same pack of rations a player's squad draws from the larder
-    if (def.troop) g.food[T] -= FOOD.rations;
+    // the same pack or tank a player's unit draws from the stock
+    g.food[T] -= supplyPack(bot.pending);
     fac.queue.push(bot.pending);
     bot.pending = weightedPick(g, table);
   }
@@ -683,8 +735,8 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
   const contested = g.depots.concat(g.resources).filter(d => d.owner !== T);
   if (contested.length) {
     const want = (d: (typeof contested)[number]) =>
-      ((g.supply[T].foodStock < 150 || g.supply[T].hungry > 0) && d.kind === 'wheat') ||
-      (g.supply[T].fuel < 1 && d.kind === 'gas')
+      (g.supply[T].foodStock < 150 || g.supply[T].hungry > 0 || g.supply[T].dry > 0) &&
+      (d.kind === 'wheat' || d.kind === 'gas')
         ? 0
         : 1;
     contested.sort((a, b) => want(a) - want(b) || dist(a, bot.staging) - dist(b, bot.staging));
@@ -708,7 +760,7 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
     if (u.def.dmg > 0 || u.def.kamikaze) u.order.amove = true;
     u.target = null;
     planRoute(g, u, u.order.x, u.order.y);
-    if (u.def.troop && u.type !== 'fireGroup') u.mode = badLight ? 'creep' : 'march';
+    if (u.def.troop) u.mode = badLight ? 'creep' : 'march';
   }
   // one howitzer in range lays smoke short of the objective, on the column's side of it
   const gun = g.units.find(
@@ -722,7 +774,7 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
       dist(u, target!) <= g.rangeOf(u) - 60 &&
       dist(u, target!) >= (u.def.minRange || 0) + 160
   );
-  if (gun && group.some(u => u.def.troop)) {
+  if (gun && group.some(u => u.def.troop) && g.upgrades[T].smoke) {
     const dd = dist(bot.staging, target) || 1,
       k = Math.min(1, 150 / dd);
     g.apply(T, {

@@ -1,23 +1,36 @@
-// Food: the supply line that feeds the squads. Wheat fields send grain trucks to the headquarters larder,
-// the larder fills the supply trucks that stock the held towns, and every squad eats from what is near it:
-// the larder within reach of the headquarters, a town's stores at the front, nothing in between. A squad
-// carries five minutes of rations; when they run out it fights and moves worse and loses heart.
-import { UA, RU, FOOD, SITE_BOOST } from '../data';
+// Supplies: one stock at each headquarters feeds the whole front. Wheat fields and gas sites send their trucks to it,
+// the kitchens add a little, supply trucks carry it to the held towns, and every squad and vehicle refills its meter
+// from what is near it: the stock within reach of the headquarters, a town's stores at the front, nothing in between.
+// A squad eats; a vehicle burns its supplies as it drives. A squad out of supplies fights and walks worse, a vehicle
+// out of them crawls. Shells and bombs are paid from the stock too (logistics.ts, units.ts).
+import { UA, RU, FOOD, SUPPLY, SITE_BOOST, FUEL_USERS, UNITS } from '../data';
 import { dist } from '../dmath';
 import type { Game } from './game';
 
+/** what a new unit of this type takes from the stock when queued: a squad's pack or a vehicle's tank */
+export function supplyPack(type: string): number {
+  const d = UNITS[type];
+  return d && d.troop ? FOOD.rations : FUEL_USERS.has(type) ? SUPPLY.vehicleMax : 0;
+}
+
 export function updateFood(g: Game, dt: number) {
   const hqs = [g.hq(UA), g.hq(RU)];
-  const hungry = [0, 0];
+  const hungry = [0, 0],
+    dry = [0, 0];
   let firstHungry: [{ x: number; y: number } | null, { x: number; y: number } | null] = [null, null];
+  const firstDry: [{ x: number; y: number } | null, { x: number; y: number } | null] = [null, null];
   // the headquarters' own kitchens
   for (const T of [UA, RU]) g.food[T] += FOOD.kitchens * dt;
   for (const u of g.units) {
-    if (u.dead || u.team < 0 || !u.def.troop) continue;
-    if (u.rations === undefined) u.rations = FOOD.rations;
-    u.rations = Math.max(0, u.rations - FOOD.eat * dt);
-    let need = Math.min(FOOD.rations - u.rations, FOOD.resupply * dt);
-    // draw on the larder when close to the headquarters
+    if (u.dead || u.team < 0) continue;
+    const troop = !!u.def.troop;
+    if (!troop && !FUEL_USERS.has(u.type)) continue;
+    const max = troop ? FOOD.rations : SUPPLY.vehicleMax;
+    if (u.rations === undefined) u.rations = max;
+    // squads eat; vehicles burn a little standing still (driving burns more, in movement.ts)
+    u.rations = Math.max(0, u.rations - (troop ? FOOD.eat : SUPPLY.idleUse) * dt);
+    let need = Math.min(max - u.rations, FOOD.resupply * dt);
+    // draw on the stock when close to the headquarters
     const hq = hqs[u.team];
     if (need > 0 && hq && dist(u, hq) <= FOOD.hqRange) {
       const take = Math.min(need, g.food[u.team]);
@@ -35,13 +48,35 @@ export function updateFood(g: Game, dt: number) {
         break;
       }
     if (u.rations <= 0) {
-      hungry[u.team]++;
-      if (!firstHungry[u.team]) firstHungry[u.team] = u;
+      if (troop) {
+        hungry[u.team]++;
+        if (!firstHungry[u.team]) firstHungry[u.team] = u;
+      } else {
+        dry[u.team]++;
+        if (!firstDry[u.team]) firstDry[u.team] = u;
+      }
     }
   }
   for (const T of [UA, RU]) {
     g.supply[T].hungry = hungry[T];
+    g.supply[T].dry = dry[T];
     g.foodWarnT[T] -= dt;
+    g.dryWarnT[T] -= dt;
+    if (dry[T] > 0 && g.dryWarnT[T] <= 0) {
+      g.dryWarnT[T] = 30;
+      const p = firstDry[T]!;
+      g.notify(
+        T,
+        dry[T] +
+          ' vehicle' +
+          (dry[T] > 1 ? 's are' : ' is') +
+          ' out of supplies near ' +
+          g.map.nearestPlace(p.x, p.y) +
+          ': speed ' +
+          Math.round(SUPPLY.emptySpeed * 100) +
+          '%. Bring them back toward the headquarters or a stocked town'
+      );
+    }
     if (hungry[T] > 0) {
       if (g.foodWarnT[T] <= 0) {
         g.foodWarnT[T] = 25;
@@ -51,7 +86,7 @@ export function updateFood(g: Game, dt: number) {
           hungry[T] +
             ' squad' +
             (hungry[T] > 1 ? 's are' : ' is') +
-            ' out of rations near ' +
+            ' out of supplies near ' +
             g.map.nearestPlace(p.x, p.y) +
             ': fire at ' +
             Math.round(FOOD.hungryFire * 100) +
@@ -59,23 +94,37 @@ export function updateFood(g: Game, dt: number) {
             Math.round(FOOD.hungrySpeed * 100) +
             '%. Stock the nearest town with a supply truck or pull them back'
         );
-        if (!g.foodWasHungry[T]) g.alert(T, p.x, p.y, 'Squad out of rations');
+        if (!g.foodWasHungry[T]) g.alert(T, p.x, p.y, 'Squad out of supplies');
       }
       g.foodWasHungry[T] = true;
     } else if (g.foodWasHungry[T]) {
       g.foodWasHungry[T] = false;
-      g.notify(T, 'Every squad is fed again');
+      g.notify(T, 'Every squad has supplies again');
     }
   }
 }
 
-/** rations a side's larder gains a second from its kitchens and its wheat fields, minus what its squads eat */
+/** supplies a side's stock gains a second from its kitchens, wheat fields and gas sites, minus what its squads eat and
+ * its vehicles burn standing still */
 export function foodRate(g: Game, team: number): number {
   // a field with a silo counts double
   let fields = 0;
   for (const r of g.resources)
     if (r.kind === 'wheat' && r.owner === team && r.burnT <= 0) fields += g.siteBoost(r, team) ? SITE_BOOST.grain : 1;
-  let squads = 0;
-  for (const u of g.units) if (u.team === team && !u.dead && u.def.troop) squads++;
-  return FOOD.kitchens + (fields * FOOD.grainLoad * g.logiMul(team)) / FOOD.grainPeriod - squads * FOOD.eat;
+  // gas sites send oil trucks of supplies on the same round
+  let wells = 0;
+  for (const r of g.resources) if (r.kind === 'gas' && r.owner === team) wells++;
+  let squads = 0,
+    vehicles = 0;
+  for (const u of g.units)
+    if (u.team === team && !u.dead) {
+      if (u.def.troop) squads++;
+      else if (FUEL_USERS.has(u.type)) vehicles++;
+    }
+  return (
+    FOOD.kitchens +
+    ((fields + wells) * FOOD.grainLoad * g.logiMul(team)) / FOOD.grainPeriod -
+    squads * FOOD.eat -
+    vehicles * SUPPLY.idleUse
+  );
 }

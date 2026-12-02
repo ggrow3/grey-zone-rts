@@ -17,7 +17,7 @@ export const level05: Level = {
     'Fiber-optic FPVs',
     'Tether range',
     'Killing the jammer',
-    'Your own jammers and EW stations',
+    'Your own jammers',
     'Silent posture',
     'Ambush posture',
     'Jamming draws fiber',
@@ -26,8 +26,8 @@ export const level05: Level = {
     'Zhuravlyovka, just over the border. A Russian jammer truck has parked there with three dug-in squads around it, and every radio drone we send falls out of the sky.',
     'The answer is a spool of fiber. Fiber-optic FPVs cannot be jammed, but they are tethered to the squad that flies them, five hundred pixels and not one more.',
     'Bring the squads up to Lyptsi first, then queue the fibers. Kill the jammer, and the radio drones work again.',
-    'Then take the town and make it theirs to lose: a jammer of your own, an EW station, and fibers sitting in ambush on the road. The enemy will not stay quiet after that.',
-    'Intelligence: jam its drones and it switches to fiber. The enemy buys fiber-optic FPVs when it sees a jammer; they cannot be jammed, but a net catches them and a fire group shoots them.',
+    'Then take the town and make it theirs to lose: two jammers of your own, and fibers sitting in ambush on the road. The enemy will not stay quiet after that.',
+    'Intelligence: jam its drones and it switches to fiber. The enemy buys fiber-optic FPVs when it sees a jammer; they cannot be jammed, but a net catches them and an air-defence squad shoots them.',
   ],
   shots: g => [
     at(g, 'Zhuravlyovka'),
@@ -100,9 +100,9 @@ export const level05: Level = {
       marker: own('armorPlant'),
     },
     {
-      title: 'An EW station',
-      text: 'A jammer moves; an EW station stands. Build one from the Build tab near Zhuravlyovka: a 240 bubble that drops radio drones and never runs out of fuel. Fiber FPVs and frequency hopping are the only things that get through.',
-      done: g => g.structs.filter(s => s.team === UA && s.type === 'ewStation' && !s.dead).length >= 2,
+      title: 'A second jammer',
+      text: 'One jammer is a target; two cover each other. Queue a second EW jammer at the armor plant and bring it to Zhuravlyovka: two 190 bubbles that drop radio drones. Fiber FPVs and frequency hopping are the only things that get through.',
+      done: g => unitsNear(g, UA, at(g, 'Zhuravlyovka'), 400, 'jammer').length >= 2,
       marker: town('Zhuravlyovka'),
     },
     {

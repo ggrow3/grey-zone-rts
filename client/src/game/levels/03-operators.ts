@@ -24,7 +24,7 @@ export const level03: Level = {
   briefing: [
     'A drone is only as good as the human flying it. One operator, three drones: that is the arithmetic of this war.',
     'Reinforcements have arrived from the mobilization pool. Put them into a squad and that squad flies a dozen drones at once.',
-    'Procurement has cleared Terminal guidance, Drone swarm control, and Signal repeaters. Buy them, bind the drones into a swarm, and the squad becomes a squadron.',
+    'Procurement has cleared Signal relay and Drone swarm control. Buy them, bind the drones into a swarm, and the squad becomes a squadron.',
     "The armor plant can build a relay carrier: a ground drone with a mast that carries the squads' control range forward. Build the pilots first, commander. The airframes are cheap.",
     'Intelligence: the moment the enemy fields a gun with few eyes it buys a spotter. A Mavic loitering over your base is the first sign a battery is coming; shoot the eyes before the shells.',
   ],
@@ -59,7 +59,7 @@ export const level03: Level = {
     },
     {
       title: 'Swarm control',
-      text: 'Open the research tree (T) and buy Terminal guidance, then Drone swarm control: every operator now flies six drones instead of three. Full autonomy, the last step on that branch, frees the drones from the squads altogether.',
+      text: 'Open the research tree (T) and buy Signal relay, then Drone swarm control: every operator now flies six drones instead of three. Full autonomy, the last step on that branch, frees the drones from the squads altogether.',
       done: researched(UA, 'auto2'),
     },
     {
@@ -68,9 +68,9 @@ export const level03: Level = {
       done: g => g.swarms.some(s => s.team === UA && s.members.filter(m => !m.dead).length >= 6),
     },
     {
-      title: 'Signal repeaters',
-      text: "On the Links branch, buy Signal repeaters: FPVs and interceptors hunt 120 farther. The next item, Relay drones, adds 250 to every squad's control range. Range is what lets the squads stay in the woods.",
-      done: researched(UA, 'repeaters'),
+      title: 'Signal relay',
+      text: "Range is what lets the squads stay in the woods. Signal relay, the first item on the Drones branch, adds 400 to every squad's control range and lets hunting drones look 120 farther: check it is bought, then send a drone out past where it used to turn back.",
+      done: g => researched(UA, 'relay')(g) && researched(UA, 'auto2')(g),
     },
     {
       title: 'A relay carrier',
@@ -80,7 +80,7 @@ export const level03: Level = {
     },
     {
       title: 'Push the relay forward',
-      text: 'Drive the relay carrier north past Lyptsi and send FPVs ahead of it. Watch the pale ring: inside it the drones ignore the leash to their squad. The carrier is unarmed and drones hunt it like a truck, so keep a fire group with it.',
+      text: 'Drive the relay carrier north past Lyptsi and send FPVs ahead of it. Watch the pale ring: inside it the drones ignore the leash to their squad. The carrier is unarmed and drones hunt it like a truck, so keep an air-defence squad with it.',
       done: g => {
         const L = at(g, 'Lyptsi');
         const relay = g.units.find(u => u.team === UA && u.type === 'relay' && !u.dead && u.y < L.y + 60);

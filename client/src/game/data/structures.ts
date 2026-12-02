@@ -17,9 +17,6 @@ export interface StructDef {
   power?: number;
   /** a pylon: conducts farther than a building and needs no headquarters or town nearby */
   pylon?: boolean;
-  /** production heat added per drone built, and heat shed per second; at 100 the works overheats */
-  heatPer?: number;
-  cool?: number;
   /** jamming radius */
   jam?: number;
   /** anti-drone net radius */
@@ -57,7 +54,7 @@ export const STRUCTS: Record<string, StructDef> = {
     cost: 500,
     time: 12,
     vision: 180,
-    produces: ['infantry', 'fireGroup', 'moto', 'merc', 'dprk'],
+    produces: ['infantry', 'moto', 'merc', 'dprk'],
     demand: 5,
   },
   droneWorks: {
@@ -67,7 +64,7 @@ export const STRUCTS: Record<string, StructDef> = {
     cost: 700,
     time: 14,
     vision: 180,
-    produces: ['fpv', 'fiberFpv', 'mavic', 'interceptor', 'bomber', 'fwRecon', 'liutyi', 'lancet', 'molniya'],
+    produces: ['fpv', 'fiberFpv', 'mavic', 'interceptor', 'bomber', 'liutyi', 'lancet'],
     demand: 10,
   },
   armorPlant: {
@@ -98,16 +95,6 @@ export const STRUCTS: Record<string, StructDef> = {
     time: 8,
     vision: 380,
     demand: 4,
-  },
-  ewStation: {
-    label: 'EW station',
-    hp: 320,
-    r: 18,
-    cost: 450,
-    time: 10,
-    vision: 200,
-    demand: 8,
-    jam: 240,
   },
   net: {
     label: 'Anti-drone net',
@@ -178,7 +165,7 @@ export const STRUCTS: Record<string, StructDef> = {
     label: 'Gas derrick',
     hp: 200,
     r: 12,
-    cost: 400,
+    cost: 350,
     time: 12,
     vision: 60,
     site: 'gas',
@@ -187,8 +174,8 @@ export const STRUCTS: Record<string, StructDef> = {
     label: 'Grain silo',
     hp: 175,
     r: 12,
-    cost: 300,
-    time: 10,
+    cost: 350,
+    time: 12,
     vision: 60,
     site: 'wheat',
   },
@@ -222,23 +209,33 @@ export const STRUCTS: Record<string, StructDef> = {
 };
 
 /** the Build tab, in order */
+/**
+ * the Build tab: ten entries. `siteWorks` is not a building of its own: it becomes a derrick beside a gas site and a
+ * silo beside a wheat field. A net placed with Ctrl held is the road net tunnel; a generator is upgraded in place to
+ * a power plant; pontoons are built by squads.
+ */
 export const BUILDABLE = [
-  'pylon',
   'generator',
-  'powerPlant',
+  'pylon',
   'net',
-  'netLine',
-  'derrick',
-  'silo',
-  'pontoon',
+  'siteWorks',
   'aidPost',
   'radar',
-  'ewStation',
   'barracks',
   'droneWorks',
   'armorPlant',
   'artyDepot',
 ];
+/** Build-tab entries that stand for another building, with what the button shows */
+export const BUILD_PSEUDO: Record<string, { label: string; cost: number; time: number; r: number }> = {
+  siteWorks: { label: 'Site works', cost: 350, time: 12, r: 12 },
+};
+/** what a Build-tab button shows: a building's own entry, or a stand-in's */
+export function buildMeta(type: string): { label: string; cost: number; time: number; r: number } {
+  return STRUCTS[type] || BUILD_PSEUDO[type];
+}
+/** a generator can be upgraded in place to this, paying the difference */
+export const UPGRADES_TO: Record<string, string> = { generator: 'powerPlant' };
 
 /** civilian sites: belong to a nation (0 Ukrainian, 1 Russian), never to a side */
 export const CIV_TYPES: Record<string, StructDef> = {
@@ -296,14 +293,13 @@ export function structPoints(d: StructDef): number {
 export const BUILDING_NOTES: Record<string, string> = {
   hq: 'Lose it and the game ends. Rally point for trucks and convoys. Squads recover morale near it.',
   barracks:
-    'Troops: infantry, fire groups, motorcycle groups, foreign fighters, and for Russia North Koreans. Slow to build.',
+    'Troops: infantry, motorcycle groups, foreign fighters, and for Russia North Koreans. A squad standing near a barracks or the headquarters can change its kit to anti-tank or air defence.',
   droneWorks:
-    'Quadcopters in a fraction of a second each, as many as you can pay for and fly. With Launch rails researched it also builds the fixed-wing aircraft: the Shark spotter and Liutyi for Ukraine, the Orlan spotter, Lancet, and Molniya for Russia.',
+    'Quadcopters in a fraction of a second each, as many as you can pay for and fly. With Launch rails researched it also builds the fixed-wing strike drones: the Liutyi for Ukraine, the Lancet for Russia.',
   armorPlant:
-    'Tanks, IFVs, mobile air defense, jammers, and for Ukraine assault robots and relay carriers. Vehicles need fuel from the gas supply.',
-  artyDepot: 'Howitzers and rocket launchers. Fuel users too.',
+    'Tanks, IFVs, mobile air defense, jammers, and for Ukraine assault robots and relay carriers. Each vehicle leaves with 100 supplies from the stock and burns them as it drives.',
+  artyDepot: 'Howitzers and rocket launchers; guns within 140 rearm here, each shell paid from the supply stock.',
   radar: 'Sees far and shoots nothing. Put your shooters under it.',
-  ewStation: 'Drops radio-controlled drones inside its bubble. Fiber FPVs and frequency hopping get through.',
   net: 'Catches 85% of the FPVs that fly into it. Bombers and Gerans go over. Steel cable on poles: drone warheads and dropped bombs do a quarter damage to it; a howitzer, rockets, a tank, or a glide bomb bring it down. The cable works both ways: a gun parked under a net cannot fire. A damaged net is mended only by a repair crew from the headquarters.',
   netLine:
     'Five nets strung along the nearest road in one order: a safe corridor for trucks through the kill zone, as both armies now build by the kilometer.',
@@ -311,17 +307,17 @@ export const BUILDING_NOTES: Record<string, string> = {
   generator:
     'A diesel source of 20 power. Put it beside a forward barracks or radar and that building runs with no line to the grid at all; at home it is insurance against losing the substation.',
   powerPlant:
-    'A 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
+    'A generator upgraded in place (select it): a 90-power thermal plant: the biggest source you can build, and the biggest target after the headquarters. Gerans and missiles come for it.',
   pontoon:
     'A floating bridge on a river: ground units cross there, yours and the enemy alike. Build it by a river near your base, a town you hold, or a squad of yours. It is easily destroyed. Road and rail bridges themselves can be brought down by a glide bomb, a missile or sustained shelling, and engineers rebuild one near ground you hold in about a minute.',
   minefield:
     'Four charges under the ground, laid by an infantry squad where it stands (H) or by a heavy bomber drone at a point. The enemy does not see it: a ground unit that enters sets off a charge. Found by a squad that comes close, a robot, or a recon drone flying low; cleared by a robot driving in, or by shellfire.',
   derrick:
     'Built beside a gas site you hold: the site pays half as much again, which also fuels more vehicles. It stops paying if you lose the site, and it is a target like any building.',
-  silo: 'Built beside a wheat field you hold: its grain trucks carry twice the rations to the larder.',
+  silo: 'Built beside a wheat field you hold: its grain trucks carry twice the supplies to the stock.',
   pylon:
     'Forty funds of steel that carries the grid 190 farther. A line of them powers a forward base; two FPVs or one shell break one, and a broken line stalls everything past it. A repair crew drives out from the headquarters to mend a damaged pylon; kill the truck and the line stays broken.',
-  pump: 'Part of the pipeline: while any pump is down, gas income and fuel stop. Repair crews rebuild it after the area is quiet.',
+  pump: 'Part of the pipeline: while any pump is down, gas income and the oil trucks stop. Repair crews rebuild it after the area is quiet.',
   trench:
     'Dug by troops (E). Troops in it take 45% less damage and 75% less from drones (85% less when dug inside a wood), and are seen only within 110. Anyone can use it.',
 };

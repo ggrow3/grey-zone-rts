@@ -51,7 +51,7 @@ export const level11: Level = {
     const Y = g.site('Yunakivka');
     squads(g, UA, 'infantry', Y.x, Y.y + 30, 3);
     g.funds[UA] = 3000;
-    g.grant(UA, 'auto1');
+    g.grant(UA, 'relay');
     g.capture('Sudzha', RU);
     const S = g.site('Sudzha');
     squads(g, RU, 'infantry', S.x, S.y + 30, 3, true);
@@ -79,7 +79,7 @@ export const level11: Level = {
     },
     {
       title: 'The wheat by the border',
-      text: 'A neutral wheat field lies just north of Yunakivka, on the border. Stand a squad in it for five seconds: each field sends a grain truck with 100 rations to the larder in Sumy every 40 seconds, and the squads at the front eat what the supply trucks bring to Yunakivka. You hold two fields already; make it three.',
+      text: 'A neutral wheat field lies just north of Yunakivka, on the border. Stand a squad in it for five seconds: each field sends a grain truck with 100 supplies to the stock in Sumy every 40 seconds, and the squads at the front eat what the supply trucks bring to Yunakivka. You hold two fields already; make it three.',
       done: g => wheatHeld(g, UA) >= 3,
       marker: g => {
         const w = g.resources
@@ -109,13 +109,13 @@ export const level11: Level = {
     },
     {
       title: 'Sudzha',
-      text: "The net stops FPVs, not bombers, not glide bombs: an F-16 KAB from the Build tab (500) or a heavy bomber from the works (V) clears the trenches, and the air defense vehicle is a job for a Liutyi or the robots' guns. Then capture the town. The Kursk group wakes up when you do.",
+      text: "The net stops FPVs, not bombers, not glide bombs: an F-16 KAB from the Build tab (500) or a heavy bomber from the works (B) clears the trenches, and the air defense vehicle is a job for a Liutyi or the robots' guns. Then capture the town. The Kursk group wakes up when you do.",
       done: townOwned('Sudzha', UA),
       marker: town('Sudzha'),
     },
     {
       title: 'The metering station',
-      text: 'The gas metering station north-east of the town pays 12 a second to whoever holds it. Stand a squad or a robot in its ring for five seconds; it counts against your fuel too, if its pipeline were yours.',
+      text: 'The gas metering station north-east of the town pays 12 a second to whoever holds it. Stand a squad or a robot in its ring for five seconds; it would send oil trucks of supplies too, if its pipeline were yours.',
       done: g => g.resources.some(r => r.kind === 'gas' && r.name.includes('metering') && r.owner === UA),
       marker: g => ring(at(g, 'Sudzha gas metering station'), 90),
     },

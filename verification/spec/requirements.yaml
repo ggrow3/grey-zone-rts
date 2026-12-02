@@ -133,13 +133,6 @@
   response: "hospitalHealPercent == powerPercent"
   not_formalised: "the other things healing depends on: rations and medevac research"
 
-- id: GZ-2-R8
-  pattern: state
-  status: draft
-  text: "While an EW station has less than half power, the game shall not jam with it."
-  condition: "powerPercent < 50"
-  response: "not jamming"
-
 - id: GZ-3-R2
   pattern: ubiquitous
   status: draft

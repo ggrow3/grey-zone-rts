@@ -18,10 +18,13 @@ import {
   CIV_TYPES,
   UPGRADES,
   FUEL_USERS,
+  SUPPLY,
+  TRADE,
   TOWN,
   SITE_BOOST,
   SMOKE,
   BRIDGE,
+  LONG_RECON,
   TOWN_BUILD_RADIUS,
   BUILD_RADIUS,
   AUTO_SMALL,
@@ -92,6 +95,7 @@ import { updateFood } from './food';
 import { updateSnow } from './snow';
 import { updateMud } from './mud';
 import { updateAmmo, updateDepots, updateTrade, updateRepairs } from './logistics';
+import { updatePrices } from './trade';
 import { updateStruct, updateHealing, updateNets, updateJamming } from './structures';
 import { updateStrikes } from './strikes';
 import { updateUnit } from './units';
@@ -170,32 +174,30 @@ export class Game {
   supply: Supply[] = [
     {
       food: 1,
-      fuel: 1,
       power: 1,
       foodStock: FOOD.start,
       foodRate: 0,
       hungry: 0,
-      fuelUsed: 0,
-      fuelCap: 0,
+      dry: 0,
       powerUsed: 0,
       powerCap: 0,
     },
     {
       food: 1,
-      fuel: 1,
       power: 1,
       foodStock: FOOD.start,
       foodRate: 0,
       hungry: 0,
-      fuelUsed: 0,
-      fuelCap: 0,
+      dry: 0,
       powerUsed: 0,
       powerCap: 0,
     },
   ];
-  /** rations in each headquarters larder; grain trucks fill it, supply trucks and the squads nearby draw on it */
+  /** supplies in each headquarters stock; grain and oil trucks fill it, supply trucks, squads, vehicles, shells and
+   * bombs draw on it */
   food = [FOOD.start, FOOD.start];
   foodWarnT = [0, 0];
+  dryWarnT = [0, 0];
   /** seconds until the next repair crew may leave */
   repairT = [10, 10];
   foodWasHungry = [false, false];
@@ -209,6 +211,11 @@ export class Game {
   /** trade convoys: next departure per side, funds earned, enemy trucks captured */
   tradeT = [30, 45];
   tradeTotal = [0, 0];
+  /** the market: what the next lot of supplies sells for, the offer list's round and time left, licences sold */
+  price = [TRADE.base, TRADE.base];
+  offerRound = [0, 0];
+  offerT = [TRADE.offerPeriod, TRADE.offerPeriod];
+  licences: [Record<string, boolean>, Record<string, boolean>] = [{}, {}];
   captured = [0, 0];
   ammoT = 0;
 
@@ -400,7 +407,7 @@ export class Game {
         200,
         this.people[T].total +
           (1 / 15 + towns / 60 + (this.wheatHeld(T) * 1.5) / 60) *
-            (this.upgrades[T].training ? 2 : 1) *
+            (this.upgrades[T].medevac ? 2 : 1) *
             (this.isBot[T] ? this.difficulty : 1) *
             this.supply[T].food *
             dt
@@ -434,6 +441,7 @@ export class Game {
     updateSwarms(this, dt);
     updateHealing(this, dt);
     updateTrade(this, dt);
+    updatePrices(this, dt);
     updateMorale(this, dt);
     updateKillZone(this, dt);
     updateMissions(this, dt);
@@ -512,6 +520,8 @@ export class Game {
     mix(Math.floor(this.funds[1]));
     mix(Math.floor(this.food[0]));
     mix(Math.floor(this.food[1]));
+    mix(Math.floor(this.price[0] * 10));
+    mix(Math.floor(this.price[1] * 10));
     mix(Math.floor(this.snow * 100));
     mix(Math.floor(this.mud * 100));
     mix(this.nextId);
@@ -548,7 +558,7 @@ export class Game {
       team,
       x,
       y,
-      hp: def.hp * (def.air && team >= 0 && this.upgrades[team].armorDrone ? 1.5 : 1),
+      hp: def.hp,
       order: IDLE(),
       target: null,
       cool: this.rng.next() * 0.5,
@@ -570,6 +580,7 @@ export class Game {
       u.callsign = names[n % names.length] + (n >= names.length ? ' ' + (Math.floor(n / names.length) + 1) : '');
     }
     this.byId.set(u.id, u);
+    if (def.bombs) u.bombs = def.bombs;
     return u;
   }
 
@@ -594,8 +605,6 @@ export class Game {
       seenBy: [true, true],
       // the other side learns of it when it sees it; everyone knows where the headquarters are
       known: this.allKnown || type === 'hq' ? [true, true] : [team === UA, team === RU],
-      heat: 0,
-      overheated: false,
     };
     // a building that draws power has none until its grid has been worked out, at most half a second later
     if (def.demand) s.pow = 0;
@@ -626,8 +635,6 @@ export class Game {
       seenBy: [true, true],
       known: [true, true],
       lastHitBy: -1,
-      heat: 0,
-      overheated: false,
     };
     this.byId.set(s.id, s);
     return s;
@@ -820,8 +827,9 @@ export class Game {
   rationMul(u: Unit): number {
     return u.def.troop && (u.rations ?? FOOD.rations) <= 0 ? FOOD.hungryFire : 1;
   }
+  /** a vehicle out of supplies crawls */
   fuelMul(u: Unit): number {
-    return u.team >= 0 && FUEL_USERS.has(u.type) ? 0.35 + 0.65 * this.supply[u.team].fuel : 1;
+    return u.team >= 0 && !u.def.troop && FUEL_USERS.has(u.type) && (u.rations ?? 1) <= 0 ? SUPPLY.emptySpeed : 1;
   }
   refineriesBurning(): number {
     return this.refineryHits.filter(t => t > this.gameTime).length;
@@ -845,7 +853,7 @@ export class Game {
   /** people a unit of this type takes from the pool; aircraft need fewer as automation research comes in */
   crewOf(def: UnitDef, team: number): number {
     if (!def.crew) return 0;
-    if (def.auto && team >= 0 && this.upgrades[team].ugvLogistics) return 0;
+    if (def.auto && team >= 0 && this.upgrades[team].logistics) return 0;
     if (!def.air) return def.crew;
     return def.crew / (def.large ? AUTO_LARGE : AUTO_SMALL)[this.autoTier(team)];
   }
@@ -870,7 +878,7 @@ export class Game {
       : c + ' crew';
   }
   autoTier(team: number): number {
-    return this.upgrades[team].auto3 ? 3 : this.upgrades[team].auto2 ? 2 : this.upgrades[team].auto1 ? 1 : 0;
+    return this.upgrades[team].auto3 ? 3 : this.upgrades[team].auto2 ? 2 : this.upgrades[team].relay ? 1 : 0;
   }
   /** drones on both sides need a squad on the sticks until that side researches Full autonomy */
   needsOperator(def: UnitDef, team: number): boolean {
@@ -896,7 +904,11 @@ export class Game {
     return n;
   }
   linkRange(u: Unit): number {
-    return (u.def.link || 650) + (this.upgrades[u.team].auto1 ? 150 : 0) + (this.upgrades[u.team].relay ? 250 : 0);
+    return (u.def.link || 650) + (this.upgrades[u.team].relay ? 400 : 0) + (this.longRecon(u) ? LONG_RECON.link : 0);
+  }
+  /** a recon drone of a side with Launch rails: it sees farther and flies farther from its squad */
+  longRecon(u: Unit): boolean {
+    return !!u.def.recon && !!u.def.air && !!this.upgrades[u.team].launchRail;
   }
   /** a relay carrier of this team covers the point */
   relayNear(team: number, p: Pt): boolean {
@@ -948,7 +960,7 @@ export class Game {
     }
     for (const st of this.structs) {
       if (st.dead || st.team !== u.team) continue;
-      if (!(st.type === 'hq' || st.type === 'droneWorks' || st.type === 'launchSite')) continue;
+      if (!(st.type === 'hq' || st.type === 'droneWorks')) continue;
       const dd = dist(u, st);
       if (dd < bd) {
         bd = dd;
@@ -988,7 +1000,6 @@ export class Game {
   /** weapon reach after research and posture */
   rangeOf(u: Unit): number {
     let r = u.def.range || 0;
-    if (u.def.indirect && this.upgrades[u.team].shells) r += 90;
     if (!u.def.air && u.def.targets && u.def.targets.includes('air') && this.upgrades[u.team].aaRange) r += 40;
     const m = this.modeOf(u);
     if (m === 'passive') r *= 0.6;
@@ -1065,7 +1076,7 @@ export class Game {
   visionMul(u: { def: UnitDef; team: number } | null): number {
     const k = this.weather.kind;
     let m = k === 'fog' ? 0.45 : k === 'snow' ? 0.7 : k === 'rain' ? 0.85 : 1;
-    if (this.isNight()) m *= u && u.def.air ? (this.upgrades[u.team].nightOps ? 1 : 0.85) : 0.6;
+    if (this.isNight()) m *= u && u.def.air ? (this.upgrades[u.team].thermal ? 1 : 0.85) : 0.6;
     return m;
   }
   /** drones hunt a shorter way in fog and at night */
@@ -1099,9 +1110,9 @@ export class Game {
   visionR(u: Unit): number {
     const low = u.def.highAlt && !this.isHigh(u) && !u.landed && !u.grounded;
     return (
-      u.def.vision *
+      (this.longRecon(u) ? Math.max(u.def.vision, LONG_RECON.vision) : u.def.vision) *
       this.visMul(u.team) *
-      (u.def.air && this.upgrades[u.team].nightOps ? 1.3 : 1) *
+      (u.def.air && this.upgrades[u.team].thermal ? 1.3 : 1) *
       this.visionMul(u) *
       (low ? 0.65 : 1)
     );
@@ -1147,7 +1158,23 @@ export class Game {
 
   // ================================================================== queries: building
   /** why a building cannot go here, or null if it can */
+  /** the building a Build-tab entry becomes at a point: site works is a derrick by gas and a silo by wheat */
+  resolveBuild(type: string, x: number, y: number): string {
+    if (type !== 'siteWorks') return type;
+    let best: Site | null = null,
+      bd = Infinity;
+    for (const r of this.resources) {
+      const d = dist(r, { x, y });
+      if (d <= r.r + 40 && d < bd) {
+        bd = d;
+        best = r;
+      }
+    }
+    return best ? (best.kind === 'gas' ? 'derrick' : 'silo') : type;
+  }
   placementError(team: number, type: string, x: number, y: number): string | null {
+    type = this.resolveBuild(type, x, y);
+    if (type === 'siteWorks') return 'Site works go beside a gas site or a wheat field you hold';
     const def = STRUCTS[type];
     if (!def) return 'Unknown building';
     if (def.tunnel) {

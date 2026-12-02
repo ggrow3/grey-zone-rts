@@ -29,14 +29,14 @@ rather than learn it by heart.
 
 - **GZ-10-R5** (Ubiquitous) The computer opponent shall weigh its purchases only by enemy units and buildings its side can see.
 - **GZ-10-R6** (State-driven) While the computer opponent sees dug-in squads, massed infantry or enemy guns, the computer opponent shall favour howitzers, rocket artillery and heavy bombers.
-- **GZ-10-R7** (State-driven) While the computer opponent sees many enemy drones, the computer opponent shall favour interceptors, air defense, jammers and fire groups.
+- **GZ-10-R7** (State-driven) While the computer opponent sees many enemy drones, the computer opponent shall favour interceptors, air defense, jammers and air-defence squads.
 - **GZ-10-R8** (State-driven) While the computer opponent sees enemy armor or jammers, the computer opponent shall favour fiber-optic FPVs.
 - **GZ-10-R9** (State-driven) While the computer opponent has a gun and fewer than two recon drones, the computer opponent shall favour a spotter drone.
 - **GZ-10-R10** (State-driven) While the computer opponent needs operators and has fewer than three free slots, the computer opponent shall research the autonomy branch first and shall favour squads that fly drones.
 
 ### Playing by the same rules
 
-- **GZ-10-R11** (Ubiquitous) The computer opponent shall pay the same funds, personnel, fuel, power and rations for a unit as a player.
+- **GZ-10-R11** (Ubiquitous) The computer opponent shall pay the same funds, personnel, power and supplies for a unit as a player.
 - **GZ-10-R12** (State-driven) While one of its guns stands under a net, the computer opponent shall move that gun out from under it.
 
 ### Carrying drones

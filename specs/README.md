@@ -28,6 +28,12 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-22](GZ-22-scouted-buildings-and-ghosts.md) | Scouted buildings and last-seen ghosts | 11 | 0 | 7 |
 | [GZ-23](GZ-23-minefields.md) | Minefields | 16 | 0 | 13 |
 | [GZ-24](GZ-24-bridges.md) | Bridges cut and rebuilt | 14 | 0 | 12 |
+| [GZ-25](GZ-25-ten-buildings.md) | Ten buildings | 9 | 0 | 8 |
+| [GZ-26](GZ-26-infantry-kits.md) | Infantry weapon kits, and fewer near-duplicate units | 12 | 0 | 10 |
+| [GZ-27](GZ-27-research-as-abilities.md) | Research that grants abilities | 9 | 0 | 8 |
+| [GZ-28](GZ-28-one-way-and-reusable-drones.md) | One-way and reusable drones | 8 | 0 | 7 |
+| [GZ-29](GZ-29-four-resources.md) | Four resources, one supply line | 13 | 0 | 12 |
+| [GZ-30](GZ-30-trade.md) | Trade and the technology exchange | 16 | 0 | 15 |
 
 ## How a requirement is written
 

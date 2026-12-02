@@ -1,5 +1,5 @@
 // How the two armies differ, with the numbers taken from the data tables and the map.
-import { UA, RU, UNITS, UPGRADES, GAS_YIELD, FUEL_BASE, FUEL_PER_NODE, WAVE_COST, WAVE_COOLDOWN, BARKS } from './data';
+import { UA, RU, UNITS, UPGRADES, GAS_YIELD, FOOD, SUPPLY, WAVE_COST, WAVE_COOLDOWN, BARKS } from './data';
 import type { WorldMap } from './map';
 import { dist } from './dmath';
 
@@ -10,7 +10,7 @@ export interface FactionFact {
   source: string;
 }
 
-const autoCost = UPGRADES.auto1.cost + UPGRADES.auto2.cost + UPGRADES.auto3.cost;
+const autoCost = UPGRADES.relay.cost + UPGRADES.auto2.cost + UPGRADES.auto3.cost;
 const side = (s: number) =>
   Object.entries(UNITS)
     .filter(([, d]) => d.side === s)
@@ -60,24 +60,26 @@ export function factionFacts(map: WorldMap): FactionFact[] {
       source: 'map.resources, map.pipelines',
     },
     {
-      topic: 'Fuel capacity',
+      topic: 'Supplies',
       ua:
-        FUEL_BASE +
-        ' + ' +
-        FUEL_PER_NODE +
-        ' per gas site = ' +
-        (FUEL_BASE + FUEL_PER_NODE * uaGas) +
-        ' vehicles while the line is whole',
-      ru:
-        FUEL_BASE +
-        ' + ' +
-        FUEL_PER_NODE +
-        ' = ' +
-        (FUEL_BASE + FUEL_PER_NODE * ruGas) +
-        ' vehicles while whole, ' +
-        FUEL_BASE +
-        ' when cut',
-      source: 'updateSupply()',
+        'One stock at the headquarters (' +
+        FOOD.start +
+        ' to start, kitchens ' +
+        FOOD.kitchens +
+        '/s); every wheat field and gas site sends a truck of ' +
+        FOOD.grainLoad +
+        ' every ' +
+        FOOD.grainPeriod +
+        ' s. A squad takes ' +
+        FOOD.rations +
+        ' and a vehicle ' +
+        SUPPLY.vehicleMax +
+        ' when queued; a shell costs ' +
+        SUPPLY.perShell +
+        ', a bomb ' +
+        SUPPLY.perBomb,
+      ru: 'The same rules',
+      source: 'updateFood(), supplyPack()',
     },
     {
       topic: 'Who flies the drones',
@@ -140,7 +142,7 @@ export function factionFacts(map: WorldMap): FactionFact[] {
     },
     {
       topic: 'Starting forces',
-      ua: '5 squads, an IFV, air defense, 2 fire groups, 9 buildings',
+      ua: '5 squads, 2 air-defence squads, an IFV, air defense, 8 buildings',
       ru: 'The same',
       source: 'sim/setup.ts',
     },

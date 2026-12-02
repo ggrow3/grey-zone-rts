@@ -35,7 +35,6 @@ infantry decides how many drones are in the air.
 | Mercenary assault squad | yes |
 | International Legion or Russian volunteer squad | yes |
 | North Korean infantry | no |
-| Mobile fire group | no |
 | Motorcycle assault group | no |
 
 ## Acceptance criteria

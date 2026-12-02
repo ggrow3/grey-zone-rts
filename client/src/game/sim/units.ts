@@ -1,6 +1,6 @@
 // One unit's tick: batteries and landing, the link to its squad, ambush, digging, shoot-and-scoot,
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
-import { DIG_TIME, PILOT, SQUAD_SWAP, MINE } from '../data';
+import { DIG_TIME, PILOT, SQUAD_SWAP, MINE, SUPPLY } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
 import type { Game } from './game';
@@ -11,6 +11,8 @@ import { planRoute, stepMove, moveToward, moveAway } from './movement';
 import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
 import { ride } from './transport';
 import { finishLaying } from './mines';
+import { finishPontoon } from './commands';
+import { finishRearm } from './kits';
 import {
   acquireFor,
   acquirePreferred,
@@ -81,19 +83,33 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       }
       if (u.rechargeT! > 0) u.rechargeT! -= dt * (u.team >= 0 && g.supply[u.team].power < 1 ? 1 / 3 : 1);
       if (u.rechargeT! <= 0) {
+        // a bomber the stock could not rearm waits on the ground for supplies
+        if (d.bombs && (u.bombs ?? d.bombs) <= 0 && !rearmBomber(g, u)) {
+          u.rechargeT = 10;
+          return;
+        }
         u.batt = d.endurance;
         // stowed drones stay aboard until launched; the rest take off when charged
         if (!u.stowed && !(g.quadsGrounded() && d.electric && !d.large)) {
           u.landed = false;
           u.carriedBy = null;
           u.grace = 0;
+          // a bomber that came home to rearm goes back to where it was working
+          if (u.rearmFrom) {
+            u.order = MOVE(u.rearmFrom.x, u.rearmFrom.y);
+            u.order.amove = true;
+            u.rearmFrom = null;
+          }
         }
       }
       return;
     }
     const diving = (d.kamikaze && u.target && !u.target.dead) || u.ambushed;
     if (!diving) u.batt -= dt * (g.weather.kind === 'rain' ? 1.5 : g.weather.kind === 'snow' ? 2 : 1);
-    if (!diving && (u.batt < d.endurance * 0.25 || u.stowing)) {
+    // a bomber with no bombs left goes home like a drone with a flat battery, to rearm during the swap
+    const emptyBomber = !!d.bombs && (u.bombs ?? d.bombs) <= 0;
+    if (emptyBomber && !u.rearmFrom) u.rearmFrom = { x: u.x, y: u.y };
+    if (!diving && (u.batt < d.endurance * 0.25 || u.stowing || emptyBomber)) {
       const spot = g.landingSpot(u);
       if (!spot) {
         if (u.batt <= 0) {
@@ -113,6 +129,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
           u.stowing = false;
           u.order = IDLE();
           u.target = null;
+          if (d.bombs) rearmBomber(g, u);
           g.effects.push({ kind: 'mark', x: u.x, y: u.y, t: 0, dur: 0.6 });
           return;
         }
@@ -137,7 +154,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       u.operator = null;
       if (!g.relink(u)) {
         u.lostT = (u.lostT || 0) + dt;
-        if (u.lostT > (g.upgrades[u.team].auto1 ? 10 : 4) && !(d.kamikaze && u.target && !u.target.dead)) {
+        if (u.lostT > (g.upgrades[u.team].relay ? 10 : 4) && !(d.kamikaze && u.target && !u.target.dead)) {
           u.grounded = true;
           u.order = IDLE();
           u.target = null;
@@ -221,6 +238,14 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       u.digT = undefined;
       finishLaying(g, u, u.x, u.y);
       u.order = IDLE();
+    } else if (u.digT <= 0 && u.order.kit) {
+      u.digT = undefined;
+      finishRearm(g, u, u.order.kit);
+      u.order = IDLE();
+    } else if (u.digT <= 0 && u.order.bridge) {
+      u.digT = undefined;
+      finishPontoon(g, u, u.order.bridge);
+      u.order = IDLE();
     } else if (u.digT <= 0) {
       u.digT = undefined;
       if (!g.trenchAt(u.x, u.y)) {
@@ -292,7 +317,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   if (u.order.kind === 'attack') tgt = u.order.target;
   else if (d.dmg > 0) {
     // a guarding interceptor only looks a short way out; a piloted drone shoots what its pilot brings it to
-    let hunt = d.acquire ? (d.acquire + (g.upgrades[u.team].repeaters ? 120 : 0)) * (d.air ? g.huntMul() : 1) : range;
+    let hunt = d.acquire ? (d.acquire + (g.upgrades[u.team].relay ? 120 : 0)) * (d.air ? g.huntMul() : 1) : range;
     if (mode === 'guard') hunt = Math.min(hunt, PILOT.guardReach);
     if (piloted) hunt = range;
     if (u.target && dist(u, u.target) <= Math.max(range, hunt) && g.canSee(u, u.target)) tgt = u.target;
@@ -339,20 +364,6 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     const lead = escortPull(u, ESCORT_KEEP);
     if (lead) moveToward(g, u, lead.x, lead.y, dt);
     else if (mode === 'guard' && u.post && dist(u, u.post) > 30) moveToward(g, u, u.post.x, u.post.y, dt);
-    else if (mode === 'escort') {
-      // a fire group on escort shadows the nearest friendly truck
-      let tr: Unit | null = null,
-        bd = 700;
-      for (const o of g.units) {
-        if (o.dead || o.team !== u.team || o.type !== 'truck') continue;
-        const dd = dist(o, u);
-        if (dd < bd) {
-          bd = dd;
-          tr = o;
-        }
-      }
-      if (tr && bd > 34) moveToward(g, u, tr.x, tr.y, dt);
-    }
   }
 
   if (tgt && d.dmg > 0 && u.cool <= 0 && hasAmmo(g, u) && !(d.indirect && u.netBlocked)) {
@@ -375,7 +386,26 @@ export function nextWaypoint(g: Game, u: Unit, amove?: boolean) {
   if (!u.waypoints.length) u.waypoints = undefined;
 }
 
+/** load a landed bomber with what the stock can pay for, a bomb at a time; true when it has at least one */
+export function rearmBomber(g: Game, u: Unit): boolean {
+  const d = u.def,
+    have = u.bombs ?? d.bombs!,
+    want = d.bombs! - have,
+    n = Math.max(0, Math.min(want, Math.floor(g.food[u.team] / SUPPLY.perBomb)));
+  if (n > 0) {
+    g.food[u.team] -= n * SUPPLY.perBomb;
+    u.bombs = have + n;
+  }
+  if ((u.bombs ?? 0) > 0) u.ammoWarned = false;
+  else if (!u.ammoWarned) {
+    u.ammoWarned = true;
+    g.notify(u.team, d.label[u.team] + ' cannot rearm: each bomb takes ' + SUPPLY.perBomb + ' supplies from the stock');
+  }
+  return (u.bombs ?? 0) > 0;
+}
+
 export function hasAmmo(g: Game, u: Unit): boolean {
+  if (u.def.bombs) return (u.bombs ?? u.def.bombs) > 0;
   if (!u.def.ammo) return true;
   if (u.ammo! > 0) return true;
   if (!u.ammoWarned) {
@@ -411,7 +441,7 @@ export function updateKamikaze(g: Game, u: Unit, dt: number) {
     }
     // Hunt mode (and every drone without modes) picks its own targets; Hold and Ambush wait for orders unless attack-moving, and a pilot chooses
     if (d.acquire! > 0 && (mode === 'hunt' || mode === '' || (u.order.kind === 'move' && u.order.amove)) && !piloted) {
-      const reach = (d.acquire! + (g.upgrades[u.team].repeaters ? 120 : 0)) * g.huntMul();
+      const reach = (d.acquire! + (g.upgrades[u.team].relay ? 120 : 0)) * g.huntMul();
       const t = (d.prefer && acquirePreferred(g, u, reach)) || acquireFor(g, u, reach, 0);
       if (t && g.inLink(u, t)) {
         u.target = t;

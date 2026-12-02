@@ -2,7 +2,20 @@
 import { computed } from 'vue';
 import type { Controller } from '../../game/controller';
 import type { Unit, Struct } from '../../game/types';
-import { UNITS, FORMATIONS, FUEL_USERS, TARGET_WORDS, RANK_NAMES, MODE_SET_OF, MODE_SETS, MINE } from '../../game/data';
+import {
+  UNITS,
+  FORMATIONS,
+  FUEL_USERS,
+  TARGET_WORDS,
+  RANK_NAMES,
+  MODE_SET_OF,
+  MODE_SETS,
+  MINE,
+  STRUCTS,
+  UPGRADES_TO,
+  KITS,
+  KIT_TYPES,
+} from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
 import { dist, clamp } from '../../game/dmath';
@@ -15,6 +28,23 @@ const sel = computed(() => {
 });
 const one = computed(() => (sel.value.length === 1 ? sel.value[0] : null));
 const unitsSel = computed(() => sel.value.filter(e => e.isUnit) as Unit[]);
+/** the squads in the selection that can change kit, and the kit each carries */
+const kitSquads = computed(() => unitsSel.value.filter(u => KIT_TYPES.has(u.type)));
+const kitKeys = Object.keys(KITS) as (keyof typeof KITS)[];
+const kitTitle = (k: keyof typeof KITS) => {
+  const need = KITS[k].research;
+  const locked = need && !g().upgrades[props.ctl.team][need];
+  return (
+    KITS[k].blurb +
+    (KITS[k].cost ? ' ' + KITS[k].cost + ' funds a squad, ' + KITS[k].time + ' s.' : '') +
+    ' Within 300 of the headquarters or a barracks.' +
+    (locked ? ' Needs research (T).' : '')
+  );
+};
+const kitLocked = (k: keyof typeof KITS) => {
+  const need = KITS[k].research;
+  return !!need && !g().upgrades[props.ctl.team][need];
+};
 /** the postures on offer, one row per kind of unit in the selection */
 const modeGroups = computed(() => {
   const groups = new Map<string, { defs: ModeDef[]; units: Unit[]; label: string }>();
@@ -112,6 +142,12 @@ function unitRows(e: Unit): [string, string][] {
         d.ammo +
         (e.ammo === 0 ? ', waiting for a truck' : e.ammoTruckId ? ', truck on the way' : ''),
     ]);
+  if (d.bombs)
+    rows.push([
+      'Bombs',
+      (e.bombs ?? d.bombs) + ' / ' + d.bombs + ((e.bombs ?? d.bombs) <= 0 ? ', going home to rearm' : ''),
+    ]);
+  if (d.kamikaze) rows.push(['One-way', 'blows up on its target: each strike costs ' + d.cost]);
   if (e.revealT && e.revealT > 0 && d.indirect)
     rows.push(['Exposed', 'firing revealed you to radar for ' + Math.ceil(e.revealT) + ' s']);
   if (d.indirect) {
@@ -150,17 +186,22 @@ function unitRows(e: Unit): [string, string][] {
         ' s at the works or half that beside a squad' +
         (G.supply[e.team].power < 1 ? ', charging slowed by the power shortage' : ''),
     ]);
-  if (d.fuelDrone) rows.push(['Power', 'gasoline engine: draws on the fuel supply']);
+  if (d.fuelDrone) rows.push(['Power', 'gasoline engine: needs no charging']);
   if (d.jet) rows.push(['Power', 'turbojet']);
   if (d.troop)
     rows.push([
-      'Rations',
+      'Supplies',
       Math.ceil(e.rations ?? 100) +
         ' / 100' +
-        ((e.rations ?? 1) <= 0 ? ': out of food, fire ' + Math.round(G.rationMul(e) * 100) + '%, speed 80%' : ''),
+        ((e.rations ?? 1) <= 0 ? ': out of supplies, fire ' + Math.round(G.rationMul(e) * 100) + '%, speed 80%' : ''),
     ]);
-  if (FUEL_USERS.has(e.type) && G.supply[e.team].fuel < 1)
-    rows.push(['Supply', 'short of fuel: speed ' + Math.round(G.fuelMul(e) * 100) + '%']);
+  else if (FUEL_USERS.has(e.type))
+    rows.push([
+      'Supplies',
+      Math.ceil(e.rations ?? 100) +
+        ' / 100' +
+        ((e.rations ?? 1) <= 0 ? ': empty, speed ' + Math.round(G.fuelMul(e) * 100) + '%' : ', burns as it drives'),
+    ]);
   if (d.morale)
     rows.push([
       'Morale',
@@ -295,7 +336,24 @@ function structRows(e: Struct): [string, string][] {
         ><div class="row" v-for="r in structRows(one as Struct)" :key="r[0]">
           <span>{{ r[0] }}</span
           ><b>{{ r[1] }}</b>
-        </div></template
+        </div>
+        <button
+          v-if="UPGRADES_TO[one.type] && one.team === ctl.team && (one as Struct).build >= 1"
+          type="button"
+          class="strike"
+          style="border-color: #ffd60a"
+          :title="
+            'Upgrade in place to a ' +
+            STRUCTS[UPGRADES_TO[one.type]].label.toLowerCase() +
+            ' (' +
+            STRUCTS[UPGRADES_TO[one.type]].power +
+            ' power). It gives no power while the work goes on.'
+          "
+          @click="ctl.improve(one as Struct)"
+        >
+          Upgrade to {{ STRUCTS[UPGRADES_TO[one.type]].label }}:
+          {{ STRUCTS[UPGRADES_TO[one.type]].cost - one.def.cost }} funds
+        </button></template
       >
       <template v-else>
         <template v-for="grp in modeGroups" :key="grp.label">
@@ -398,6 +456,19 @@ function structRows(e: Struct): [string, string][] {
         >
           Patrol (X)
         </button>
+        <div v-if="kitSquads.length" class="forms" title="A squad's weapons">
+          <button
+            v-for="k in kitKeys"
+            :key="k"
+            type="button"
+            :class="{ on: kitSquads.every(u => (u.kit || 'rifle') === k) }"
+            :disabled="kitLocked(k)"
+            :title="kitTitle(k)"
+            @click="ctl.rearm(k)"
+          >
+            {{ KITS[k].label }}{{ KITS[k].cost ? ' ' + KITS[k].cost : '' }}
+          </button>
+        </div>
         <button
           v-if="(one as Unit).def.troop"
           type="button"
@@ -427,6 +498,16 @@ function structRows(e: Struct): [string, string][] {
               ? 'Lay a minefield here (H): ' + MINE.layTime + ' s'
               : 'Lay a minefield (H, then click)'
           }}
+        </button>
+        <button
+          v-if="(one as Unit).def.troop"
+          type="button"
+          class="strike"
+          style="border-color: #8a7a5a"
+          title="On a river bank: the squad works for a few seconds and a pontoon bridge goes across (300 funds). Both sides can use it."
+          @click="ctl.buildPontoon()"
+        >
+          Pontoon bridge here (V)
         </button>
         <button v-if="(one as Unit).def.indirect" type="button" class="strike" @click="ctl.startBombard()">
           Fire on an area (B)
@@ -480,6 +561,19 @@ function structRows(e: Struct): [string, string][] {
       <div v-if="unitsSel.some(u => u.def.operator)" class="forms">
         <button type="button" @click="ctl.setOps(1)">+ operator (O)</button
         ><button type="button" @click="ctl.setOps(-1)">− operator</button>
+      </div>
+      <div v-if="kitSquads.length" class="forms" title="A squad's weapons">
+        <button
+          v-for="k in kitKeys"
+          :key="k"
+          type="button"
+          :class="{ on: kitSquads.every(u => (u.kit || 'rifle') === k) }"
+          :disabled="kitLocked(k)"
+          :title="kitTitle(k)"
+          @click="ctl.rearm(k)"
+        >
+          {{ KITS[k].label }}{{ KITS[k].cost ? ' ' + KITS[k].cost : '' }}
+        </button>
       </div>
       <button
         v-if="unitsSel.some(u => u.def.troop)"

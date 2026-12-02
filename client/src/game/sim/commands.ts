@@ -10,7 +10,6 @@ import {
   UNITS,
   STRUCTS,
   UPGRADES,
-  FUEL_USERS,
   upgLabel,
   WAVE_COST,
   WAVE_COOLDOWN,
@@ -21,16 +20,24 @@ import {
   modesOf,
   PILOT,
   NET_LINE,
-  FOOD,
   MINE,
+  BRIDGE,
+  BUILDABLE,
+  UPGRADES_TO,
+  KITS,
+  KIT_TYPES,
+  KIT_NEAR,
 } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, dist, clamp, datan2 } from '../dmath';
-import type { Unit, Struct, Entity, Swarm, Command } from '../types';
+import type { Unit, Struct, Entity, Swarm, Command, Pt } from '../types';
 import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './sharing';
 import { endStanding, nextPatrol } from './standing';
 import { canBoard, freeSeats, ridersOf, disembark } from './transport';
 import { layError } from './mines';
+import { supplyPack } from './food';
+import { sellSupplies, buySupplies, sellLicence, buyTech } from './trade';
+import { canRearmAt, kitLocked, kitOf } from './kits';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
 import { scheduleStrike, spawnShaheds } from './strikes';
@@ -68,6 +75,12 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return cancelQueued(g, team, cmd);
     case 'upgrade':
       return buyUpgrade(g, team, cmd.key);
+    case 'trade':
+      return cmd.act === 'sell' ? sellSupplies(g, team) : buySupplies(g, team);
+    case 'licence':
+      return sellLicence(g, team, cmd.key);
+    case 'buyTech':
+      return buyTech(g, team, cmd.key);
     case 'ops':
       return changeOperators(g, team, cmd);
     case 'kab':
@@ -90,6 +103,12 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return launchWave(g, team);
     case 'mine':
       return layMines(g, team, cmd);
+    case 'pontoon':
+      return buildPontoon(g, team, cmd);
+    case 'kit':
+      return changeKit(g, team, cmd);
+    case 'improve':
+      return improveBuilding(g, team, cmd);
     case 'smoke':
       return smokeArea(g, team, cmd);
     case 'board':
@@ -461,6 +480,7 @@ function bombardArea(g: Game, team: number, cmd: Cmd<'bombard'>) {
  * given and lays one there. The field is paid for when it goes down.
  */
 function layMines(g: Game, team: number, cmd: Cmd<'mine'>) {
+  if (!g.upgrades[team].engineers) return g.notify(team, 'Minefields need Combat engineers: research it (T)');
   const sel = ownUnits(g, team, cmd.ids);
   const squads = sel.filter(u => u.def.troop && !u.shaken);
   const hasPoint = Number.isFinite(cmd.x) && Number.isFinite(cmd.y);
@@ -506,9 +526,90 @@ function layMines(g: Game, team: number, cmd: Cmd<'mine'>) {
   g.notify(team, n ? plural(n, 'minefield') + ' being laid' : why);
 }
 
+/** squads near their headquarters or a barracks change kit: a short wait, paid for when it is done */
+function changeKit(g: Game, team: number, cmd: Cmd<'kit'>) {
+  const kit = cmd.kit;
+  if (!KITS[kit]) return;
+  const locked = kitLocked(g, team, kit);
+  if (locked) return g.notify(team, locked);
+  const squads = ownUnits(g, team, cmd.ids).filter(u => KIT_TYPES.has(u.type) && !u.shaken && kitOf(u) !== kit);
+  if (!squads.length) return g.notify(team, 'No squad to change: select squads that do not carry that kit');
+  let n = 0;
+  for (const u of squads) {
+    if (!canRearmAt(g, u)) continue;
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = { kind: 'dig', x: u.x, y: u.y, target: null, kit };
+    u.target = null;
+    u.path = null;
+    u.digT = KITS[kit].time;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  g.notify(
+    team,
+    n
+      ? plural(n, 'squad') + ' changing to ' + KITS[kit].label.toLowerCase() + ': ' + KITS[kit].time + ' seconds'
+      : 'A squad changes kit within ' + KIT_NEAR + ' of the headquarters or a barracks'
+  );
+}
+
+/** V: a squad on a river bank puts a pontoon bridge across; it is paid for when the work is done */
+function buildPontoon(g: Game, team: number, cmd: Cmd<'pontoon'>) {
+  if (!g.upgrades[team].engineers) return g.notify(team, 'Pontoon bridges need Combat engineers: research it (T)');
+  const squads = ownUnits(g, team, cmd.ids).filter(u => u.def.troop && !u.shaken);
+  if (!squads.length) return g.notify(team, 'Select a squad on a river bank first');
+  let why = 'No river within ' + BRIDGE.squadReach + ' of the squad';
+  for (const u of squads) {
+    const p = g.terrain.nearestRiverPoint(u.x, u.y);
+    if (!p || p.d > BRIDGE.squadReach) continue;
+    const err = g.placementError(team, 'pontoon', p.x, p.y);
+    if (err) {
+      why = err;
+      continue;
+    }
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = { kind: 'dig', x: u.x, y: u.y, target: null, bridge: { x: p.x, y: p.y } };
+    u.target = null;
+    u.path = null;
+    u.digT = BRIDGE.squadTime;
+    if (g.seat >= 0) u.by = g.seat;
+    return g.notify(team, 'The squad is putting a pontoon across: ' + BRIDGE.squadTime + ' seconds');
+  }
+  g.notify(team, why);
+}
+
+/** the squad's work on the bank is done: the pontoon goes in, to be built over its own time */
+export function finishPontoon(g: Game, u: Unit, at: Pt) {
+  const err = g.placementError(u.team, 'pontoon', at.x, at.y);
+  if (err) return g.notify(u.team, err);
+  g.funds[u.team] -= STRUCTS.pontoon.cost;
+  g.structs.push(g.makeStruct('pontoon', u.team, at.x, at.y, false));
+}
+
+/** a generator is upgraded in place to a power plant, for the difference in cost; it is out while the work goes on */
+function improveBuilding(g: Game, team: number, cmd: Cmd<'improve'>) {
+  const s = g.find(cmd.id);
+  if (!s || !s.isStruct || s.dead || s.team !== team || heldByOther(g, s)) return;
+  const to = UPGRADES_TO[s.type];
+  if (!to) return;
+  if (s.build < 1) return g.notify(team, 'Finish building it first');
+  const cost = STRUCTS[to].cost - s.def.cost;
+  if (g.funds[team] < cost) return g.notify(team, 'The upgrade costs ' + cost + ' funds');
+  g.funds[team] -= cost;
+  s.type = to;
+  s.def = STRUCTS[to];
+  s.r = s.def.r;
+  s.build = 0;
+  s.hp = s.def.hp * 0.1;
+  g.notify(team, 'Upgrading to a ' + s.def.label.toLowerCase() + ': ' + s.def.time + ' seconds without its power');
+}
+
 /** J: each howitzer fires one smoke round at the point; rocket launchers carry none */
 function smokeArea(g: Game, team: number, cmd: Cmd<'smoke'>) {
   if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
+  if (!g.upgrades[team].smoke) return g.notify(team, 'Smoke needs Smoke rounds: research it (T)');
   const guns = ownUnits(g, team, cmd.ids).filter(e => e.def.indirect && !e.def.salvo);
   if (!guns.length) return g.notify(team, 'Select howitzers first: only they carry smoke');
   const ready = guns.filter(u => !u.def.ammo || (u.ammo || 0) > 0);
@@ -743,8 +844,11 @@ function setRally(g: Game, team: number, cmd: Cmd<'rally'>) {
 }
 
 function placeBuilding(g: Game, team: number, cmd: Cmd<'place'>) {
+  // only what the Build tab offers (and the road net tunnel, a net placed with Ctrl)
+  if (!BUILDABLE.includes(cmd.type) && cmd.type !== 'netLine') return;
   const err = g.placementError(team, cmd.type, cmd.x, cmd.y);
   if (err) return g.notify(team, err);
+  cmd = { ...cmd, type: g.resolveBuild(cmd.type, cmd.x, cmd.y) };
   g.funds[team] -= STRUCTS[cmd.type].cost;
   if (STRUCTS[cmd.type].tunnel) {
     const n = layNetLine(g, team, cmd.x, cmd.y);
@@ -806,17 +910,6 @@ export function enqueue(g: Game, team: number, fac: Struct, type: string) {
   if (def.side !== undefined && def.side !== team) return g.notify(team, 'Not available to your side');
   if (def.fixedWing && !g.upgrades[team].launchRail)
     return g.notify(team, 'Fixed-wing aircraft need Launch rails: research it (T)');
-  if (FUEL_USERS.has(type) && g.supply[team].fuelUsed + 1 > g.supply[team].fuelCap)
-    return g.notify(
-      team,
-      'No fuel for another ' +
-        (def.air ? 'aircraft' : 'vehicle') +
-        ': ' +
-        g.supply[team].fuelUsed +
-        ' of ' +
-        g.supply[team].fuelCap +
-        '. Hold gas sites and keep the pipeline pumping.'
-    );
   if (def.electric && g.supply[team].powerUsed + 1 > g.supply[team].powerCap)
     return g.notify(
       team,
@@ -826,21 +919,22 @@ export function enqueue(g: Game, team: number, fac: Struct, type: string) {
         g.supply[team].powerCap +
         '. Keep the substation standing or build generator sets.'
     );
-  if (def.troop && g.food[team] < FOOD.rations)
+  const pack = supplyPack(type);
+  if (pack && g.food[team] < pack)
     return g.notify(
       team,
-      'No rations for another squad: the larder holds ' +
+      'Not enough supplies: the stock holds ' +
         Math.floor(g.food[team]) +
         ' of the ' +
-        FOOD.rations +
-        ' it marches with. Hold wheat fields and keep the grain trucks alive.'
+        pack +
+        (def.troop ? ' a squad marches with' : ' a vehicle leaves with') +
+        '. Hold wheat fields and gas sites and keep their trucks alive.'
     );
   if (def.cap && g.typeCount(team, type) >= def.cap)
     return g.notify(team, 'No more ' + def.label[team] + 's available: at most ' + def.cap + ' squads');
-  if (def.air && fac.overheated) g.notify(team, 'Works overheated: the drone joins the backlog until it cools');
   g.funds[team] -= def.cost;
-  // a squad marches out with a full pack drawn from the larder
-  if (def.troop) g.food[team] -= FOOD.rations;
+  // a squad marches out with a full pack, a vehicle with a full tank, drawn from the stock
+  g.food[team] -= pack;
   fac.queue.push(type);
 }
 
@@ -851,7 +945,7 @@ function cancelQueued(g: Game, team: number, cmd: Cmd<'cancel'>) {
   if (!type) return;
   fac.queue.splice(cmd.index, 1);
   g.funds[team] += UNITS[type].cost;
-  if (UNITS[type].troop) g.food[team] += FOOD.rations;
+  g.food[team] += supplyPack(type);
   if (cmd.index === 0) fac.progress = 0;
 }
 
@@ -866,6 +960,11 @@ export function buyUpgrade(g: Game, team: number, key: string) {
   g.upgrades[team][key] = true;
   g.notify(team, upgLabel(team, key) + ' acquired');
   g.addLog(team, 'research', TEAMS[team].name + ' researched ' + upgLabel(team, key));
+  acquireEffects(g, team, key);
+}
+
+/** what happens the moment an item is acquired, researched or bought */
+export function acquireEffects(g: Game, team: number, key: string) {
   if (key === 'mobilization') g.people[team].total = Math.min(240, g.people[team].total + 40);
   // Full autonomy: every radio drone lets go of its squad
   if (key === 'auto3')
@@ -895,7 +994,7 @@ function launchDeepStrike(g: Game, team: number) {
   if (g.deepT > 0) return g.notify(team, 'Deep strike crews preparing: ' + Math.ceil(g.deepT) + ' s');
   if (g.deepPending) return g.notify(team, 'A deep strike is already in the air');
   const li = g.units.find(u => !u.dead && u.team === UA && u.type === 'liutyi' && u.order.kind !== 'attack');
-  if (!li) return g.notify(team, 'Needs an idle Liutyi: build one at the launch site');
+  if (!li) return g.notify(team, 'Needs an idle Liutyi: build one at the drone works (Launch rails)');
   if (g.funds[UA] < STRIKES.deep.cost) return g.notify(team, 'A deep strike costs ' + STRIKES.deep.cost + ' funds');
   g.funds[UA] -= STRIKES.deep.cost;
   g.deepT = STRIKES.deep.cooldown;
