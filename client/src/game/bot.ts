@@ -1,5 +1,5 @@
 // The computer opponent. Team-parametric; uses the game's seeded RNG so it is deterministic.
-import { UA, RU, UNITS, STRUCTS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD, KITS, KIT_TYPES } from './data';
+import { UA, RU, UNITS, STRUCTS, UPGRADES, DIG_TIME, KITS, KIT_TYPES } from './data';
 import type { Kit } from './data';
 import { dist } from './dmath';
 import type { Game } from './sim';
@@ -7,6 +7,7 @@ import { MOVE, ATTACK } from './sim';
 import { planRoute } from './sim/movement';
 import { embark, freeSeats } from './sim/transport';
 import { canRearmAt } from './sim/kits';
+import { supplyPack } from './sim/food';
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
@@ -681,17 +682,16 @@ function botSpend(g: Game, bot: Bot) {
       (def.side !== undefined && def.side !== T) ||
       (def.fixedWing && !g.upgrades[T].launchRail) ||
       (def.cap && g.typeCount(T, bot.pending) >= def.cap) ||
-      (FUEL_USERS.has(bot.pending) && g.supply[T].fuelUsed + 1 > g.supply[T].fuelCap) ||
       (def.electric && g.supply[T].powerUsed + 1 > g.supply[T].powerCap) ||
-      (def.troop && g.food[T] < FOOD.rations)
+      g.food[T] < supplyPack(bot.pending)
     ) {
       bot.pending = weightedPick(g, table);
       continue;
     }
     if (g.funds[T] < def.cost) break;
     g.funds[T] -= def.cost;
-    // the same pack of rations a player's squad draws from the larder
-    if (def.troop) g.food[T] -= FOOD.rations;
+    // the same pack or tank a player's unit draws from the stock
+    g.food[T] -= supplyPack(bot.pending);
     fac.queue.push(bot.pending);
     bot.pending = weightedPick(g, table);
   }
@@ -705,8 +705,8 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
   const contested = g.depots.concat(g.resources).filter(d => d.owner !== T);
   if (contested.length) {
     const want = (d: (typeof contested)[number]) =>
-      ((g.supply[T].foodStock < 150 || g.supply[T].hungry > 0) && d.kind === 'wheat') ||
-      (g.supply[T].fuel < 1 && d.kind === 'gas')
+      (g.supply[T].foodStock < 150 || g.supply[T].hungry > 0 || g.supply[T].dry > 0) &&
+      (d.kind === 'wheat' || d.kind === 'gas')
         ? 0
         : 1;
     contested.sort((a, b) => want(a) - want(b) || dist(a, bot.staging) - dist(b, bot.staging));

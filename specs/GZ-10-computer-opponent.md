@@ -36,7 +36,7 @@ rather than learn it by heart.
 
 ### Playing by the same rules
 
-- **GZ-10-R11** (Ubiquitous) The computer opponent shall pay the same funds, personnel, fuel, power and rations for a unit as a player.
+- **GZ-10-R11** (Ubiquitous) The computer opponent shall pay the same funds, personnel, power and supplies for a unit as a player.
 - **GZ-10-R12** (State-driven) While one of its guns stands under a net, the computer opponent shall move that gun out from under it.
 
 ### Carrying drones

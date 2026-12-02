@@ -11,11 +11,13 @@ export const level01: Level = {
   passiveUntil: Infinity,
   noGeransUntil: Infinity,
   blurb:
-    'Move the camera, select squads, march in column along the road, capture towns, dig in, queue waypoints, set control groups, start the trucks rolling, and light a field hospital: every building needs power. The enemy stays quiet.',
+    'Move the camera, select squads, march in column along the road, capture towns, dig in, queue waypoints, set control groups, learn the four things an army runs on (funds, people, power, supplies), take a wheat field, start the trucks rolling, and light a field hospital: every building needs power. The enemy stays quiet.',
   concepts: [
     'Camera and selection',
     'Formations and road movement',
     'Capturing towns',
+    'Funds, people, power, supplies',
+    'Wheat fields and the supply stock',
     'Trenches and cover',
     'Waypoints and control groups',
     'Trucks, escorts, and hospitals',
@@ -23,7 +25,7 @@ export const level01: Level = {
   ],
   briefing: [
     'Kharkiv, early morning. The city is quiet for once, and the line to the north is thin: five squads, an IFV, and whatever we can build.',
-    'Command wants the border villages: Lyptsi on the highway, Kozacha Lopan at the crossing, Zolochiv in the west. Every town you hold sends a truck with money, and every truck is something the drones hunt.',
+    'Command wants the border villages: Lyptsi on the highway, Kozacha Lopan at the crossing, Zolochiv in the west. Every town you hold sends a truck with money, every wheat field a truck of supplies, and every truck is something the drones hunt.',
     'The Russians are not moving yet. Use the time: walk the squads up the road in column, hold the ring for five seconds, and dig in the moment they stop, because the drones never sleep.',
     'One more thing: the grid. The headquarters and the Kharkiv substation power everything you build near them, but a hospital in the woods runs on nothing until you run pylons to it or park a generator beside it.',
     'Slava Ukraini, commander. Your squads are waiting north of the headquarters.',
@@ -61,8 +63,8 @@ export const level01: Level = {
       marker: town('Lyptsi'),
     },
     {
-      title: 'Rations',
-      text: 'Squads carry five minutes of rations, drawn from the larder when you recruit them, and eat wherever they stand. Within 300 of the headquarters they draw on its larder; at the front they need a held town with stores. Every 40 seconds a supply truck now leaves Kharkiv for Lyptsi with 100 funds and 100 rations: watch it arrive, and keep the squads within 120 of the town ring so they eat. The top bar shows the larder and any hungry squads.',
+      title: 'Four resources',
+      text: 'The top bar shows the four things your army runs on. Funds buy everything; towns fill them. People crew every vehicle and fill every squad (People, free of the total). Power comes from the grid and charges the drones. Supplies are one stock at the headquarters: a new squad or vehicle takes 100, every shell 3. Squads carry five minutes of supplies and eat wherever they stand; vehicles burn theirs as they drive. Both refill within 300 of the headquarters, or within 120 of a town your supply trucks have stocked. Every 40 seconds a supply truck now leaves Kharkiv for Lyptsi with 100 supplies: watch it arrive. A squad that runs out fights at 60% and walks slower, and the top bar turns red.',
       done: g => (at(g, 'Lyptsi').food || 0) > 0,
       marker: town('Lyptsi'),
     },
@@ -85,6 +87,12 @@ export const level01: Level = {
       text: 'Hold the ring at Kozacha Lopan for five seconds. Two towns, two truck routes, twice the income; and twice the roads a drone can watch.',
       done: townOwned('Kozacha Lopan', UA),
       marker: town('Kozacha Lopan'),
+    },
+    {
+      title: 'Take the wheat',
+      text: 'Supplies come from the fields and the wells: each wheat field and gas site you hold sends a truck of 100 to the headquarters every 40 seconds, and the kitchens add a little. You hold two fields; a third, unclaimed, lies west of Kozacha Lopan at the marker. Stand a squad in it for five seconds. Hover over Supplies in the top bar to see what comes in and what goes out.',
+      done: g => g.resources.filter(r => r.kind === 'wheat' && r.owner === UA).length >= 3,
+      marker: g => ring(g.map.geo(50.3, 36.12), 80),
     },
     {
       title: 'Control groups',

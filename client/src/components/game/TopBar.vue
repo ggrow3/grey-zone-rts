@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue';
 import { fmtTime } from '../../game/summary';
 import type { Game } from '../../game/sim';
-import { UA, RU, UNITS, FOOD, FUEL_PER_NODE, FUEL_BASE, POWER, WEATHER_TEXT, MISSIONS } from '../../game/data';
+import { UA, RU, UNITS, FOOD, SUPPLY, POWER, WEATHER_TEXT, MISSIONS } from '../../game/data';
 
 const props = defineProps<{
   game: Game;
@@ -104,57 +104,55 @@ const civTotal = props.game.map.civSites.filter(c => c[1] === 0).length;
 const supply = computed(() => {
   void props.tick;
   const sp = g().supply[PL()];
+  const short = [sp.hungry ? sp.hungry + ' squads' : '', sp.dry ? sp.dry + ' vehicles' : ''].filter(Boolean).join(', ');
   return {
-    text:
-      'food ' +
-      Math.floor(sp.foodStock) +
-      ' (' +
-      (sp.foodRate >= 0 ? '+' : '') +
-      sp.foodRate.toFixed(1) +
-      '/s)' +
-      (sp.hungry ? ', ' + sp.hungry + ' hungry' : '') +
-      ' · fuel ' +
-      sp.fuelUsed +
-      '/' +
-      sp.fuelCap +
-      ' · pwr ' +
-      sp.powerUsed +
-      '/' +
-      sp.powerCap,
-    color:
-      sp.hungry > 0 || sp.fuel < 1 || sp.power < 1
-        ? 'var(--ru)'
-        : sp.foodStock < FOOD.rations || sp.fuelUsed >= sp.fuelCap - 1 || sp.powerUsed >= sp.powerCap - 2
-          ? 'var(--warn)'
-          : '',
+    stock: Math.floor(sp.foodStock),
+    rate: (sp.foodRate >= 0 ? '+' : '') + sp.foodRate.toFixed(1) + '/s' + (short ? ' · ' + short + ' empty' : ''),
+    color: sp.hungry > 0 || sp.dry > 0 ? 'var(--ru)' : sp.foodStock < FOOD.rations ? 'var(--warn)' : '',
+  };
+});
+const power = computed(() => {
+  void props.tick;
+  const sp = g().supply[PL()];
+  return {
+    text: sp.powerUsed + '/' + sp.powerCap,
+    color: sp.power < 1 ? 'var(--ru)' : sp.powerUsed >= sp.powerCap - 2 ? 'var(--warn)' : '',
   };
 });
 const supplyTitle =
-  'Rations: the headquarters larder feeds squads within ' +
-  FOOD.hqRange +
-  ' of it and fills the supply trucks (' +
-  FOOD.truckLoad +
-  ' each) that stock your towns; squads within ' +
-  FOOD.townRange +
-  ' of a town ring eat from its stores. Each wheat field sends a grain truck with ' +
+  'Supplies: one stock at the headquarters runs the whole front. Wheat fields and gas sites each send a truck of ' +
   FOOD.grainLoad +
-  ' rations every ' +
+  ' every ' +
   FOOD.grainPeriod +
-  ' s, the kitchens add ' +
+  ' s, and the kitchens add ' +
   FOOD.kitchens +
-  ' a second, a squad eats a third a second. Each gas site with a working pipeline fuels ' +
-  FUEL_PER_NODE +
-  ' vehicles (plus ' +
-  FUEL_BASE +
-  ' from reserves); power is what the grids have left after the buildings draw theirs (headquarters ' +
+  ' a second. A new squad takes ' +
+  FOOD.rations +
+  ' and a new vehicle ' +
+  SUPPLY.vehicleMax +
+  '; every shell costs ' +
+  SUPPLY.perShell +
+  ' and every bomb ' +
+  SUPPLY.perBomb +
+  '. Squads eat and vehicles burn supplies as they drive; both refill within ' +
+  FOOD.hqRange +
+  ' of the headquarters or within ' +
+  FOOD.townRange +
+  ' of a town your supply trucks have stocked. Out of supplies, a squad fights at ' +
+  Math.round(FOOD.hungryFire * 100) +
+  '% and a vehicle crawls at ' +
+  Math.round(SUPPLY.emptySpeed * 100) +
+  '%. Cut the enemy trucks and a whole front starves.';
+const powerTitle =
+  'Power: battery drones in the air or charging, of the spare power your grids have after the buildings draw theirs (headquarters ' +
   POWER.hq +
   ', substation ' +
   POWER.substation +
-  ', power plant ' +
-  POWER.plant +
-  ', generator set ' +
+  ', generator ' +
   POWER.generator +
-  '), one point per battery drone';
+  ', upgraded to a power plant ' +
+  POWER.plant +
+  '). Past it, drones charge three times slower and no more battery drones are built; a building on a grid with no source stops.';
 function gasClass(r: { owner: number }) {
   const intact = g().pipelineIntact(PL());
   return r.owner === UA
@@ -237,12 +235,12 @@ function gasClass(r: { owner: number }) {
     <div
       class="stat"
       :title="
-        'Units in the field; personnel free of the total; free drone operator slots (' +
+        'People: units in the field, personnel free of the total (every crew, operator and squad draws on it; towns, wheat fields and Medevac and training bring more), and free drone operator slots (' +
         game.opCap(team) +
         ' drones per operator)'
       "
     >
-      <span class="lbl">Forces</span><span class="val">{{ forces }}</span
+      <span class="lbl">People</span><span class="val">{{ forces }}</span
       ><span class="val small" :style="{ color: people.color }">{{ people.text }}</span
       ><span class="val small" :style="{ color: slots.color }">{{ slots.text }}</span>
     </div>
@@ -252,9 +250,12 @@ function gasClass(r: { owner: number }) {
         >{{ Math.round(game.support) }}%</span
       ><span class="val small dim">· {{ civTotal - game.civ.lost[0] }}/{{ civTotal }}</span>
     </div>
-    <div class="stat">
-      <span class="lbl">Supply</span
-      ><span class="val small" :style="{ color: supply.color }" :title="supplyTitle">{{ supply.text }}</span>
+    <div class="stat" :title="powerTitle">
+      <span class="lbl">Power</span><span class="val" :style="{ color: power.color }">{{ power.text }}</span>
+    </div>
+    <div class="stat" :title="supplyTitle">
+      <span class="lbl">Supplies</span><span class="val" :style="{ color: supply.color }">{{ supply.stock }}</span
+      ><span class="val small dim">{{ supply.rate }}</span>
     </div>
     <div class="spacer" />
     <div class="stat" :title="sky.title + '. ' + sky.sub">
@@ -308,7 +309,7 @@ function gasClass(r: { owner: number }) {
         <button
           type="button"
           @click="pick('advisor')"
-          title="A suggestion every 45 seconds about the most pressing gap: no spotter for your guns, no air defense under enemy drones, an empty larder"
+          title="A suggestion every 45 seconds about the most pressing gap: no spotter for your guns, no air defense under enemy drones, an empty supply stock"
         >
           Advisor: {{ advisor ? 'on' : 'off' }}
         </button>

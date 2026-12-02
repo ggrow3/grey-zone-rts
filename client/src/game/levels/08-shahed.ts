@@ -84,7 +84,7 @@ export const level08: Level = {
     },
     {
       title: 'Hunt the trucks',
-      text: "Ukraine's money drives the roads: supply trucks to its towns, oil trucks from the wells, trade convoys to the border. Kill one with a drone, or capture one with a squad standing over it.",
+      text: "Ukraine's money and supplies drive the roads: supply trucks to its towns, oil trucks from the wells, trade convoys to the border. Kill one with a drone, or capture one with a squad standing over it.",
       done: g => g.stats.trucksKilled[RU] >= 1 || g.captured[RU] >= 1,
     },
     {

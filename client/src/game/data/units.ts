@@ -113,7 +113,7 @@ export interface UnitDef {
   recharge?: number;
   /** battery powered: counts against the grid's charging capacity, grounded in snow if small */
   electric?: boolean;
-  /** gasoline engine: counts against the fuel supply (see FUEL_USERS) */
+  /** gasoline engine rather than a battery: needs no charging */
   fuelDrone?: boolean;
   jet?: boolean;
   /** needs the Launch rails research to be built */
@@ -489,7 +489,7 @@ export const UNITS: Record<string, UnitDef> = {
       "Russia's counter-battery and air-defense killer: it loiters until a howitzer, jammer, or launcher shows itself, then dives. Nets do not catch it.",
   },
 
-  // ------------------------------------------------------------ Vehicles: built at the armor plant, run on fuel
+  // ------------------------------------------------------------ Vehicles: built at the armor plant, run on supplies
   tank: {
     label: ['Main battle tank', 'Main battle tank'],
     shape: 'rect',
@@ -836,8 +836,8 @@ export const UNITS: Record<string, UnitDef> = {
   },
 };
 
-/** units that draw on the fuel supply (gas sites and the pipeline) */
-export const FUEL_USERS = new Set(['tank', 'ifv', 'aa', 'jammer', 'howitzer', 'mlrs', 'moto', 'liutyi']);
+/** vehicles that run on supplies: their meter drains as they drive and refills near the headquarters or a stocked town */
+export const FUEL_USERS = new Set(['tank', 'ifv', 'aa', 'jammer', 'howitzer', 'mlrs']);
 
 // ---- weapon kits for squads
 /** what a squad carries: rifles, anti-tank missiles, or air defence (machine guns and shoulder-fired missiles) */

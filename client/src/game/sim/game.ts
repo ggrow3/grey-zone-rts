@@ -18,6 +18,7 @@ import {
   CIV_TYPES,
   UPGRADES,
   FUEL_USERS,
+  SUPPLY,
   TOWN,
   SITE_BOOST,
   SMOKE,
@@ -171,32 +172,30 @@ export class Game {
   supply: Supply[] = [
     {
       food: 1,
-      fuel: 1,
       power: 1,
       foodStock: FOOD.start,
       foodRate: 0,
       hungry: 0,
-      fuelUsed: 0,
-      fuelCap: 0,
+      dry: 0,
       powerUsed: 0,
       powerCap: 0,
     },
     {
       food: 1,
-      fuel: 1,
       power: 1,
       foodStock: FOOD.start,
       foodRate: 0,
       hungry: 0,
-      fuelUsed: 0,
-      fuelCap: 0,
+      dry: 0,
       powerUsed: 0,
       powerCap: 0,
     },
   ];
-  /** rations in each headquarters larder; grain trucks fill it, supply trucks and the squads nearby draw on it */
+  /** supplies in each headquarters stock; grain and oil trucks fill it, supply trucks, squads, vehicles, shells and
+   * bombs draw on it */
   food = [FOOD.start, FOOD.start];
   foodWarnT = [0, 0];
+  dryWarnT = [0, 0];
   /** seconds until the next repair crew may leave */
   repairT = [10, 10];
   foodWasHungry = [false, false];
@@ -818,8 +817,9 @@ export class Game {
   rationMul(u: Unit): number {
     return u.def.troop && (u.rations ?? FOOD.rations) <= 0 ? FOOD.hungryFire : 1;
   }
+  /** a vehicle out of supplies crawls */
   fuelMul(u: Unit): number {
-    return u.team >= 0 && FUEL_USERS.has(u.type) ? 0.35 + 0.65 * this.supply[u.team].fuel : 1;
+    return u.team >= 0 && !u.def.troop && FUEL_USERS.has(u.type) && (u.rations ?? 1) <= 0 ? SUPPLY.emptySpeed : 1;
   }
   refineriesBurning(): number {
     return this.refineryHits.filter(t => t > this.gameTime).length;

@@ -52,8 +52,8 @@ onMounted(() => auth.refresh());
             hundred dollars finds a tank, a truck, or a squad, and a second one kills it. Both armies have rebuilt
             themselves around that: infantry squads that are really drone crews, jammers that cut a drone's radio,
             fiber-optic drones no jammer can touch, nets over the roads, Geran waves against the power grid, Lancets
-            hunting artillery, interceptors hunting drones, and the trucks, wheat, fuel, and electricity that keep it
-            all flying.
+            hunting artillery, interceptors hunting drones, and the trucks, wheat, gas, and power that keep it all
+            flying.
           </p>
           <p class="dim">
             This game is a real-time strategy game about that front, on the Kharkiv and Sumy borders, meant to teach by

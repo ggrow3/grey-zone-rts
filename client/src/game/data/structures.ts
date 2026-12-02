@@ -297,8 +297,8 @@ export const BUILDING_NOTES: Record<string, string> = {
   droneWorks:
     'Quadcopters in a fraction of a second each, as many as you can pay for and fly. With Launch rails researched it also builds the fixed-wing strike drones: the Liutyi for Ukraine, the Lancet for Russia.',
   armorPlant:
-    'Tanks, IFVs, mobile air defense, jammers, and for Ukraine assault robots and relay carriers. Vehicles need fuel from the gas supply.',
-  artyDepot: 'Howitzers and rocket launchers. Fuel users too.',
+    'Tanks, IFVs, mobile air defense, jammers, and for Ukraine assault robots and relay carriers. Each vehicle leaves with 100 supplies from the stock and burns them as it drives.',
+  artyDepot: 'Howitzers and rocket launchers; guns within 140 rearm here, each shell paid from the supply stock.',
   radar: 'Sees far and shoots nothing. Put your shooters under it.',
   net: 'Catches 85% of the FPVs that fly into it. Bombers and Gerans go over. Steel cable on poles: drone warheads and dropped bombs do a quarter damage to it; a howitzer, rockets, a tank, or a glide bomb bring it down. The cable works both ways: a gun parked under a net cannot fire. A damaged net is mended only by a repair crew from the headquarters.',
   netLine:
@@ -314,10 +314,10 @@ export const BUILDING_NOTES: Record<string, string> = {
     'Four charges under the ground, laid by an infantry squad where it stands (H) or by a heavy bomber drone at a point. The enemy does not see it: a ground unit that enters sets off a charge. Found by a squad that comes close, a robot, or a recon drone flying low; cleared by a robot driving in, or by shellfire.',
   derrick:
     'Built beside a gas site you hold: the site pays half as much again, which also fuels more vehicles. It stops paying if you lose the site, and it is a target like any building.',
-  silo: 'Built beside a wheat field you hold: its grain trucks carry twice the rations to the larder.',
+  silo: 'Built beside a wheat field you hold: its grain trucks carry twice the supplies to the stock.',
   pylon:
     'Forty funds of steel that carries the grid 190 farther. A line of them powers a forward base; two FPVs or one shell break one, and a broken line stalls everything past it. A repair crew drives out from the headquarters to mend a damaged pylon; kill the truck and the line stays broken.',
-  pump: 'Part of the pipeline: while any pump is down, gas income and fuel stop. Repair crews rebuild it after the area is quiet.',
+  pump: 'Part of the pipeline: while any pump is down, gas income and the oil trucks stop. Repair crews rebuild it after the area is quiet.',
   trench:
     'Dug by troops (E). Troops in it take 45% less damage and 75% less from drones (85% less when dug inside a wood), and are seen only within 110. Anyone can use it.',
 };

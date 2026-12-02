@@ -62,7 +62,7 @@ export interface Unit {
   grace?: number;
   digT?: number;
   morale?: number;
-  /** rations carried by a squad (0 to FOOD.rations); food carried by a supply truck */
+  /** supplies carried by a squad or a vehicle (0 to 100); supplies carried by a supply truck */
   rations?: number;
   food?: number;
   shaken?: boolean;
@@ -384,16 +384,14 @@ export interface Swarm {
 }
 
 export interface Supply {
-  /** the share of squads that still have rations (0 to 1) */
+  /** the share of squads that still have supplies (0 to 1) */
   food: number;
-  fuel: number;
   power: number;
-  /** the headquarters larder, its change per second, and the squads out of rations */
+  /** the headquarters stock, its change per second, the squads and the vehicles out of supplies */
   foodStock: number;
   foodRate: number;
   hungry: number;
-  fuelUsed: number;
-  fuelCap: number;
+  dry: number;
   powerUsed: number;
   powerCap: number;
 }

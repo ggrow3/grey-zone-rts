@@ -53,14 +53,14 @@ function crewText(type: string) {
 }
 function buildTitle(type: string) {
   if (type === 'siteWorks')
-    return 'Beside a gas site you hold it is a derrick (the site pays half as much again); beside a wheat field it is a silo (grain trucks carry twice the rations).';
+    return 'Beside a gas site you hold it is a derrick (the site pays half as much again); beside a wheat field it is a silo (grain trucks carry twice the supplies).';
   const d = STRUCTS[type];
   return d.bridge
     ? 'On a river, near your base, a town you hold, or one of your squads: ground units cross there. So do the enemy.'
     : d.site === 'gas'
       ? 'Beside a gas site you hold: it pays half as much again, and the extra gas fuels more vehicles.'
       : d.site === 'wheat'
-        ? 'Beside a wheat field you hold: its grain trucks carry twice the rations.'
+        ? 'Beside a wheat field you hold: its grain trucks carry twice the supplies.'
         : d.pylon
           ? 'Carries the grid ' +
             POWER.pylonR +

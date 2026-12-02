@@ -258,10 +258,10 @@ const CONTROLS: [string, string][] = [
         </div>
         <h4>Sites on the map</h4>
         <p>
-          Towns: captured by troops, fill a warehouse that a cash truck empties, take supply trucks of rations, allow
-          building nearby. Wheat fields: send a grain truck with 100 rations to your headquarters every 40 seconds (and
-          2 support for Ukraine), burn under heavy fire; recruiting a squad takes 100 rations from the larder. Gas wells
-          and the Belgorod fuel depot: pay 5 funds a second and fuel 6 vehicles each while the pipeline is intact.
+          Towns: captured by troops, fill a warehouse that a cash truck empties, take supply trucks, allow building
+          nearby. Wheat fields: send a grain truck with 100 supplies to your headquarters every 40 seconds (and 2
+          support for Ukraine), burn under heavy fire. Gas wells and the Belgorod fuel depot: pay 5 funds a second and
+          send an oil truck with 100 supplies every 40 seconds, both only while the pipeline is intact.
         </p>
       </template>
       <template v-else-if="tab === 'armies'">
@@ -437,13 +437,23 @@ const CONTROLS: [string, string][] = [
           move in the chosen formation: wedge, line, column, or a block. Your last solo game is saved: Watch last replay
           on the home page runs it again from the same seed. The end screen graphs both scores over time.
         </p>
+        <h4>Four resources</h4>
+        <p>
+          Funds buy everything; towns, gas and aid bring them. People crew every vehicle, fly every drone and fill every
+          squad; they come slowly, faster with towns and wheat held. Power comes from the grid (below) and charges the
+          battery drones. Supplies are one stock at the headquarters, filled by the kitchens and by the grain and oil
+          trucks from your wheat fields and gas sites. A new squad or vehicle takes 100 from it, a shell 3, a bomb 10.
+          Squads eat and vehicles burn supplies as they drive, and both refill near the headquarters or a town your
+          supply trucks have stocked. Out of supplies a squad fights at 60%, a vehicle crawls, a gun waits for shells
+          and a bomber for bombs: cut the trucks and a whole front starves.
+        </p>
         <h4>The grid</h4>
         <p>
           Every building except nets and trenches needs power from the grid it stands on. Sources: the headquarters ({{
             30
-          }}), the city substation (60), a power plant (90), a generator set (20). Buildings link to neighbours within
-          150 of each other; a pylon carries the line 190 and costs 40. A grid short of supply runs every building on it
-          at the ratio; a grid with no source runs nothing: factories stop, radar sees 30%, EW stations go quiet,
+          }}), the city substation (60), a generator (20), upgraded in place to a power plant (90). Buildings link to
+          neighbours within 150 of each other; a pylon carries the line 190 and costs 40. A grid short of supply runs
+          every building on it at the ratio; a grid with no source runs nothing: factories stop, radar sees 30%,
           hospitals slow. What is left after the buildings charges battery drones, one point each. Cut the enemy's
           pylons with two FPVs or a shell and everything past the break stalls; the substation and the plant are what
           the Gerans and missiles want. A generator set beside a lone forward building is the island that needs no line.

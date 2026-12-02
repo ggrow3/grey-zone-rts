@@ -13,21 +13,21 @@ export const level09: Level = {
   passiveUntil: 3,
   noGeransUntil: 3,
   blurb:
-    'Enemy FPVs are diving at your pumping stations. Defend the line, build Liutyis, cut the Russian pump north of Belgorod, send a deep strike at a refinery, turn gas into armor, and let the robots do the walking.',
+    'Enemy FPVs are diving at your pumping stations. Defend the line, build Liutyis, cut the Russian pump north of Belgorod, send a deep strike at a refinery, keep the armor supplied, and let the robots do the walking.',
   concepts: [
-    'Pumps and fuel',
+    'Pumps, gas and supplies',
     'Raids on the line',
     'Liutyi strikes',
     'Deep strikes on refineries',
-    'Fuel for vehicles',
+    'Supplies for vehicles',
     'Hull down',
     'Assault robots',
     'Logistics reform',
     'Deep strikes follow the economy',
   ],
   briefing: [
-    'Gas is fuel, and fuel is armor. Two wells south of the city feed two pipelines, and three pumping stations keep them flowing. Enemy FPVs are already diving at the nearest one.',
-    'Hold the pumps with air-defence squads and air defense. While any pump is down, the gas income stops and the vehicles run dry.',
+    'Gas is money and supplies, and supplies are armor. Two wells south of the city feed two pipelines, and three pumping stations keep them flowing. Enemy FPVs are already diving at the nearest one.',
+    'Hold the pumps with air-defence squads and air defense. While any pump is down, the gas income and the oil trucks stop, and the supply stock that runs the vehicles dries up.',
     'Then take the war to their line: the pump north-east of Belgorod is the only one they have. Two Liutyis will do it, if they fly around the city and its guns. A third can go farther still, at a refinery deep inside Russia.',
     'Cut their line, keep yours, and the armor plant can turn out tanks and robots. Slava Ukraini, commander.',
     'Intelligence: while your plant and pipeline stand, the enemy spends on Liutyis and Lancets to reach them. The richer your economy, the more it invests in deep strikes; air defense over the plant is not optional.',
@@ -52,7 +52,7 @@ export const level09: Level = {
   objectives: [
     {
       title: 'Raid on the pump',
-      text: 'Four enemy FPVs are diving at the pumping station south-east of your headquarters. While any pump is down, gas income and fuel stop. Shoot three down.',
+      text: 'Four enemy FPVs are diving at the pumping station south-east of your headquarters. While any pump is down, gas income and the oil trucks stop. Shoot three down.',
       onStart: g => {
         const p = g.pumpSites[1];
         if (p.struct) for (let i = 0; i < 4; i++) g.spawn('fpv', RU, p.x + i * 30 - 45, p.y - 700, ATTACK(p.struct));
@@ -88,8 +88,8 @@ export const level09: Level = {
       done: holdFor('pipeline:5', 90, g => g.pipelineIntact(UA)),
     },
     {
-      title: 'Fuel for armor',
-      text: 'Fuel capacity is 3 plus 6 per gas site with a whole pipeline: 15 for you, 9 for Russia. Queue a tank at the armor plant (Z): the main gun aims at vehicles and buildings only, but every round splashes.',
+      title: 'Supplies for armor',
+      text: 'Each gas site sends an oil truck of 100 supplies every 40 seconds while its pipeline is whole. A tank leaves the plant with 100 supplies from the stock and burns them as it drives; empty, it crawls, so bring it back toward the headquarters or a stocked town to refill. Queue a tank at the armor plant (Z): the main gun aims at vehicles and buildings only, but every round splashes.',
       done: has(UA, 'tank'),
       marker: own('armorPlant'),
     },

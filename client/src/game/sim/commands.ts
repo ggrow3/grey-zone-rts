@@ -10,7 +10,6 @@ import {
   UNITS,
   STRUCTS,
   UPGRADES,
-  FUEL_USERS,
   upgLabel,
   WAVE_COST,
   WAVE_COOLDOWN,
@@ -21,7 +20,6 @@ import {
   modesOf,
   PILOT,
   NET_LINE,
-  FOOD,
   MINE,
   BRIDGE,
   BUILDABLE,
@@ -37,6 +35,7 @@ import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './
 import { endStanding, nextPatrol } from './standing';
 import { canBoard, freeSeats, ridersOf, disembark } from './transport';
 import { layError } from './mines';
+import { supplyPack } from './food';
 import { canRearmAt, kitLocked, kitOf } from './kits';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
@@ -904,17 +903,6 @@ export function enqueue(g: Game, team: number, fac: Struct, type: string) {
   if (def.side !== undefined && def.side !== team) return g.notify(team, 'Not available to your side');
   if (def.fixedWing && !g.upgrades[team].launchRail)
     return g.notify(team, 'Fixed-wing aircraft need Launch rails: research it (T)');
-  if (FUEL_USERS.has(type) && g.supply[team].fuelUsed + 1 > g.supply[team].fuelCap)
-    return g.notify(
-      team,
-      'No fuel for another ' +
-        (def.air ? 'aircraft' : 'vehicle') +
-        ': ' +
-        g.supply[team].fuelUsed +
-        ' of ' +
-        g.supply[team].fuelCap +
-        '. Hold gas sites and keep the pipeline pumping.'
-    );
   if (def.electric && g.supply[team].powerUsed + 1 > g.supply[team].powerCap)
     return g.notify(
       team,
@@ -924,20 +912,22 @@ export function enqueue(g: Game, team: number, fac: Struct, type: string) {
         g.supply[team].powerCap +
         '. Keep the substation standing or build generator sets.'
     );
-  if (def.troop && g.food[team] < FOOD.rations)
+  const pack = supplyPack(type);
+  if (pack && g.food[team] < pack)
     return g.notify(
       team,
-      'No rations for another squad: the larder holds ' +
+      'Not enough supplies: the stock holds ' +
         Math.floor(g.food[team]) +
         ' of the ' +
-        FOOD.rations +
-        ' it marches with. Hold wheat fields and keep the grain trucks alive.'
+        pack +
+        (def.troop ? ' a squad marches with' : ' a vehicle leaves with') +
+        '. Hold wheat fields and gas sites and keep their trucks alive.'
     );
   if (def.cap && g.typeCount(team, type) >= def.cap)
     return g.notify(team, 'No more ' + def.label[team] + 's available: at most ' + def.cap + ' squads');
   g.funds[team] -= def.cost;
-  // a squad marches out with a full pack drawn from the larder
-  if (def.troop) g.food[team] -= FOOD.rations;
+  // a squad marches out with a full pack, a vehicle with a full tank, drawn from the stock
+  g.food[team] -= pack;
   fac.queue.push(type);
 }
 
@@ -948,7 +938,7 @@ function cancelQueued(g: Game, team: number, cmd: Cmd<'cancel'>) {
   if (!type) return;
   fac.queue.splice(cmd.index, 1);
   g.funds[team] += UNITS[type].cost;
-  if (UNITS[type].troop) g.food[team] += FOOD.rations;
+  g.food[team] += supplyPack(type);
   if (cmd.index === 0) fac.progress = 0;
 }
 

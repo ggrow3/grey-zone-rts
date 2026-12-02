@@ -186,17 +186,22 @@ function unitRows(e: Unit): [string, string][] {
         ' s at the works or half that beside a squad' +
         (G.supply[e.team].power < 1 ? ', charging slowed by the power shortage' : ''),
     ]);
-  if (d.fuelDrone) rows.push(['Power', 'gasoline engine: draws on the fuel supply']);
+  if (d.fuelDrone) rows.push(['Power', 'gasoline engine: needs no charging']);
   if (d.jet) rows.push(['Power', 'turbojet']);
   if (d.troop)
     rows.push([
-      'Rations',
+      'Supplies',
       Math.ceil(e.rations ?? 100) +
         ' / 100' +
-        ((e.rations ?? 1) <= 0 ? ': out of food, fire ' + Math.round(G.rationMul(e) * 100) + '%, speed 80%' : ''),
+        ((e.rations ?? 1) <= 0 ? ': out of supplies, fire ' + Math.round(G.rationMul(e) * 100) + '%, speed 80%' : ''),
     ]);
-  if (FUEL_USERS.has(e.type) && G.supply[e.team].fuel < 1)
-    rows.push(['Supply', 'short of fuel: speed ' + Math.round(G.fuelMul(e) * 100) + '%']);
+  else if (FUEL_USERS.has(e.type))
+    rows.push([
+      'Supplies',
+      Math.ceil(e.rations ?? 100) +
+        ' / 100' +
+        ((e.rations ?? 1) <= 0 ? ': empty, speed ' + Math.round(G.fuelMul(e) * 100) + '%' : ', burns as it drives'),
+    ]);
   if (d.morale)
     rows.push([
       'Morale',

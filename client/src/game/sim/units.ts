@@ -1,6 +1,6 @@
 // One unit's tick: batteries and landing, the link to its squad, ambush, digging, shoot-and-scoot,
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
-import { DIG_TIME, PILOT, SQUAD_SWAP, MINE } from '../data';
+import { DIG_TIME, PILOT, SQUAD_SWAP, MINE, SUPPLY } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
 import type { Game } from './game';
@@ -83,6 +83,11 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       }
       if (u.rechargeT! > 0) u.rechargeT! -= dt * (u.team >= 0 && g.supply[u.team].power < 1 ? 1 / 3 : 1);
       if (u.rechargeT! <= 0) {
+        // a bomber the stock could not rearm waits on the ground for supplies
+        if (d.bombs && (u.bombs ?? d.bombs) <= 0 && !rearmBomber(g, u)) {
+          u.rechargeT = 10;
+          return;
+        }
         u.batt = d.endurance;
         // stowed drones stay aboard until launched; the rest take off when charged
         if (!u.stowed && !(g.quadsGrounded() && d.electric && !d.large)) {
@@ -124,7 +129,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
           u.stowing = false;
           u.order = IDLE();
           u.target = null;
-          if (d.bombs) u.bombs = d.bombs;
+          if (d.bombs) rearmBomber(g, u);
           g.effects.push({ kind: 'mark', x: u.x, y: u.y, t: 0, dur: 0.6 });
           return;
         }
@@ -379,6 +384,24 @@ export function nextWaypoint(g: Game, u: Unit, amove?: boolean) {
   u.target = null;
   planRoute(g, u, w.x, w.y);
   if (!u.waypoints.length) u.waypoints = undefined;
+}
+
+/** load a landed bomber with what the stock can pay for, a bomb at a time; true when it has at least one */
+export function rearmBomber(g: Game, u: Unit): boolean {
+  const d = u.def,
+    have = u.bombs ?? d.bombs!,
+    want = d.bombs! - have,
+    n = Math.max(0, Math.min(want, Math.floor(g.food[u.team] / SUPPLY.perBomb)));
+  if (n > 0) {
+    g.food[u.team] -= n * SUPPLY.perBomb;
+    u.bombs = have + n;
+  }
+  if ((u.bombs ?? 0) > 0) u.ammoWarned = false;
+  else if (!u.ammoWarned) {
+    u.ammoWarned = true;
+    g.notify(u.team, d.label[u.team] + ' cannot rearm: each bomb takes ' + SUPPLY.perBomb + ' supplies from the stock');
+  }
+  return (u.bombs ?? 0) > 0;
 }
 
 export function hasAmmo(g: Game, u: Unit): boolean {

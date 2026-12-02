@@ -75,31 +75,38 @@ export const SALVAGE = { frac: 0.25, minCost: 300, reach: 34, ttl: 120 };
 export const SITE_BOOST = { gasYield: 1.5, grain: 2 };
 /** funds per second from a gas site (the Belgorod depot pays 2.4 times this) */
 export const GAS_YIELD = 5;
-/** rations: what squads eat, where it comes from, and how it gets to them */
+/** supplies: what squads eat and vehicles burn, where it comes from, and how it gets to them */
 export const FOOD = {
-  /** rations a squad carries; it eats `eat` a second, so a full squad lasts five minutes in the field */
+  /** supplies a squad carries; it eats `eat` a second, so a full squad lasts five minutes in the field */
   rations: 100,
   eat: 1 / 3,
-  /** the headquarters larder at the start, and what its kitchens add a second */
+  /** the headquarters stock at the start, and what its kitchens add a second */
   start: 300,
   kitchens: 1.5,
-  /** rations a grain truck brings from a wheat field (one every grainPeriod seconds), and a supply truck carries to a town */
+  /** supplies a grain or oil truck brings from a wheat field or gas site (one every grainPeriod seconds), and a supply truck carries to a town */
   grainLoad: 100,
   grainPeriod: 40,
   truckLoad: 100,
-  /** the most rations a town's stores hold; trucks only bring what fits */
+  /** the most supplies a town's stores hold; trucks only bring what fits */
   townCap: 300,
   /** how fast a squad restocks, and how close it must be to the headquarters, or to a town's ring, to eat */
   resupply: 25,
   hqRange: 300,
   townRange: 120,
-  /** fire and speed of a squad whose rations have run out */
+  /** fire and speed of a squad whose supplies have run out */
   hungryFire: 0.6,
   hungrySpeed: 0.8,
 };
-/** vehicles fuelled with no gas, and per gas site on an intact pipeline */
-export const FUEL_BASE = 3;
-export const FUEL_PER_NODE = 6;
+/** supplies also run the vehicles and the guns: a vehicle's meter drains as it drives (a little standing still) and
+ * refills where a squad's does; an empty vehicle crawls; every shell and bomb is paid from the headquarters stock */
+export const SUPPLY = {
+  vehicleMax: 100,
+  driveUse: 0.4,
+  idleUse: 0.04,
+  emptySpeed: 0.35,
+  perShell: 3,
+  perBomb: 10,
+};
 /** the grid: sources and consumers link when their edges are within linkR (a pylon reaches pylonR); one point of spare supply charges one battery drone */
 export const POWER = {
   linkR: 150,

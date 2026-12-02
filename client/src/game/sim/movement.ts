@@ -1,6 +1,6 @@
 // Movement: routing along roads, stepping toward a goal with stall detection, rivers crossed only at bridges,
 // and keeping ground units and buildings apart.
-import { PILOT, FOOD } from '../data';
+import { PILOT, FOOD, SUPPLY, FUEL_USERS } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, clamp, datan2 } from '../dmath';
 import type { Unit, Pt } from '../types';
@@ -92,6 +92,9 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
       postureMul *
       dt
   );
+  // a vehicle burns its supplies as it drives
+  if (u.team >= 0 && step > 0 && !u.def.troop && FUEL_USERS.has(u.type))
+    u.rations = Math.max(0, (u.rations ?? SUPPLY.vehicleMax) - SUPPLY.driveUse * dt);
   const nx = u.x + (dx / dd) * step,
     ny = u.y + (dy / dd) * step;
   if (!u.def.air) {
