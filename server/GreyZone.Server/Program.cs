@@ -72,9 +72,9 @@ builder.Services
 builder.Services.AddSingleton<MatchService>();
 builder.Services.AddSingleton<LobbyService>();
 
-// ---- cors (Vite dev server) ----
+// ---- cors (Vite dev server, and the desktop/Steam app, whose page is served from its own app:// origin) ----
 builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
-    .WithOrigins("http://localhost:5173", "http://127.0.0.1:5173")
+    .WithOrigins("http://localhost:5173", "http://127.0.0.1:5173", "app://greyzone")
     .AllowAnyHeader()
     .AllowAnyMethod()
     .AllowCredentials()));

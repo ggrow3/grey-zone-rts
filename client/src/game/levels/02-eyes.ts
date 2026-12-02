@@ -20,7 +20,7 @@ export const level02: Level = {
   passiveUntil: 4,
   noGeransUntil: 4,
   blurb:
-    'Drones are most of your army. Build FPVs, put a Mavic up to see, set postures, strike what you see, bind a swarm, guard the substation, fly a drone yourself, and stand up air defense before the Geran waves.',
+    'Drones are most of your army. Build FPVs, put a recon quad up to see, set postures, strike what you see, bind a swarm, guard the substation, fly a drone yourself, and stand up air defense before the Geran waves.',
   concepts: [
     'The drone works',
     'Operators and control range',
@@ -36,11 +36,11 @@ export const level02: Level = {
   ],
   briefing: [
     'The drone works is running and the operators are ready. Everything that happens on this front happens because somebody saw it first.',
-    'Put a Mavic up before you send a single FPV: kamikaze drones and guns can only hit what your side can see.',
-    'Every drone here runs on a battery. An FPV has seventy seconds in the air, a Mavic two minutes; then it flies to the nearest squad or back to the works, lands, and charges from the grid. The substation is what charges them, which is why the Gerans want it.',
+    'Put a recon quad up before you send a single FPV: kamikaze drones and guns can only hit what your side can see.',
+    'Every drone here runs on a battery. An FPV has seventy seconds in the air, a recon quad two minutes; then it flies to the nearest squad or back to the works, lands, and charges from the grid. The substation is what charges them, which is why the Gerans want it.',
     'Intelligence says the first Geran wave is coming for the substation east of the city. Air-defence squads reach the low ones, a Sting hunts the rest. Have both up before it arrives.',
     'Fly carefully, commander. Every drone is a squad on the sticks.',
-    'Intelligence: the enemy commander is not scripted. It counts what it sees, and a cloud of FPVs over its base makes it buy air-defence squads, Stings, and jammers of its own. Keep the Mavic high, show it less, and it answers less.',
+    'Intelligence: the enemy commander is not scripted. It counts what it sees, and a cloud of FPVs over its base makes it buy air-defence squads, Stings, and jammers of its own. Keep the recon quad high, show it less, and it answers less.',
   ],
   shots: g => [
     g.structs.find(s => s.team === 0 && s.type === 'droneWorks') || hqOf(g, UA),
@@ -61,7 +61,7 @@ export const level02: Level = {
     },
     {
       title: 'Eyes forward',
-      text: 'Queue a Mavic recon quad (C at the drone works), select it, and send it north toward Lyptsi. Artillery and kamikaze drones can only hit what your side can see.',
+      text: 'Queue a recon quadcopter (C at the drone works), select it, and send it north toward Lyptsi. Artillery and kamikaze drones can only hit what your side can see.',
       done: g => g.units.some(u => u.team === UA && u.type === 'mavic' && !u.dead && u.y < at(g, 'Lyptsi').y + 60),
       marker: town('Lyptsi'),
     },
@@ -81,12 +81,12 @@ export const level02: Level = {
     },
     {
       title: 'Batteries',
-      text: 'Select an FPV and read the panel: an FPV flies 70 seconds on a charge, a Mavic 120, a Sting 80. Rain drains a battery half again as fast and snow twice as fast, and a diving FPV stops draining. At a quarter charge a drone breaks off and flies to its own squad, else the nearest friendly infantry squad, else the drone works; flat with nowhere to land, it falls out of the sky. Keep a squad forward and your drones never fly far to land. Wait for one of your first FPVs to land.',
+      text: 'Select an FPV and read the panel: an FPV flies 70 seconds on a charge, a recon quad 120, a Sting 80. Rain drains a battery half again as fast and snow twice as fast, and a diving FPV stops draining. At a quarter charge a drone breaks off and flies to its own squad, else the nearest friendly infantry squad, else the drone works; flat with nowhere to land, it falls out of the sky. Keep a squad forward and your drones never fly far to land. Wait for one of your first FPVs to land.',
       done: g => g.units.some(u => u.team === UA && !u.dead && u.def.air && !!u.landed),
     },
     {
       title: 'Charging',
-      text: 'A landed drone swaps batteries: 25 seconds for an FPV and 20 for a Mavic at the works, half that beside an infantry squad, and it is airborne again on its own. The swap draws on the grid: each battery drone needs one point of spare power, and your headquarters gives 30 and the Kharkiv substation 60 minus what the buildings use. Read Power in the top bar: drones on charge, of the spare power. Over the limit, every swap takes three times as long and the works builds no more battery drones. Home (the button in the panel) recalls every battery drone at once: press it before a snow front or when the enemy air defense is awake. Squads also carry drones: select drones and press I and they land on their squad and ride along, full and not draining, out of reach of guns and jammers, until you select the squad and press I again to launch them. Watch a drone take off again.',
+      text: 'A landed drone swaps batteries: 25 seconds for an FPV and 20 for a recon quad at the works, half that beside an infantry squad, and it is airborne again on its own. The swap draws on the grid: each battery drone needs one point of spare power, and your headquarters gives 30 and the Kharkiv substation 60 minus what the buildings use. Read Power in the top bar: drones on charge, of the spare power. Over the limit, every swap takes three times as long and the works builds no more battery drones. Home (the button in the panel) recalls every battery drone at once: press it before a snow front or when the enemy air defense is awake. Squads also carry drones: select drones and press I and they land on their squad and ride along, full and not draining, out of reach of guns and jammers, until you select the squad and press I again to launch them. Watch a drone take off again.',
       done: g =>
         g.units.some(
           u => u.team === UA && !u.dead && u.def.air && !u.landed && u.rechargeT !== undefined && u.rechargeT <= 0
@@ -102,7 +102,7 @@ export const level02: Level = {
     },
     {
       title: 'Strike',
-      text: 'The enemy is moving now. Select your FPVs (double-click one to grab all on screen) and press F: kamikaze drones dive at the nearest target they can see, within range of their squad. Nothing in sight? Push the Mavic north.',
+      text: 'The enemy is moving now. Select your FPVs (double-click one to grab all on screen) and press F: kamikaze drones dive at the nearest target they can see, within range of their squad. Nothing in sight? Push the recon quad north.',
       done: g => g.stats.kills[UA] >= 2,
     },
     {
@@ -129,7 +129,7 @@ export const level02: Level = {
     },
     {
       title: 'Low over the woods',
-      text: 'A Mavic flies high, out of reach of machine guns, but it cannot see into woods or trenches. Select it and switch to Low (R): it sees dug-in troops and guns anywhere in its view, and IFVs and air-defence squads can now reach it. Use Low for a look, High for the watch.',
+      text: 'A recon quad flies high, out of reach of machine guns, but it cannot see into woods or trenches. Select it and switch to Low (R): it sees dug-in troops and guns anywhere in its view, and IFVs and air-defence squads can now reach it. Use Low for a look, High for the watch.',
       done: inMode(UA, 'mavic', 'low'),
     },
     {

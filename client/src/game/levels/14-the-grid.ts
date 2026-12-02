@@ -103,7 +103,7 @@ export const level14: Level = {
     },
     {
       title: 'Rockets on Yunakivka',
-      text: 'Queue rocket artillery at the depot (X), bring it up behind Sudzha, put a Mavic over Yunakivka, and give it a fire mission on the trench line. Six rockets a salvo; the barracks and the radar are in the beaten zone too.',
+      text: 'Queue rocket artillery at the depot (X), bring it up behind Sudzha, put a recon quad over Yunakivka, and give it a fire mission on the trench line. Six rockets a salvo; the barracks and the radar are in the beaten zone too.',
       done: bombarding(RU, 'mlrs'),
       marker: town('Yunakivka'),
     },

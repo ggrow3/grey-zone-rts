@@ -1,4 +1,5 @@
 // One SignalR connection per client for lobby, matchmaking, chat, and match turns (see docs/PROTOCOL.md).
+import { server } from '../target';
 import { HubConnection, HubConnectionBuilder, HubConnectionState, LogLevel } from '@microsoft/signalr';
 import { useAuth } from '../stores/auth';
 
@@ -66,7 +67,7 @@ class Hub {
   private build(): HubConnection {
     const auth = useAuth();
     const c = new HubConnectionBuilder()
-      .withUrl('/hubs/game', { accessTokenFactory: () => auth.token || '' })
+      .withUrl(server('/hubs/game'), { accessTokenFactory: () => auth.token || '' })
       .withAutomaticReconnect([0, 1000, 2000, 5000, 5000, 10000])
       .configureLogging(LogLevel.Warning)
       .build();

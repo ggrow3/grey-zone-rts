@@ -90,7 +90,7 @@ const CONTROLS: [string, string][] = [
   ],
   [
     'R',
-    'cycle the posture of the selected units: hunt, hold, or ambush for FPVs; patrol or guard for interceptors; high or low for Mavics; shoot and scoot for guns; hull down for armor; creep for infantry; silent jammers, passive air defense',
+    'cycle the posture of the selected units: hunt, hold, or ambush for FPVs; patrol or guard for interceptors; high or low for recon quads; shoot and scoot for guns; hull down for armor; creep for infantry; silent jammers, passive air defense',
   ],
   [
     'Q, then click',
@@ -352,7 +352,7 @@ const CONTROLS: [string, string][] = [
           interceptors need numbers and machine guns and air defense do the real shooting. Move squads from cover to
           cover and dig in the moment they stop. Artillery follows the same rule: a gun in a wood is hidden beyond 140,
           shows on radar for only two seconds after a shot, and takes 65% less from drones; in the open it is exposed
-          for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the Mavic is out of reach of
+          for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the recon quad is out of reach of
           machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of that, so expect them
           to keep watching. On the map, the higher a drone flies the farther its shadow falls from it, and high drones
           drift across the ground as the camera moves.
@@ -381,11 +381,11 @@ const CONTROLS: [string, string][] = [
         <h4>Scouting, smoke and what you remember</h4>
         <p>
           In a skirmish or an online match you know where the enemy headquarters is and nothing else: an enemy building
-          is not on your map until one of your units or buildings has seen it. Send a Mavic. Once seen it stays on your
+          is not on your map until one of your units or buildings has seen it. Send a recon quad. Once seen it stays on your
           map, faded while nobody is looking, and your guns, drones and missiles can be sent at it. If it is destroyed
           while you are not looking, a dashed outline marked "last seen" stays until you look again. The teaching levels
           show every building from the start. Minefields are hidden even from eyes that see the ground they lie in: a
-          squad that walks within 40, an assault robot within 90, or a Mavic flying low finds them, and a robot that
+          squad that walks within 40, an assault robot within 90, or a recon quad flying low finds them, and a robot that
           drives in lifts the charges one by one without setting them off. Shellfire clears a field too. A howitzer can
           lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only from very close, and
           sees little itself.
@@ -448,7 +448,7 @@ const CONTROLS: [string, string][] = [
           and it settles. Snow on the ground builds at 12 cm a minute up to 30 cm and melts slowly afterwards (not at
           all at night, fast in rain). At full depth a squad or a wheeled vehicle off the roads loses 40% of its speed,
           on a road 14%, and tracked vehicles half of that. Vehicles leave tracks in snow 2 cm deep or more; you see a
-          track once one of your units has had eyes on it, so a Mavic over a snowfield reads where the enemy drove,
+          track once one of your units has had eyes on it, so a recon quad over a snowfield reads where the enemy drove,
           until 5 cm of fresh snow fills it in. Night comes three minutes of every eight: ground units see 60%, drones
           85% (Thermal cameras remove that), radar posts see farther, and the Russian side moves. Bad weather and
           darkness are when the enemy attacks; keep the infantry dug in and the air-defence squads awake.

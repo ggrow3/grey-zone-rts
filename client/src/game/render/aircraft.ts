@@ -1,4 +1,4 @@
-// Drones and Gerans drawn as the airframes they are, from above: quadcopters with spinning props, the Mavic's grey
+// Drones and Gerans drawn as the airframes they are, from above: quadcopters with spinning props, the recon quad's grey
 // folding arms, the interceptor's bullet body, the heavy bomber's six rotors and its bomb, the Liutyi's straight
 // wings, the Lancet's two crosses of wings, and the Gerans' deltas. The airframe is painted once into a cached
 // image; rotors, propellers, the fiber line and the bomb are drawn live.
@@ -104,7 +104,7 @@ function quad(opts: { body?: string; warhead?: boolean; arm?: number; prop?: num
   };
 }
 
-/** the Mavic: grey, arms folded out forward and back, a camera on a gimbal at the nose */
+/** the recon quad: grey, arms folded out forward and back, a camera on a gimbal at the nose */
 const mavic: Model = {
   hull: (c, a) => {
     const r = a.r;

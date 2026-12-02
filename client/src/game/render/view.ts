@@ -43,7 +43,7 @@ export interface View {
   amoveMode: boolean;
 }
 
-/** 0 ground, 1 low aircraft, 2 high-altitude aircraft (a Mavic switched to Low flies at 1) */
+/** 0 ground, 1 low aircraft, 2 high-altitude aircraft (a recon quad switched to Low flies at 1) */
 export function altOf(u: Unit): number {
   return !u.def.air || u.landed || u.grounded || u.ambushed ? 0 : u.def.highAlt && u.mode !== 'low' ? 2 : 1;
 }

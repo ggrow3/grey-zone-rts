@@ -12,7 +12,7 @@ export const level08: Level = {
   passiveUntil: 4,
   noGeransUntil: Infinity,
   blurb:
-    'It is night. Put a long-range Mavic over Kharkiv, launch a Geran wave with decoys at the substation, follow up with Lancets, creep the infantry across the dark fields, lay an FPV ambush on the highway, and hold on when Ukraine answers at dawn.',
+    'It is night. Put a long-range recon quad over Kharkiv, launch a Geran wave with decoys at the substation, follow up with Lancets, creep the infantry across the dark fields, lay an FPV ambush on the highway, and hold on when Ukraine answers at dawn.',
   concepts: [
     'Night and vision',
     'Long-range recon',
@@ -27,7 +27,7 @@ export const level08: Level = {
   ],
   briefing: [
     'Night over Kharkiv. Their air-defense battery has moved east; what stands between you and the city grid tonight is a handful of air-defence squads and one Sting.',
-    'Put a Mavic over the city first. With Launch rails it flies long range, above the machine guns, and it sees everything. Ground units see 60% as far in the dark, which is why the dark is when the infantry moves.',
+    'Put a recon quad over the city first. With Launch rails it flies long range, above the machine guns, and it sees everything. Ground units see 60% as far in the dark, which is why the dark is when the infantry moves.',
     'The Geran wave costs six hundred and the crews need ninety seconds to reload: three drones and four decoys, the first two aimed at the substation. Kill the grid and their drones stop charging.',
     'Then send the Lancets south to hunt over the gas wells, creep the squads up the highway, and be ready. Kharkiv answers at dawn.',
     'Intelligence: every enemy commander rolls a doctrine when the game starts, guns, air, armor, infantry, or electronic warfare, and a temperament, patient or hasty. Read its first purchases and its first sortie and answer them; no two games play the same.',
@@ -46,7 +46,7 @@ export const level08: Level = {
   objectives: [
     {
       title: 'High eye',
-      text: 'Queue a Mavic at the drone works (C) and fly it over Kharkiv. Launch rails let it fly long range: it sees 450 and flies 1100 from its squad, above the machine guns; only air defense and Stings reach it. At night every drone sees 85% as far, and ground units 60%.',
+      text: 'Queue a recon quad at the drone works (C) and fly it over Kharkiv. Launch rails let it fly long range: it sees 450 and flies 1100 from its squad, above the machine guns; only air defense and Stings reach it. At night every drone sees 85% as far, and ground units 60%.',
       done: g => g.units.some(u => u.team === RU && u.type === 'mavic' && !u.dead && dist(u, hqOf(g, UA)) < 600),
       marker: g => ring(hqOf(g, UA), 300),
     },

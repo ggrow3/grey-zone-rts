@@ -62,7 +62,7 @@ export function advise(g: Game, T: number): string | null {
     [
       blind.length >= 3,
       blind.length +
-        ' units are heading into ground nobody of yours can see. Send a Mavic ahead first: a column that walks in blind walks into the ambush.',
+        ' units are heading into ground nobody of yours can see. Send a recon quad ahead first: a column that walks in blind walks into the ambush.',
     ],
   ];
   const now = urgent.filter(t => t[0]).map(t => t[1]);
@@ -81,7 +81,7 @@ export function advise(g: Game, T: number): string | null {
       'You have ' +
         guns +
         (guns > 1 ? ' guns' : ' gun') +
-        ' and no spotter. Queue a Mavic: artillery only shells what your side can see.',
+        ' and no spotter. Queue a recon quad: artillery only shells what your side can see.',
     ],
     [
       eAir >= 4 && airDefense === 0,
@@ -109,7 +109,7 @@ export function advise(g: Game, T: number): string | null {
     ],
     [
       squads > 0 && recon === 0 && g.gameTime > 90,
-      'Nothing of yours is watching the front. A Mavic high over the woods is the cheapest insurance there is.',
+      'Nothing of yours is watching the front. A recon quad high over the woods is the cheapest insurance there is.',
     ],
   ];
   const hits = tips.filter(t => t[0]).map(t => t[1]);

@@ -26,7 +26,7 @@ export const level06: Level = {
   briefing: [
     'Shells are falling on Lyptsi. Two Russian howitzers north of Zhuravlyovka are working the town blind, and our squads are in their trenches.',
     'Our radar post catches a muzzle flash for a few seconds after every shot. Their radars are down, so they cannot do the same to you.',
-    'Answer with the howitzer, blind at first, then fly the Mavic forward and watch the scatter tighten. Twelve shells, then wait for the truck.',
+    'Answer with the howitzer, blind at first, then fly the recon quad forward and watch the scatter tighten. Twelve shells, then wait for the truck.',
     'When the guns fall silent, the Lancets come for yours. Have a Sting and an air-defence squad with the battery before they do, and switch the air defense radar off until they are close.',
     'Intelligence: enemy guns shell the buildings they know, the towns you hold, any trench line their drones can see, and any gun of yours their radar catches firing. Dig in where they cannot see, or the rockets come for the line.',
   ],
@@ -65,7 +65,7 @@ export const level06: Level = {
     },
     {
       title: 'Eyes on',
-      text: 'Fly the Mavic north until the battery is in steady view. Observed fire lands with normal scatter. Switch the Mavic to Low (R) if the guns are in the trees.',
+      text: 'Fly the recon quad north until the battery is in steady view. Observed fire lands with normal scatter. Switch the recon quad to Low (R) if the guns are in the trees.',
       done: g => g.units.some(u => u.team === UA && u.def.recon && !u.dead && dist(u, at(g, 'Zhuravlyovka')) < 300),
       marker: town('Zhuravlyovka'),
     },
@@ -103,7 +103,7 @@ export const level06: Level = {
     },
     {
       title: 'A salvo on the trenches',
-      text: 'Put the Mavic over Zhuravlyovka and give the rocket launcher a fire mission on the trench line (Ctrl+right-click). Six rockets with wide scatter: rockets are for area targets, howitzers for point targets, and neither for anything near your own troops.',
+      text: 'Put the recon quad over Zhuravlyovka and give the rocket launcher a fire mission on the trench line (Ctrl+right-click). Six rockets with wide scatter: rockets are for area targets, howitzers for point targets, and neither for anything near your own troops.',
       done: bombarding(UA, 'mlrs'),
       marker: town('Zhuravlyovka'),
     },

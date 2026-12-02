@@ -83,7 +83,7 @@ export const level10: Level = {
     },
     {
       title: 'A salvo on the trenches',
-      text: 'Put a Mavic or the bomber over Vovchansk so the target is observed, then give the rocket launcher a fire mission on the trench line (Ctrl+right-click, or B and click). Rockets are for a line, not a point.',
+      text: 'Put a recon quad or the bomber over Vovchansk so the target is observed, then give the rocket launcher a fire mission on the trench line (Ctrl+right-click, or B and click). Rockets are for a line, not a point.',
       done: bombarding(RU, 'mlrs'),
       marker: town('Vovchansk'),
     },
