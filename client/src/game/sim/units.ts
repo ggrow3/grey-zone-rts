@@ -89,13 +89,22 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
           u.landed = false;
           u.carriedBy = null;
           u.grace = 0;
+          // a bomber that came home to rearm goes back to where it was working
+          if (u.rearmFrom) {
+            u.order = MOVE(u.rearmFrom.x, u.rearmFrom.y);
+            u.order.amove = true;
+            u.rearmFrom = null;
+          }
         }
       }
       return;
     }
     const diving = (d.kamikaze && u.target && !u.target.dead) || u.ambushed;
     if (!diving) u.batt -= dt * (g.weather.kind === 'rain' ? 1.5 : g.weather.kind === 'snow' ? 2 : 1);
-    if (!diving && (u.batt < d.endurance * 0.25 || u.stowing)) {
+    // a bomber with no bombs left goes home like a drone with a flat battery, to rearm during the swap
+    const emptyBomber = !!d.bombs && (u.bombs ?? d.bombs) <= 0;
+    if (emptyBomber && !u.rearmFrom) u.rearmFrom = { x: u.x, y: u.y };
+    if (!diving && (u.batt < d.endurance * 0.25 || u.stowing || emptyBomber)) {
       const spot = g.landingSpot(u);
       if (!spot) {
         if (u.batt <= 0) {
@@ -115,6 +124,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
           u.stowing = false;
           u.order = IDLE();
           u.target = null;
+          if (d.bombs) u.bombs = d.bombs;
           g.effects.push({ kind: 'mark', x: u.x, y: u.y, t: 0, dur: 0.6 });
           return;
         }
@@ -372,6 +382,7 @@ export function nextWaypoint(g: Game, u: Unit, amove?: boolean) {
 }
 
 export function hasAmmo(g: Game, u: Unit): boolean {
+  if (u.def.bombs) return (u.bombs ?? u.def.bombs) > 0;
   if (!u.def.ammo) return true;
   if (u.ammo! > 0) return true;
   if (!u.ammoWarned) {

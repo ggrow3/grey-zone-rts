@@ -306,6 +306,13 @@ const CONTROLS: [string, string][] = [
           control, so a squad of four flies a dozen. Drones link to the nearest squad with a free slot within 900 and
           must stay inside its control range.
         </p>
+        <h4>One-way and reusable drones</h4>
+        <p>
+          FPVs, fiber FPVs, Lancets, Liutyis and Gerans are one-way: they blow up on their target, and each strike costs
+          the whole drone. The heavy bomber is reusable: it carries two bombs, drops one on each attack, and with both
+          gone it flies to its squad, the drone works or the headquarters, rearms while its battery is swapped, and
+          flies back to where it was working. Recon drones and interceptors come home only for batteries.
+        </p>
         <h4>Flying a drone yourself</h4>
         <p>
           Select one airborne drone and press Y to take the sticks. The camera rides with it and it flies toward your

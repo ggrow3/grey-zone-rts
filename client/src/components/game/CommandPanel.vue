@@ -141,7 +141,9 @@ function setTab(t: 'build' | 'procure') {
           <div class="name">{{ UNITS[type].label[ctl.team] }}</div>
           <div class="meta">
             <span>{{ UNITS[type].cost }} funds</span><span>{{ crewText(type) }}</span
-            ><span v-if="UNITS[type].kamikaze" class="tag">kamikaze</span><span>{{ UNITS[type].time }}s</span>
+            ><span v-if="UNITS[type].kamikaze" class="tag">one-way</span
+            ><span v-else-if="UNITS[type].bombs" class="tag">{{ UNITS[type].bombs }} bombs</span
+            ><span>{{ UNITS[type].time }}s</span>
           </div>
           <span class="key">{{ HOTKEYS[i] }}</span>
         </button>

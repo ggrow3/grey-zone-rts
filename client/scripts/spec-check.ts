@@ -2635,6 +2635,100 @@ check('GZ-27-R9', 'research carried under old names becomes what it merged into;
   expect(!g.upgrades[UA].armorDrone && !g.upgrades[UA].auto1, 'an old or cut name was granted');
 });
 
+// ================================================================== GZ-28 one-way and reusable drones
+console.log('GZ-28 one-way and reusable drones');
+
+/** a bomber over a squad of its own, a Russian tank 60 ahead of it that does not move or fire */
+function bomberAndTank() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const squad = g.spawn('infantry', UA, hq.x, hq.y - 560);
+  const b = g.spawn('bomber', UA, hq.x, hq.y - 600);
+  const tank = g.spawn('tank', RU, hq.x, hq.y - 660);
+  const pin = () => {
+    tank.cool = 99;
+    tank.x = hq.x;
+    tank.y = hq.y - 660;
+    tank.order = { kind: 'idle', x: 0, y: 0, target: null };
+  };
+  pin();
+  return { g, b, tank, squad, pin };
+}
+
+check('GZ-28-R2, GZ-28-R3', 'a bomber carries two bombs and drops one per attack, hurting on landing', () => {
+  const { g, b, tank, pin } = bomberAndTank();
+  expect(is(b.bombs!, 2), 'a new bomber has ' + b.bombs + ' bombs');
+  g.apply(UA, { kind: 'attack', ids: [b.id], targetId: tank.id });
+  let dropped = -1;
+  const hp = tank.hp;
+  run(g, 4, () => {
+    pin();
+    if (dropped < 0 && b.bombs === 1) dropped = g.gameTime;
+  });
+  expect(dropped > 0, 'no bomb was dropped');
+  const p = g.projectiles.find(q => q.srcId === b.id);
+  expect(tank.hp < hp || p, 'the bomb neither landed nor is falling');
+  // run a bomber again, watching the tank for the moment it is hurt
+  const t = bomberAndTank();
+  t.g.apply(UA, { kind: 'attack', ids: [t.b.id], targetId: t.tank.id });
+  let drop = -1,
+    hurt = -1;
+  const hp0 = t.tank.hp;
+  run(t.g, 5, () => {
+    t.pin();
+    if (drop < 0 && t.b.bombs === 1) drop = t.g.gameTime;
+    if (hurt < 0 && t.tank.hp < hp0) hurt = t.g.gameTime;
+  });
+  expect(drop > 0 && hurt > 0, 'the bomb did not hurt the tank');
+  expect(near(hurt - drop, 0.8, 0.05), 'the tank was hurt ' + (hurt - drop).toFixed(2) + ' s after the drop');
+});
+
+check('GZ-28-R4, GZ-28-R5, GZ-28-R6, GZ-28-R7', 'an empty bomber goes home, lands, rearms, and goes back', () => {
+  const { g, b, tank, squad, pin } = bomberAndTank();
+  b.bombs = 0;
+  const hp = tank.hp;
+  g.apply(UA, { kind: 'attack', ids: [b.id], targetId: tank.id });
+  const at = { x: b.x, y: b.y };
+  let landed = false,
+    rearmed = false;
+  run(g, 4, () => {
+    pin();
+    if (b.landed) landed = true;
+    if (landed && b.bombs === 2) rearmed = true;
+  });
+  expect(is(tank.hp, hp), 'a bomber with no bombs hurt the tank');
+  expect(landed && b.carriedBy === squad, 'the empty bomber did not land on its squad');
+  expect(rearmed, 'it did not have two bombs after landing');
+  expect(!!b.rearmFrom && dist(b.rearmFrom, at) < 30, 'it does not remember where it was');
+  // the swap on a squad: half the recharge, then off again, back to where it was
+  type TakeOff = { kind: string; amove: boolean; x: number; y: number };
+  const seen: TakeOff[] = [];
+  run(g, UNITS.bomber.recharge! * 0.5 + 2, () => {
+    pin();
+    if (!seen.length && !b.landed) seen.push({ kind: doing(b), amove: !!b.order.amove, x: b.order.x, y: b.order.y });
+  });
+  const off = seen[0];
+  expect(off && off.kind === 'move' && off.amove, 'it did not take off on an attack-move: ' + JSON.stringify(off));
+  expect(near(off.x, at.x, 1) && near(off.y, at.y, 1), 'it is not heading back to where it was');
+});
+
+check('GZ-28-R1', 'a one-way drone is gone when it strikes', () => {
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  const tank = g.spawn('tank', RU, hq.x, hq.y - 700);
+  const fpv = g.spawn('fpv', UA, hq.x, hq.y - 640);
+  g.spawn('infantry', UA, hq.x, hq.y - 600);
+  g.apply(UA, { kind: 'attack', ids: [fpv.id], targetId: tank.id });
+  run(g, 4, () => {
+    tank.cool = 99;
+  });
+  expect(
+    fpv.dead && tank.hp < UNITS.tank.hp,
+    'the FPV is ' + (fpv.dead ? 'gone' : 'still flying') + ', tank at ' + tank.hp
+  );
+});
+
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));
 const specs = join(here, '..', '..', 'specs');

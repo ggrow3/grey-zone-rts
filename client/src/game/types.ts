@@ -125,6 +125,9 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** a bomber's bombs left, and where it was working when it went home to rearm */
+  bombs?: number;
+  rearmFrom?: Pt | null;
   /** seconds this unit is safe from a second charge after one went off under it */
   mineT?: number;
   /** a bomber drone: the point it is flying to lay a minefield at, and seconds until it can lay another */

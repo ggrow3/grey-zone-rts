@@ -270,9 +270,9 @@ export class Renderer {
       ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
       ctx.stroke();
       if (e.isUnit) hpBar(ctx, sp.x - 12, sp.y - r - 8, 24, e.hp / e.def.hp);
-      if (e.isUnit && e.def.ammo) {
-        const max = e.def.ammo,
-          n = e.ammo || 0;
+      if (e.isUnit && (e.def.ammo || e.def.bombs)) {
+        const max = e.def.ammo || e.def.bombs!,
+          n = e.def.bombs ? (e.bombs ?? e.def.bombs) : e.ammo || 0;
         for (let i = 0; i < max; i++) {
           ctx.fillStyle = i < n ? '#f5e9c8' : 'rgba(0,0,0,0.5)';
           ctx.fillRect(e.x - max * 1.5 + i * 3, e.y + r + 3, 2, 3);

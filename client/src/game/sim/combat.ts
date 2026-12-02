@@ -21,6 +21,9 @@ import type { Unit, Struct, Entity, Projectile } from '../types';
 import type { Game } from './game';
 import { remember } from './entity';
 import { leaveWreck } from './salvage';
+
+/** seconds a dropped bomb falls before it bursts */
+const BOMB_FALL = 0.8;
 import { hitBridges } from './bridges';
 import { rankOf, isVehicle, matchup, ADJ } from './entity';
 
@@ -91,6 +94,8 @@ export function fireAt(g: Game, u: Unit, t: Entity) {
       u.salvoLeft = d.salvo - 1;
       u.salvoT = 0.18;
     }
+  } else if (d.bombs) {
+    dropBomb(g, u, t);
   } else {
     directHit(
       g,
@@ -104,6 +109,34 @@ export function fireAt(g: Game, u: Unit, t: Entity) {
       d.splash || 0
     );
   }
+}
+
+/** a bomber lets one bomb go over its target: it falls for a moment and bursts where it lands */
+export function dropBomb(g: Game, u: Unit, t: Entity) {
+  const d = u.def;
+  if ((u.bombs ?? d.bombs!) <= 0) return;
+  u.bombs = (u.bombs ?? d.bombs!) - 1;
+  const tx = t.x + g.rand(-6, 6),
+    ty = t.y + g.rand(-6, 6);
+  g.projectiles.push({
+    x: u.x,
+    y: u.y,
+    sx: u.x,
+    sy: u.y,
+    tx,
+    ty,
+    t: 0,
+    dur: BOMB_FALL,
+    dmg: d.dmg * (1 + 0.06 * rankOf(u)),
+    splash: d.splash || 0,
+    team: u.team,
+    arc: 0,
+    rocket: false,
+    dead: false,
+    srcId: u.id,
+    srcType: u.type,
+  });
+  if ((u.bombs || 0) <= 0) g.notify(u.team, d.label[u.team] + ' has dropped its last bomb: going home to rearm');
 }
 
 export function directHit(g: Game, src: Unit, t: Entity, dmg: number, splash: number) {
@@ -213,7 +246,8 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       null,
       sd && sd.vsStruct ? sd.vsStruct : 1,
       sd && sd.vsVehicle ? sd.vsVehicle : 1,
-      false,
+      // a bomb from a drone: the cover and nets that work against drones work against it
+      !!(sd && sd.air),
       src && src.isUnit ? src : undefined,
       sd,
       false,

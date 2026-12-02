@@ -56,6 +56,8 @@ export interface UnitDef {
   seats?: number;
   /** an aircraft that can lay a minefield at a point (the heavy bomber) */
   minelayer?: boolean;
+  /** bombs carried: each attack drops one; with none left it flies home, rearms during its battery swap, and comes back */
+  bombs?: number;
 
   // ---- senses
   /** sight radius */
@@ -394,6 +396,7 @@ export const UNITS: Record<string, UnitDef> = {
   bomber: {
     label: ['Vampire heavy bomber (Baba Yaga)', 'Heavy bomber hexacopter'],
     minelayer: true,
+    bombs: 2,
     shape: 'hexa',
     r: 9,
     factory: 'droneWorks',
@@ -421,7 +424,7 @@ export const UNITS: Record<string, UnitDef> = {
     electric: true,
     jammable: true,
     blurb:
-      'Carries mortar bombs, drops them, flies home for more. Slow, reusable, brutal against infantry clusters and nets.',
+      'Carries two mortar bombs, drops them, flies home to rearm and comes back. Slow, reusable, brutal against infantry clusters and nets.',
   },
 
   // ------------------------------------------------------------ Fixed-wing aircraft: the drone works builds them once Launch rails are researched

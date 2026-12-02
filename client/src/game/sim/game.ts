@@ -571,6 +571,7 @@ export class Game {
       u.callsign = names[n % names.length] + (n >= names.length ? ' ' + (Math.floor(n / names.length) + 1) : '');
     }
     this.byId.set(u.id, u);
+    if (def.bombs) u.bombs = def.bombs;
     return u;
   }
 

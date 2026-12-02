@@ -142,6 +142,12 @@ function unitRows(e: Unit): [string, string][] {
         d.ammo +
         (e.ammo === 0 ? ', waiting for a truck' : e.ammoTruckId ? ', truck on the way' : ''),
     ]);
+  if (d.bombs)
+    rows.push([
+      'Bombs',
+      (e.bombs ?? d.bombs) + ' / ' + d.bombs + ((e.bombs ?? d.bombs) <= 0 ? ', going home to rearm' : ''),
+    ]);
+  if (d.kamikaze) rows.push(['One-way', 'blows up on its target: each strike costs ' + d.cost]);
   if (e.revealT && e.revealT > 0 && d.indirect)
     rows.push(['Exposed', 'firing revealed you to radar for ' + Math.ceil(e.revealT) + ' s']);
   if (d.indirect) {
