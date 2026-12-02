@@ -202,8 +202,11 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
         held.sort((a, b) => dist(a, enemyHq) - dist(b, enemyHq));
         fb = { x: held[0].x, y: held[0].y - toward * 90 };
       }
-      // guns belong in the trees: the firebase snaps to the nearest wood within 320
-      {
+      // guns belong on a hill, where they see their own targets, or else in the trees: the firebase snaps to high
+      // ground within 250, failing that to the nearest wood within 320
+      const hill = g.terrain.nearestHigh(fb, 250);
+      if (hill) fb = hill;
+      else {
         let best: Pt | null = null,
           bd = 320;
         for (const f of g.terrain.forestPx) {

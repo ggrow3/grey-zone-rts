@@ -1,6 +1,6 @@
 // Movement: routing along roads, stepping toward a goal with stall detection, rivers crossed only at bridges,
 // and keeping ground units and buildings apart.
-import { PILOT, FOOD, SUPPLY, FUEL_USERS } from '../data';
+import { HEIGHT, PILOT, FOOD, SUPPLY, FUEL_USERS } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, clamp, datan2 } from '../dmath';
 import type { Unit, Pt } from '../types';
@@ -66,6 +66,14 @@ export function stepMove(g: Game, u: Unit, tx: number, ty: number, dt: number): 
   return true;
 }
 
+/** climbing: a ground unit off the road with a hill one square ahead slows down */
+export function climbMul(g: Game, u: Unit, ux: number, uy: number): number {
+  if (u.def.air || u.onRoad || !g.terrain.hasHills) return 1;
+  const here = g.terrain.levelAt(u.x, u.y),
+    ahead = g.terrain.levelAt(u.x + ux * HEIGHT.cell, u.y + uy * HEIGHT.cell);
+  return ahead === 2 && here < 2 ? HEIGHT.climb : 1;
+}
+
 export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number) {
   if (u.bogT && u.bogT > 0) return; // bogged down in the mud
   if (!u.def.air && u.detour) {
@@ -90,6 +98,7 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
       g.moveMul(u) *
       (u.def.troop && (u.rations ?? 1) <= 0 ? FOOD.hungrySpeed : 1) *
       postureMul *
+      climbMul(g, u, dx / dd, dy / dd) *
       dt
   );
   // a vehicle burns its supplies as it drives

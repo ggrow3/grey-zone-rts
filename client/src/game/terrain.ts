@@ -1,7 +1,8 @@
 // Passable terrain derived from a map: rivers and reservoirs (crossed only at bridges), the road graph
 // ground units route along, and forest/urban cover. Pure and deterministic, built once per map and shared.
-import { px } from './map';
+import { px, W, H } from './map';
 import type { Pt, WorldMap } from './map';
+import { HEIGHT } from './data/rules';
 import { hyp, clamp } from './dmath';
 
 export type Seg = [Pt, Pt];
@@ -87,12 +88,97 @@ export class Terrain {
   private roadGrid = new Map<number, RoadEdge[]>();
   private waterGrid = new Map<number, Seg[]>();
   private bridgeGrid = new Map<number, Pt[]>();
+  /** the level of every square: 0 low ground, 1 ground, 2 high ground */
+  levels: Uint8Array;
+  readonly cols = Math.ceil(W / HEIGHT.cell);
+  readonly rows = Math.ceil(H / HEIGHT.cell);
+  /** the hills and ridges in pixels, for drawing: a ridge is a segment with a half-width, a hill a segment of length 0 */
+  hillPx: { a: Pt; b: Pt; r: number }[] = [];
+  /** the map has high ground at all */
+  hasHills = false;
 
   constructor(readonly map: WorldMap) {
     this.buildWater();
     this.buildRoads();
     this.buildGrids();
     this.buildCrossings();
+    this.levels = this.buildLevels();
+  }
+
+  /** high ground inside the hills and ridges, low ground near the water, ground everywhere else */
+  private buildLevels(): Uint8Array {
+    const { map } = this,
+      c = HEIGHT.cell;
+    for (const h of map.hills) {
+      if (typeof h[0] === 'number') {
+        const p = map.geo(h[0], h[1] as number);
+        this.hillPx.push({ a: p, b: p, r: px(h[2]) });
+      } else {
+        const [a, b] = [h[0], h[1] as [number, number]].map(([la, lo]) => map.geo(la, lo));
+        this.hillPx.push({ a, b, r: px(h[2]) });
+      }
+    }
+    const out = new Uint8Array(this.cols * this.rows);
+    for (let cy = 0; cy < this.rows; cy++)
+      for (let cx = 0; cx < this.cols; cx++) {
+        const p = { x: cx * c + c / 2, y: cy * c + c / 2 };
+        let lv = 1;
+        if (this.hillPx.some(hl => distToSeg(p, hl.a, hl.b) <= hl.r)) lv = 2;
+        else if (this.lowGround(p.x, p.y, HEIGHT.lowR) || this.inWater(p.x, p.y)) lv = 0;
+        out[cy * this.cols + cx] = lv;
+        if (lv === 2) this.hasHills = true;
+      }
+    return out;
+  }
+  /** the centre of the nearest high-ground square within `maxD` of a point, or null */
+  nearestHigh(p: Pt, maxD: number): Pt | null {
+    const c = HEIGHT.cell,
+      k = Math.ceil(maxD / c),
+      px0 = Math.floor(p.x / c),
+      py0 = Math.floor(p.y / c);
+    let best: Pt | null = null,
+      bd = maxD;
+    for (let cy = py0 - k; cy <= py0 + k; cy++)
+      for (let cx = px0 - k; cx <= px0 + k; cx++) {
+        if (cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows || this.levels[cy * this.cols + cx] !== 2) continue;
+        const q = { x: cx * c + c / 2, y: cy * c + c / 2 },
+          d = hyp(q.x - p.x, q.y - p.y);
+        if (d < bd) {
+          bd = d;
+          best = q;
+        }
+      }
+    return best;
+  }
+  /** the level of the square under a point: 0 low ground, 1 ground, 2 high ground */
+  levelAt(x: number, y: number): number {
+    const cx = clamp(Math.floor(x / HEIGHT.cell), 0, this.cols - 1),
+      cy = clamp(Math.floor(y / HEIGHT.cell), 0, this.rows - 1);
+    return this.levels[cy * this.cols + cx];
+  }
+  /**
+   * can an eye at level `l0` on (x0, y0) see a point at level `l1` on (x1, y1)? Not if a hill stands in between and
+   * neither end is on high ground (or in the air). Stepped in half squares, so the same on every machine
+   */
+  lineClear(x0: number, y0: number, l0: number, x1: number, y1: number, l1: number): boolean {
+    if (l0 >= 2 || l1 >= 2 || !this.hasHills) return true;
+    const c = HEIGHT.cell,
+      sx = Math.floor(x0 / c),
+      sy = Math.floor(y0 / c),
+      ex = Math.floor(x1 / c),
+      ey = Math.floor(y1 / c);
+    const dx = x1 - x0,
+      dy = y1 - y0,
+      n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) / (c / 2));
+    for (let i = 1; i < n; i++) {
+      const t = i / n,
+        cx = Math.floor((x0 + dx * t) / c),
+        cy = Math.floor((y0 + dy * t) / c);
+      if ((cx === sx && cy === sy) || (cx === ex && cy === ey)) continue;
+      if (cx < 0 || cy < 0 || cx >= this.cols || cy >= this.rows) continue;
+      if (this.levels[cy * this.cols + cx] === 2) return false;
+    }
+    return true;
   }
 
   /** group the bridge points that lie within 12 of each other, and find the road edges over each group */

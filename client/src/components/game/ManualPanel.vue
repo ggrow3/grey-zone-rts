@@ -390,6 +390,16 @@ const CONTROLS: [string, string][] = [
           lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only from very close, and
           sees little itself.
         </p>
+        <h4>High and low ground</h4>
+        <p>
+          Hills are drawn lighter, with a brown contour at their edge and a dashed one at the crest; the ground along
+          the rivers is low and drawn darker. On a hill a unit or building sees 30% farther, and a gun or squad there
+          fires 15% farther. Firing down at lower ground hits 15% harder, firing up at higher ground 15% softer. Low
+          ground sees 15% less far. A hill between two units hides each from the other unless one of them stands on high
+          ground or flies: the dark wedges inside your sight behind a hill are ground you cannot see, and an enemy there
+          is not on your map. A drone in the air sees over every hill. Climbing a hill off the road is slow (80%); a
+          road up is not. Shells do not care about hills, but they still need eyes on the target.
+        </p>
         <h4>Bridges</h4>
         <p>
           Rivers stop everything on the ground except at bridges. A road or rail bridge can be brought down: a glide

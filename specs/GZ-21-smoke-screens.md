@@ -52,3 +52,4 @@ Seen in the browser: J and a click lay the cloud; it is drawn on the map and min
 - Smoke hides units, not buildings: a building inside a cloud can still be fired on.
 - A drone that already has a target when the cloud arrives loses it, because it can no longer see it.
 - GZ-21-R12 has no check of its own.
+- GZ-32 adds hills: "in sight" here now also means "with no hill in between".

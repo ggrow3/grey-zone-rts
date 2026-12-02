@@ -11,6 +11,7 @@
 //   * nothing may branch on which side the local player is; the sim does not know
 //   * cosmetics (barks, callsigns) use plain counters so they never touch the RNG
 import {
+  HEIGHT,
   UA,
   RU,
   UNITS,
@@ -236,7 +237,8 @@ export class Game {
   /** seconds added to the clock for the day cycle: a night start begins in the dark */
   dayOffset = 0;
   /** vision circles per team; a `deep` circle (a Mavic flying low) sees into woods and trenches out to its full radius */
-  vision: { x: number; y: number; r: number; deep?: boolean; kz?: boolean }[][] = [[], []];
+  /** each side's eyes this tick: a circle, the level its eye stands at (3 in the air), and whether it sees through cover */
+  vision: { x: number; y: number; r: number; lvl: number; deep?: boolean; kz?: boolean }[][] = [[], []];
   /** kill-zone attrition runs on a coarse tick; the warning is throttled per team */
   kzT = 0;
   kzWarnT = [0, 0];
@@ -1004,6 +1006,8 @@ export class Game {
     const m = this.modeOf(u);
     if (m === 'passive') r *= 0.6;
     else if (m === 'hullDown') r *= 1.1;
+    // a gun on the hill reaches farther; shells and drones do not care
+    if (!u.def.air && !u.def.indirect && this.terrain.levelAt(u.x, u.y) === 2) r *= HEIGHT.rangeHigh;
     return r;
   }
   /** where a shoot-and-scoot gun displaces to after a fire mission: the nearest wood a little way off, else a random spot */
@@ -1114,7 +1118,8 @@ export class Game {
       this.visMul(u.team) *
       (u.def.air && this.upgrades[u.team].thermal ? 1.3 : 1) *
       this.visionMul(u) *
-      (low ? 0.65 : 1)
+      (low ? 0.65 : 1) *
+      (u.def.air && !u.landed && !u.grounded ? 1 : this.heightSight(this.terrain.levelAt(u.x, u.y)))
     );
   }
   /** an airborne armed drone: everything in the open under its eye is in the kill zone */
@@ -1133,24 +1138,46 @@ export class Game {
   underNet(p: { x: number; y: number }): boolean {
     return this.structs.some(n => !n.dead && n.build >= 1 && n.def.netR && dist(n, p) <= n.def.netR!);
   }
-  inVision(team: number, x: number, y: number): boolean {
+  /** inside one of the side's sight circles with no hill in between; `lvl` is the point's level (3 for something in the air) */
+  inVision(team: number, x: number, y: number, lvl?: number): boolean {
     const list = this.vision[team];
+    const L = lvl ?? this.terrain.levelAt(x, y);
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
       const dx = c.x - x,
         dy = c.y - y;
-      if (dx * dx + dy * dy <= c.r * c.r) return true;
+      if (dx * dx + dy * dy <= c.r * c.r && this.terrain.lineClear(c.x, c.y, c.lvl, x, y, L)) return true;
     }
     return false;
   }
-  /** seen within `maxD` of a watcher, or anywhere inside a low-flying Mavic's circle */
-  inVisionClose(team: number, x: number, y: number, maxD: number): boolean {
+  /** seen within `maxD` of a watcher, or anywhere inside a low-flying Mavic's circle, with no hill in between */
+  inVisionClose(team: number, x: number, y: number, maxD: number, lvl?: number): boolean {
     const list = this.vision[team];
+    const L = lvl ?? this.terrain.levelAt(x, y);
     for (let i = 0; i < list.length; i++) {
       const c = list[i];
-      if (hyp(c.x - x, c.y - y) <= (c.deep ? c.r : Math.min(maxD, c.r))) return true;
+      if (
+        hyp(c.x - x, c.y - y) <= (c.deep ? c.r : Math.min(maxD, c.r)) &&
+        this.terrain.lineClear(c.x, c.y, c.lvl, x, y, L)
+      )
+        return true;
     }
     return false;
+  }
+  /** the level a unit stands at: its square's, or above every hill while it flies */
+  levelOf(u: Unit): number {
+    return u.def.air && !u.landed && !u.grounded ? HEIGHT.air : this.terrain.levelAt(u.x, u.y);
+  }
+  /** how much farther, or less far, something on the ground sees from the level it stands at */
+  heightSight(lvl: number): number {
+    return lvl === 2 ? HEIGHT.sightHigh : lvl === 0 ? HEIGHT.sightLow : 1;
+  }
+  /** direct fire from higher ground hits harder, from lower ground softer; nothing changes for drones */
+  slopeMul(src: Unit, t: Entity): number {
+    if (src.def.air || (t.isUnit && (t as Unit).def.air)) return 1;
+    const a = this.terrain.levelAt(src.x, src.y),
+      b = this.terrain.levelAt(t.x, t.y);
+    return a > b ? HEIGHT.downhill : a < b ? HEIGHT.uphill : 1;
   }
   canSee(src: Unit, t: Entity): boolean {
     return !!t.isStruct || t.seenBy[src.team];

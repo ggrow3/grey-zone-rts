@@ -269,6 +269,22 @@ export const SUMY_MAP: MapData = {
     [51.05, 36.2, 30],
     [51.3, 35.0, 30],
   ],
+  // high ground: hills [lat, lon, radius] and ridges [[lat, lon], [lat, lon], half-width]. The ground along the
+  // rivers is low on its own. One ridge across the middle, a hill by each flank town, one behind each front
+  hills: [
+    // the ridge north of Yunakivka, over the neutral wheat fields
+    [[51.13, 34.75], [51.1, 35.0], 46],
+    // the hills east of Sudzha
+    [51.25, 35.6, 95],
+    // the heights west of Korenevo
+    [51.45, 34.75, 95],
+    // the hills north-east of Bilopillia
+    [51.22, 34.45, 95],
+    // behind the Ukrainian front, west of the Vyr
+    [51.0, 34.3, 95],
+    // behind the Russian front, south of the Seym
+    [51.55, 35.15, 95],
+  ],
   // [kind, name, lat, lon, starting owner: 0 Ukraine, 1 Russia, -1 neutral]
   resources: [
     ['gas', 'Gas wells', 50.85, 35.05, 0],

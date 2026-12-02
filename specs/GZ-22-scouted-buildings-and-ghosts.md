@@ -51,3 +51,4 @@ saw stays, faded (GZ-22-R8, GZ-22-R9).
 - A glide bomb or a fire mission is aimed at a point, so it can still be put on a place the player only suspects.
 - A trench leaves no memory when it is destroyed.
 - GZ-22-R10 and GZ-22-R11 have no check of their own.
+- GZ-32 adds hills: a building is found, and a ghost cleared, only where no hill is in between (GZ-32-R5).

@@ -10,10 +10,24 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game, DT, PACE, MOVE, IDLE } from '../src/game/sim';
 import type { GameOptions } from '../src/game/sim';
-import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD, SUPPLY, TRADE, FUEL_USERS, SNOW, MUD } from '../src/game/data';
+import {
+  HEIGHT,
+  UA,
+  RU,
+  UNITS,
+  STRUCTS,
+  CIV_TYPES,
+  FOOD,
+  SUPPLY,
+  TRADE,
+  FUEL_USERS,
+  SNOW,
+  MUD,
+} from '../src/game/data';
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
-import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/sim/combat';
+import { applyDamage, killUnit, damageArea, destroyStruct, fireAt } from '../src/game/sim/combat';
+import { climbMul } from '../src/game/sim/movement';
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
@@ -1234,7 +1248,7 @@ check('GZ-16-R20, GZ-16-R24', 'a point lasts 120 seconds, and 15 once it is take
 
 check('GZ-16-R22, GZ-16-R23', 'a point is carried out as an attack, an attack-move or a move, once', () => {
   const { g, a, b } = twoSquads();
-  const enemy = g.spawn('infantry', RU, a.x, a.y - 150);
+  const enemy = g.spawn('infantry', RU, a.x, a.y - 120);
   run(g, 0.3);
   expect(enemy.seenBy[UA], 'the enemy squad is not in sight');
   g.apply(UA, { kind: 'poi', what: 'attack', x: 0, y: 0, targetId: enemy.id }, 0);
@@ -1632,7 +1646,7 @@ check('GZ-20-R4', 'a squad aboard goes where the vehicle goes', () => {
 
 check('GZ-20-R5', 'a squad aboard is not seen and not hurt by blast', () => {
   const { g, a, ifv } = mounted();
-  const enemy = g.spawn('infantry', RU, ifv.x, ifv.y - 150);
+  const enemy = g.spawn('infantry', RU, ifv.x, ifv.y - 120);
   run(g, 0.2);
   expect(ifv.seenBy[RU], 'the enemy does not see the IFV');
   expect(!a.seenBy[RU], 'the enemy sees the squad inside');
@@ -3056,6 +3070,8 @@ check('GZ-30-R15', 'a computer opponent with a big stock sells some', () => {
   let sold = false;
   run(g, 120, () => {
     if (g.units.some(u => u.team === RU && u.cargo === 'sale')) sold = true;
+    // hold the surplus: the computer would otherwise spend it on troops before its first trade turn
+    if (!sold) g.food[RU] = Math.max(g.food[RU], 1000);
   });
   expect(sold, 'no sale truck left in two minutes; stock ' + Math.round(g.food[RU]));
 });
@@ -3099,6 +3115,145 @@ check('GZ-31-R4', 'no heavy bomber with an empty stock, and none past six', () =
     h.funds[RU] = 3000;
   });
   expect(queued(h) <= 6, 'with six it has ' + queued(h) + ' built or queued');
+});
+
+// ================================================================== GZ-32: high and low ground
+console.log('GZ-32 high and low ground');
+
+/** a quiet kharkiv game with no squads, the Lyptsi ridge, the hill behind the Ukrainian front, and a point on a river */
+function hills() {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const T = g.terrain;
+  const ridge = T.hillPx.find(h => h.a.x !== h.b.x)!;
+  const mid = { x: ridge.a.x + (ridge.b.x - ridge.a.x) * 0.1, y: ridge.a.y + (ridge.b.y - ridge.a.y) * 0.1 };
+  const hq = hqOf(g, UA);
+  const hill = T.hillPx.filter(h => h.a.x === h.b.x).sort((p, q) => dist(p.a, hq) - dist(q.a, hq))[0];
+  const [ra, rb] = T.waterSegs[0];
+  const river = { x: (ra.x + rb.x) / 2, y: (ra.y + rb.y) / 2 };
+  return { g, T, ridge, mid, hill, river };
+}
+const circleAt = (g: Game, u: Unit) => g.vision[u.team].find(c => near(c.x, u.x, 0.01) && near(c.y, u.y, 0.01))!;
+
+check('GZ-32-R1', 'a hill is high ground, a river low ground, open country ground', () => {
+  const { T, hill, river } = hills();
+  const plain = { x: hill.a.x, y: hill.a.y - hill.r - 80 };
+  expect(T.levelAt(hill.a.x, hill.a.y) === 2, 'the hill is level ' + T.levelAt(hill.a.x, hill.a.y));
+  expect(T.levelAt(river.x, river.y) === 0, 'the river is level ' + T.levelAt(river.x, river.y));
+  expect(T.levelAt(plain.x, plain.y) === 1, 'open ground is level ' + T.levelAt(plain.x, plain.y));
+});
+
+check('GZ-32-R2', 'a squad sees 1.3 times as far from a hill, 0.85 times from the river', () => {
+  const { g, hill, river } = hills();
+  const top = g.spawn('infantry', UA, hill.a.x, hill.a.y);
+  const flat = g.spawn('infantry', UA, hill.a.x, hill.a.y - hill.r - 80);
+  const low = g.spawn('infantry', UA, river.x, river.y);
+  run(g, 0.1);
+  const base = circleAt(g, flat).r;
+  expect(
+    near(circleAt(g, top).r / base, HEIGHT.sightHigh, 0.001),
+    'from the hill ' + (circleAt(g, top).r / base).toFixed(3)
+  );
+  expect(
+    near(circleAt(g, low).r / base, HEIGHT.sightLow, 0.001),
+    'from the river ' + (circleAt(g, low).r / base).toFixed(3)
+  );
+});
+
+/** two air-defence squads 240 apart across the ridge, each on level ground */
+function acrossRidge() {
+  const h = hills();
+  const off = h.ridge.r + 56;
+  const a = h.g.spawn('aa', UA, h.mid.x, h.mid.y + off);
+  const b = h.g.spawn('aa', RU, h.mid.x, h.mid.y - off);
+  // radar off: a squad whose radar is on gives itself away to enemy radar posts, hill or no hill
+  a.mode = b.mode = 'passive';
+  return { ...h, a, b };
+}
+
+check(
+  'GZ-32-R3, GZ-32-R4',
+  'a ridge hides two squads from each other; one on the ridge, or a drone above, sees over it',
+  () => {
+    const { g, T, mid, a, b } = acrossRidge();
+    run(g, 0.2);
+    expect(T.levelAt(a.x, a.y) === 1 && T.levelAt(b.x, b.y) === 1, 'the two squads are not on level ground');
+    expect(
+      g.visionR(a) > dist(a, b),
+      'out of range anyway: sight ' + g.visionR(a).toFixed(0) + ', apart ' + dist(a, b).toFixed(0)
+    );
+    expect(!b.seenBy[UA] && !a.seenBy[RU], 'they see each other across the ridge');
+    const watch = g.spawn('infantry', UA, mid.x, mid.y);
+    run(g, 0.2);
+    expect(b.seenBy[UA], 'the squad on the ridge does not see over it');
+    killUnit(g, watch, true);
+    run(g, 0.2);
+    expect(!b.seenBy[UA], 'still seen with the ridge squad gone');
+    // a Russian squad behind the ridge to fly the Mavic, where it cannot see over the ridge itself
+    g.spawn('infantry', RU, b.x, b.y - 100);
+    const drone = g.spawn('mavic', RU, mid.x, mid.y);
+    run(g, 0.2);
+    expect(!drone.landed && !drone.grounded, 'the Mavic is not flying');
+    expect(a.seenBy[RU], 'a Mavic above the ridge does not see the far squad');
+    expect(drone.seenBy[UA], 'the squad behind the ridge does not see the Mavic above it');
+  }
+);
+
+check('GZ-32-R5', 'a building behind the ridge stays unfound', () => {
+  const { g, b } = acrossRidge();
+  const s = g.makeStruct('generator', RU, b.x, b.y, true);
+  g.structs.push(s);
+  killUnit(g, b, true);
+  run(g, 1);
+  expect(!s.known[UA], 'the building was found through the ridge');
+});
+
+check('GZ-32-R7, GZ-32-R8', 'a squad on a hill reaches 15% farther and hits 15% harder downhill', () => {
+  const { g, hill } = hills();
+  const top = g.spawn('infantry', UA, hill.a.x, hill.a.y);
+  const flat = g.spawn('infantry', UA, hill.a.x + 40, hill.a.y - hill.r - 80);
+  const target = g.spawn('infantry', RU, hill.a.x, hill.a.y - hill.r - 80);
+  run(g, 0.1);
+  expect(
+    near(g.rangeOf(top) / g.rangeOf(flat), HEIGHT.rangeHigh, 0.001),
+    'reach ' + (g.rangeOf(top) / g.rangeOf(flat)).toFixed(3)
+  );
+  const hit = (from: Unit) => {
+    target.hp = 1000;
+    from.cover = 'open';
+    fireAt(g, from, target);
+    return 1000 - target.hp;
+  };
+  const down = hit(top),
+    level = hit(flat);
+  expect(level > 0 && near(down / level, HEIGHT.downhill, 0.001), 'downhill ' + down + ' against ' + level);
+  expect(near(g.slopeMul(target, top), HEIGHT.uphill, 0.001), 'uphill ' + g.slopeMul(target, top));
+});
+
+check('GZ-32-R9', 'climbing a hill off the road is slow; going away or on a road is not', () => {
+  const { g, T, hill } = hills();
+  // the last stretch of open ground below the hill: high ground one square to the south
+  let y = hill.a.y - hill.r - 60;
+  while (T.levelAt(hill.a.x, y + HEIGHT.cell) !== 2) y += 5;
+  expect(T.levelAt(hill.a.x, y) !== 2, 'the start is already on the hill');
+  const u = g.spawn('infantry', UA, hill.a.x, y);
+  u.onRoad = false;
+  expect(near(climbMul(g, u, 0, 1), HEIGHT.climb, 0.001), 'heading up at ' + climbMul(g, u, 0, 1));
+  expect(climbMul(g, u, 0, -1) === 1, 'heading away at ' + climbMul(g, u, 0, -1));
+  u.onRoad = true;
+  expect(climbMul(g, u, 0, 1) === 1, 'on a road at ' + climbMul(g, u, 0, 1));
+});
+
+check('GZ-32-R12', 'the second level asks for a squad on the hill, and is done once one stands there', () => {
+  const lv = LEVELS.find(l => l.id === 'eyes')!;
+  const obj = lv.objectives.find(o => o.title === 'High ground')!;
+  expect(!!obj, 'no high-ground objective');
+  const { g, hill } = hills();
+  const ctx = { camMoved: false, selection: [], formation: 'line' as const, groups: 0 };
+  expect(!obj.done(g, ctx), 'done with no squad on the hill');
+  g.spawn('infantry', UA, hill.a.x, hill.a.y);
+  expect(obj.done(g, ctx), 'not done with a squad on the hill');
 });
 
 // ---------------------------------------------------------------- the result
