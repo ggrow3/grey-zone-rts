@@ -8,6 +8,8 @@ import type { View } from './view';
 import { shapePath, shapeDetail } from './shapes';
 import { GFX } from './quality';
 import { hasArt, drawVehicle } from './vehicles';
+// the drones and Gerans register their airframes
+import './aircraft';
 
 let shadowSprite: HTMLCanvasElement | null = null;
 /** a soft round shadow, made once and stretched under each unit */

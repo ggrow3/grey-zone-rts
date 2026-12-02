@@ -31,6 +31,8 @@ import {
 } from '../src/game/data';
 import { MAPS } from '../src/game/maps';
 import { getTerrain } from '../src/game/terrain';
+import { hasArt } from '../src/game/render/vehicles';
+import '../src/game/render/aircraft';
 import { W, H } from '../src/game/map';
 import { SHAPES } from '../src/game/render/shapes';
 import { LEVELS } from '../src/game/levels';
@@ -136,6 +138,11 @@ for (const f of readdirSync(join(here, '../src/game/render'))
   if (/Math\.random\(/.test(text)) bad('src/game/' + f + ' uses Math.random: drawing has its own random source');
   if (/\bg\.rng\b/.test(text)) bad('src/game/' + f + ' uses g.rng, the simulation random source');
 }
+
+// every vehicle and aircraft has its real art: only squads are drawn as markers
+for (const [k, d] of Object.entries(UNITS))
+  if ((!d.troop || k === 'moto') && !hasArt(k))
+    bad('unit ' + k + ' has no vehicle or aircraft art in render/vehicles.ts or aircraft.ts');
 
 // ---------------------------------------------------------------- research and postures
 for (const [key, u] of Object.entries(UPGRADES)) {

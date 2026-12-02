@@ -602,6 +602,17 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     c.stroke();
     c.restore();
   }
+  // an aircraft: a thin ring in its side's colour
+  if (air && team >= 0) {
+    c.save();
+    c.globalAlpha = 0.55;
+    c.strokeStyle = TEAMS[team].color;
+    c.lineWidth = far ? 2 : 1.2;
+    c.beginPath();
+    c.arc(0, 0, r * 1.15, 0, Math.PI * 2);
+    c.stroke();
+    c.restore();
+  }
   // painted at the zoom it is seen at, in steps, so it stays sharp without repainting every frame
   const scale = Math.min(4, Math.max(0.5, Math.round(zoom * dpr * 2) / 2)),
     phase = !far && hull.moving && !air ? Math.floor(now / 60) % 3 : 0,
