@@ -73,6 +73,8 @@ export interface Unit {
   stuck?: number;
   nation?: number;
   waitT?: number;
+  /** a civilian car: how many times in a row it has stalled on the way to where it is going */
+  stuckN?: number;
   idleT?: number;
   lastHitBy?: number;
   /** confirmed kills (veterancy) */

@@ -1,6 +1,7 @@
 // Combat: target acquisition, direct and indirect fire, shells in flight, splash damage, the cover and posture
 // modifiers, kills and veterancy, destroyed buildings, and what all of that does to the score and the log.
 import {
+  ACCURACY,
   UA,
   RU,
   UNITS,
@@ -27,9 +28,19 @@ const BOMB_FALL = 0.8;
 import { hitBridges } from './bridges';
 import { rankOf, isVehicle, matchup, ADJ } from './entity';
 
+/** check fire: a weapon whose blast hurts its own side does not pick a target with its own troops beside it */
+function friendsNear(g: Game, src: Unit, p: { x: number; y: number }): boolean {
+  const r = (src.def.splash || 0) + ACCURACY.checkFire;
+  for (const f of g.units)
+    if (!f.dead && f !== src && f.team === src.team && !f.def.air && !f.aboard && hyp(f.x - p.x, f.y - p.y) <= r)
+      return true;
+  return false;
+}
+
 export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Entity | null {
   const T = src.def.targets;
   if (!T) return null;
+  const guard = (src.def.splash || 0) > 0 && g.hurtsFriends(src.def);
   let best: Entity | null = null,
     bd = Infinity;
   for (const e of g.units) {
@@ -44,7 +55,7 @@ export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Enti
     )
       continue;
     const dd = dist(src, e);
-    if (dd <= maxR && dd >= minR && dd < bd) {
+    if (dd <= maxR && dd >= minR && dd < bd && !(guard && friendsNear(g, src, e))) {
       bd = dd;
       best = e;
     }
@@ -54,7 +65,7 @@ export function acquireFor(g: Game, src: Unit, maxR: number, minR: number): Enti
       // a building its side has never seen is not there to be picked
       if (s.dead || s.team === src.team || s.team < 0 || !s.known[src.team] || s.def.mine) continue;
       const dd = dist(src, s) - s.r * 0.5;
-      if (dd <= maxR && dd >= minR && dd < bd) {
+      if (dd <= maxR && dd >= minR && dd < bd && !(guard && friendsNear(g, src, s))) {
         bd = dd;
         best = s;
       }
@@ -105,8 +116,7 @@ export function fireAt(g: Game, u: Unit, t: Entity) {
         (d.troop ? COVER[u.cover || 'open'].give * g.rationMul(u) : 1) *
         g.moraleMul(u) *
         (1 + 0.06 * rankOf(u)) *
-        (u.grief && u.grief > 0 ? 0.8 : 1) *
-        g.slopeMul(u, t),
+        (u.grief && u.grief > 0 ? 0.8 : 1),
       d.splash || 0
     );
   }
@@ -161,9 +171,51 @@ export function directHit(g: Game, src: Unit, t: Entity, dmg: number, splash: nu
   }
   const vs = src.def.vsStruct || 1,
     vv = src.def.vsVehicle || 1;
+  // on the ground a shot hits by chance; a blast round that misses still lands somewhere near
+  if (!(t.isUnit && t.def.air) && g.rng.next() >= g.hitChance(src, t)) {
+    const a = g.rng.next() * Math.PI * 2,
+      off = 12 + g.rng.next() * ACCURACY.scatter,
+      mx = t.x + dcos(a) * off,
+      my = t.y + dsin(a) * off;
+    if (splash > 0) {
+      explosionFx(g, mx, my, splash * 0.7, false);
+      damageArea(
+        g,
+        mx,
+        my,
+        splash,
+        dmg,
+        src.team,
+        null,
+        vs,
+        vv,
+        !!src.def.air,
+        src,
+        undefined,
+        false,
+        g.hurtsFriends(src.def)
+      );
+    } else g.effects.push({ kind: 'hit', x: mx, y: my, t: 0, dur: 0.15 });
+    return;
+  }
   if (splash > 0) {
     explosionFx(g, t.x, t.y, splash * 0.7, false);
-    damageArea(g, t.x, t.y, splash, dmg, src.team, t, vs, vv, !!src.def.air, src);
+    damageArea(
+      g,
+      t.x,
+      t.y,
+      splash,
+      dmg,
+      src.team,
+      t,
+      vs,
+      vv,
+      !!src.def.air,
+      src,
+      undefined,
+      false,
+      g.hurtsFriends(src.def)
+    );
   } else {
     applyDamage(g, t, dmg * matchup(src.def, t), src.team, !!src.def.air, src);
     g.effects.push({ kind: 'hit', x: t.x + g.rand(-3, 3), y: t.y + g.rand(-3, 3), t: 0, dur: 0.18 });
@@ -252,7 +304,7 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       src && src.isUnit ? src : undefined,
       sd,
       false,
-      !!(sd && sd.indirect)
+      !!(sd && g.hurtsFriends(sd))
     );
     // sustained shelling brings a bridge down
     if (g.bridges.length) hitBridges(g, p.tx, p.ty, p.dmg, false, p.team);
@@ -288,6 +340,11 @@ export function damageArea(
   for (const e of g.units) {
     if (e.dead || (e.team === team && !friendly) || e.def.air || e.aboard) continue;
     const dd = hyp(e.x - x, e.y - y) - e.def.r;
+    if (dd <= r && e.team === team && team >= 0 && g.gameTime - g.ffWarnAt[team] > ACCURACY.warnEvery) {
+      g.ffWarnAt[team] = g.gameTime;
+      g.notify(team, 'Friendly fire: our own ' + (src ? src.def.label[team] : 'shells') + ' hit our troops');
+      g.alert(team, e.x, e.y, 'Friendly fire');
+    }
     if (dd <= r)
       applyDamage(
         g,

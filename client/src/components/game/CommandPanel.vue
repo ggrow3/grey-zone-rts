@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { Controller } from '../../game/controller';
 import {
+  strengths,
   UNITS,
   STRUCTS,
   BUILDABLE,
@@ -161,7 +162,15 @@ function setTab(t: 'build' | 'procure' | 'trade') {
           type="button"
           class="cmd"
           :class="[fac.type, { compact, locked: locked(type) }]"
-          :title="(locked(type) ? 'Needs Launch rails (research, T). ' : '') + UNITS[type].blurb"
+          :title="
+            (locked(type) ? 'Needs Launch rails (research, T). ' : '') +
+            UNITS[type].blurb +
+            ' Good against: ' +
+            strengths(UNITS[type]).good +
+            '. Bad against: ' +
+            strengths(UNITS[type]).bad +
+            '.'
+          "
           @click="ctl.enqueue(fac!, type, $event.shiftKey ? 5 : 1)"
         >
           <div class="name">{{ UNITS[type].label[ctl.team] }}</div>

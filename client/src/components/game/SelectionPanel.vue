@@ -3,10 +3,11 @@ import { computed } from 'vue';
 import type { Controller } from '../../game/controller';
 import type { Unit, Struct } from '../../game/types';
 import {
+  strengths,
+  kitDef,
   UNITS,
   FORMATIONS,
   FUEL_USERS,
-  TARGET_WORDS,
   RANK_NAMES,
   MODE_SET_OF,
   MODE_SETS,
@@ -16,6 +17,7 @@ import {
   KITS,
   KIT_TYPES,
   HEIGHT,
+  ACCURACY,
 } from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
@@ -37,6 +39,11 @@ const kitTitle = (k: keyof typeof KITS) => {
   const locked = need && !g().upgrades[props.ctl.team][need];
   return (
     KITS[k].blurb +
+    ' Good against ' +
+    strengths(kitDef('infantry', k)).good +
+    '. Bad against ' +
+    strengths(kitDef('infantry', k)).bad +
+    '.' +
     (KITS[k].cost ? ' ' + KITS[k].cost + ' funds a squad, ' + KITS[k].time + ' s.' : '') +
     ' Within 300 of the headquarters or a barracks.' +
     (locked ? ' Needs research (T).' : '')
@@ -107,33 +114,35 @@ function unitRows(e: Unit): [string, string][] {
       'Record',
       (e.tours ? e.tours + (e.tours > 1 ? ' tours, ' : ' tour, ') : '') + (e.history || []).slice(-3).join(', '),
     ]);
+  // what it is for, before the numbers: the rows past the first few are cut off
+  const st = strengths(d);
+  rows.push(['Good against', st.good], ['Bad against', st.bad]);
   if (d.kamikaze) {
     rows.push(['Warhead', String(d.dmg)], ['Attack', 'one-way dive, dies on impact']);
   } else if (d.dmg) {
-    rows.push(['Damage', d.dmg + (d.salvo ? ' x' + d.salvo : '')], ['Range', String(G.rangeOf(e))]);
+    rows.push(
+      [
+        'Damage',
+        d.dmg +
+          (d.salvo ? ' x' + d.salvo : '') +
+          (d.aim ? ', aim ' + (d.aim > 0 ? '+' : '') + Math.round(d.aim * 100) : '') +
+          (d.splash && G.hurtsFriends(d) ? ', blast hurts our own troops' : ''),
+      ],
+      ['Range', String(Math.round(G.rangeOf(e))) + (d.minRange ? ', not within ' + d.minRange : '')]
+    );
   }
-  rows.push(['Can hit', d.targets ? d.targets.map(k => TARGET_WORDS[k]).join(', ') : 'nothing']);
-  if (d.targets) {
-    const m: [string, number][] = [
-      ['troops', d.vsInf || 1],
-      ['vehicles', d.vsVehicle || 1],
-      ['buildings', d.vsStruct || 1],
-      ['small drones', d.vsAirSmall || 1],
-      ['large aircraft', d.vsAirLarge || 1],
-    ];
-    const can = (k: string) =>
-      k === 'troops'
-        ? d.targets!.includes('inf')
-        : k === 'vehicles'
-          ? d.targets!.includes('veh')
-          : k === 'buildings'
-            ? d.targets!.includes('struct')
-            : d.targets!.includes('air');
-    const strong = m.filter(([k, v]) => can(k) && v >= 1.2).map(([k, v]) => k + ' x' + v),
-      weak = m.filter(([k, v]) => can(k) && v <= 0.8).map(([k, v]) => k + ' x' + v);
-    if (strong.length) rows.push(['Strong against', strong.join(', ')]);
-    if (weak.length) rows.push(['Weak against', weak.join(', ')]);
-  }
+  // the chance the current shot hits, for a gun or squad with a target on the ground
+  const tgt = e.target;
+  if (d.range && !d.indirect && tgt && !tgt.dead && !(tgt.isUnit && tgt.def.air))
+    rows.push([
+      'Aim',
+      Math.round(G.hitChance(e, tgt) * 100) +
+        '% to hit (' +
+        Math.round(ACCURACY.near * 100) +
+        '% close in, ' +
+        Math.round(ACCURACY.far * 100) +
+        '% at full range)',
+    ]);
   if (d.indirect && e.netBlocked) rows.push(['Under a net', 'cannot fire: move out from under the cable']);
   if (d.ammo)
     rows.push([
@@ -174,13 +183,13 @@ function unitRows(e: Unit): [string, string][] {
           pct(HEIGHT.sightHigh) +
           ' farther and over hills' +
           (fires
-            ? ', fires ' + pct(HEIGHT.rangeHigh) + ' farther and ' + pct(HEIGHT.downhill) + ' harder downhill'
+            ? ', fires ' + pct(HEIGHT.rangeHigh) + ' farther, +' + Math.round(ACCURACY.slope * 100) + ' to hit downhill'
             : '')
         : lv === 0
           ? 'low ground by the water: sees ' +
             pct(HEIGHT.sightLow) +
             ' less far' +
-            (fires ? ', ' + pct(HEIGHT.uphill) + ' softer firing uphill' : '')
+            (fires ? ', -' + Math.round(ACCURACY.slope * 100) + ' to hit firing uphill' : '')
           : 'level ground: a hill between hides you and the enemy from each other',
     ]);
   }
