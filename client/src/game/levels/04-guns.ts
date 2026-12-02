@@ -80,7 +80,7 @@ export const level04: Level = {
     },
     {
       title: 'Trade',
-      text: 'Every 75 seconds a trade convoy leaves the headquarters for the border in the west and comes back with aid. Its cargo is worth more for every wheat field and gas site you hold. Earn 150 from trade; a fire group on Escort trucks keeps the convoys alive.',
+      text: 'Every 75 seconds a trade convoy leaves the headquarters for the border in the west and comes back with aid. Its cargo is worth more for every wheat field and gas site you hold. Earn 150 from trade; a squad told to follow a convoy (right-click the truck) keeps it alive.',
       done: g => g.tradeTotal[UA] >= 150,
     },
     {

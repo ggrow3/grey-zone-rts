@@ -13,6 +13,8 @@ import {
   MINE,
   STRUCTS,
   UPGRADES_TO,
+  KITS,
+  KIT_TYPES,
 } from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
@@ -26,6 +28,23 @@ const sel = computed(() => {
 });
 const one = computed(() => (sel.value.length === 1 ? sel.value[0] : null));
 const unitsSel = computed(() => sel.value.filter(e => e.isUnit) as Unit[]);
+/** the squads in the selection that can change kit, and the kit each carries */
+const kitSquads = computed(() => unitsSel.value.filter(u => KIT_TYPES.has(u.type)));
+const kitKeys = Object.keys(KITS) as (keyof typeof KITS)[];
+const kitTitle = (k: keyof typeof KITS) => {
+  const need = KITS[k].research;
+  const locked = need && !g().upgrades[props.ctl.team][need];
+  return (
+    KITS[k].blurb +
+    (KITS[k].cost ? ' ' + KITS[k].cost + ' funds a squad, ' + KITS[k].time + ' s.' : '') +
+    ' Within 300 of the headquarters or a barracks.' +
+    (locked ? ' Needs research (T).' : '')
+  );
+};
+const kitLocked = (k: keyof typeof KITS) => {
+  const need = KITS[k].research;
+  return !!need && !g().upgrades[props.ctl.team][need];
+};
 /** the postures on offer, one row per kind of unit in the selection */
 const modeGroups = computed(() => {
   const groups = new Map<string, { defs: ModeDef[]; units: Unit[]; label: string }>();
@@ -426,6 +445,19 @@ function structRows(e: Struct): [string, string][] {
         >
           Patrol (X)
         </button>
+        <div v-if="kitSquads.length" class="forms" title="A squad's weapons">
+          <button
+            v-for="k in kitKeys"
+            :key="k"
+            type="button"
+            :class="{ on: kitSquads.every(u => (u.kit || 'rifle') === k) }"
+            :disabled="kitLocked(k)"
+            :title="kitTitle(k)"
+            @click="ctl.rearm(k)"
+          >
+            {{ KITS[k].label }}{{ KITS[k].cost ? ' ' + KITS[k].cost : '' }}
+          </button>
+        </div>
         <button
           v-if="(one as Unit).def.troop"
           type="button"
@@ -518,6 +550,19 @@ function structRows(e: Struct): [string, string][] {
       <div v-if="unitsSel.some(u => u.def.operator)" class="forms">
         <button type="button" @click="ctl.setOps(1)">+ operator (O)</button
         ><button type="button" @click="ctl.setOps(-1)">− operator</button>
+      </div>
+      <div v-if="kitSquads.length" class="forms" title="A squad's weapons">
+        <button
+          v-for="k in kitKeys"
+          :key="k"
+          type="button"
+          :class="{ on: kitSquads.every(u => (u.kit || 'rifle') === k) }"
+          :disabled="kitLocked(k)"
+          :title="kitTitle(k)"
+          @click="ctl.rearm(k)"
+        >
+          {{ KITS[k].label }}{{ KITS[k].cost ? ' ' + KITS[k].cost : '' }}
+        </button>
       </div>
       <button
         v-if="unitsSel.some(u => u.def.troop)"

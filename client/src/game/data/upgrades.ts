@@ -85,7 +85,7 @@ export const UPGRADES: Record<string, UpgradeDef> = {
   },
   aaRange: {
     label: 'Radar-cued gunnery',
-    desc: 'Fire groups, air defense, and IFV autocannons reach 40 farther against drones',
+    desc: 'Air-defence squads, air defense vehicles, and IFV autocannons reach 40 farther against drones',
     cost: 900,
     branch: 'Air defense',
     tier: 1,
@@ -134,6 +134,20 @@ export const UPGRADES: Record<string, UpgradeDef> = {
     desc: 'Recruits arrive twice as fast',
     cost: 900,
     branch: 'People',
+    tier: 1,
+  },
+  atKits: {
+    label: 'Anti-tank kits',
+    desc: 'Squads near a barracks or the headquarters can take guided anti-tank missiles (120 a squad): they kill vehicles and crack buildings, and do little to troops',
+    cost: 700,
+    branch: 'Infantry',
+    tier: 1,
+  },
+  aaKits: {
+    label: 'Air-defence kits',
+    desc: 'Squads near a barracks or the headquarters can take machine guns and shoulder-fired missiles (100 a squad): they shoot down low drones',
+    cost: 600,
+    branch: 'Infantry',
     tier: 1,
   },
   medevac: {
@@ -186,7 +200,7 @@ export const UPGRADES: Record<string, UpgradeDef> = {
   },
   launchRail: {
     label: 'Launch rails',
-    desc: 'The drone works builds fixed-wing aircraft: the Shark spotter and Liutyi for Ukraine, the Orlan spotter, Lancet, and Molniya for Russia',
+    desc: 'The drone works builds fixed-wing strike drones (the Liutyi for Ukraine, the Lancet for Russia), and recon drones fly long range: they see 450 and fly 1100 from their squad',
     cost: 600,
     branch: 'Aircraft',
     tier: 1,
@@ -211,7 +225,17 @@ export const UPGRADES: Record<string, UpgradeDef> = {
 };
 
 /** the columns of the research tree, left to right */
-export const TECH_BRANCHES = ['Drones', 'Aircraft', 'Airframes', 'Links', 'Air defense', 'Ground', 'People', 'Economy'];
+export const TECH_BRANCHES = [
+  'Drones',
+  'Aircraft',
+  'Airframes',
+  'Links',
+  'Air defense',
+  'Ground',
+  'Infantry',
+  'People',
+  'Economy',
+];
 
 export function upgLabel(team: number, k: string): string {
   const u = UPGRADES[k];

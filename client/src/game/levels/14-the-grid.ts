@@ -6,7 +6,7 @@ import {
   bombarding,
   holdFor,
   hqOf,
-  inMode,
+  escortingTruck,
   mark,
   own,
   squads,
@@ -109,8 +109,8 @@ export const level14: Level = {
     },
     {
       title: 'Escort the trucks',
-      text: "Your pump at Korenevo and the metering station send oil trucks to Rylsk, and Sumy's FPVs want them. Set a mobile fire group to Escort trucks (R): it shadows the nearest truck with its guns up.",
-      done: inMode(RU, 'fireGroup', 'escort'),
+      text: "Your pump at Korenevo and the metering station send oil trucks to Rylsk, and Sumy's FPVs want them. Select one of your air-defence squads and right-click an oil truck: it follows the truck with its guns up.",
+      done: escortingTruck(RU),
     },
     {
       title: 'Mercenaries, paid',

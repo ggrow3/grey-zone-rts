@@ -54,7 +54,7 @@ export const STRUCTS: Record<string, StructDef> = {
     cost: 500,
     time: 12,
     vision: 180,
-    produces: ['infantry', 'fireGroup', 'moto', 'merc', 'dprk'],
+    produces: ['infantry', 'moto', 'merc', 'dprk'],
     demand: 5,
   },
   droneWorks: {
@@ -64,7 +64,7 @@ export const STRUCTS: Record<string, StructDef> = {
     cost: 700,
     time: 14,
     vision: 180,
-    produces: ['fpv', 'fiberFpv', 'mavic', 'interceptor', 'bomber', 'fwRecon', 'liutyi', 'lancet', 'molniya'],
+    produces: ['fpv', 'fiberFpv', 'mavic', 'interceptor', 'bomber', 'liutyi', 'lancet'],
     demand: 10,
   },
   armorPlant: {
@@ -293,9 +293,9 @@ export function structPoints(d: StructDef): number {
 export const BUILDING_NOTES: Record<string, string> = {
   hq: 'Lose it and the game ends. Rally point for trucks and convoys. Squads recover morale near it.',
   barracks:
-    'Troops: infantry, fire groups, motorcycle groups, foreign fighters, and for Russia North Koreans. Slow to build.',
+    'Troops: infantry, motorcycle groups, foreign fighters, and for Russia North Koreans. A squad standing near a barracks or the headquarters can change its kit to anti-tank or air defence.',
   droneWorks:
-    'Quadcopters in a fraction of a second each, as many as you can pay for and fly. With Launch rails researched it also builds the fixed-wing aircraft: the Shark spotter and Liutyi for Ukraine, the Orlan spotter, Lancet, and Molniya for Russia.',
+    'Quadcopters in a fraction of a second each, as many as you can pay for and fly. With Launch rails researched it also builds the fixed-wing strike drones: the Liutyi for Ukraine, the Lancet for Russia.',
   armorPlant:
     'Tanks, IFVs, mobile air defense, jammers, and for Ukraine assault robots and relay carriers. Vehicles need fuel from the gas supply.',
   artyDepot: 'Howitzers and rocket launchers. Fuel users too.',

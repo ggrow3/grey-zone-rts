@@ -392,6 +392,10 @@ export const SMOKE = { r: 110, life: 30, seenWithin: 60, sightMul: 0.4 };
 /** how near a squad must come to board, and the share of its full health it loses when its vehicle is destroyed */
 export const TRANSPORT = { reach: 16, spillLoss: 0.4 };
 
+// ---- recon
+/** a recon drone of a side with Launch rails flies long range: it sees this far, and this much farther from its squad */
+export const LONG_RECON = { vision: 450, link: 450 };
+
 // ---- standing orders
 /** follow and guard: how close a unit keeps to what it follows, and how far it may go after an enemy before turning back */
 export const ESCORT = { keep: 60, leash: 220 };

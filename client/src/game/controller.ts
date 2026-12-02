@@ -1,5 +1,17 @@
 // Player input: camera, selection, hotkeys, and turning clicks into simulation commands.
-import { UNITS, STRUCTS, HOTKEYS, drawR, MODE_SET_OF, MODE_SETS, POI_KINDS, buildMeta, UPGRADES_TO } from './data';
+import {
+  UNITS,
+  STRUCTS,
+  HOTKEYS,
+  drawR,
+  MODE_SET_OF,
+  MODE_SETS,
+  POI_KINDS,
+  buildMeta,
+  UPGRADES_TO,
+  KIT_TYPES,
+} from './data';
+import type { Kit } from './data';
 import type { FormationType } from './data';
 import { W, H } from './map';
 import { clamp, dist } from './dmath';
@@ -777,6 +789,12 @@ export class Controller {
       for (const s of g.structs)
         if (s.team === PL && !s.dead && !s.def.trench && !s.def.mine && dist(s, { x, y }) <= s.r) best = s;
     return best;
+  }
+  /** the selected squads change kit (near the headquarters or a barracks) */
+  rearm(kit: Kit) {
+    const squads = this.selUnits().filter(u => KIT_TYPES.has(u.type));
+    if (!squads.length) return this.onMessage('Select squads first');
+    this.submit({ kind: 'kit', ids: this.ids(squads), kit });
   }
   /** V: a selected squad on a river bank puts a pontoon bridge across */
   buildPontoon() {

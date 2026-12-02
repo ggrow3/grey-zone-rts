@@ -12,6 +12,7 @@ import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
 import { ride } from './transport';
 import { finishLaying } from './mines';
 import { finishPontoon } from './commands';
+import { finishRearm } from './kits';
 import {
   acquireFor,
   acquirePreferred,
@@ -222,6 +223,10 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       u.digT = undefined;
       finishLaying(g, u, u.x, u.y);
       u.order = IDLE();
+    } else if (u.digT <= 0 && u.order.kit) {
+      u.digT = undefined;
+      finishRearm(g, u, u.order.kit);
+      u.order = IDLE();
     } else if (u.digT <= 0 && u.order.bridge) {
       u.digT = undefined;
       finishPontoon(g, u, u.order.bridge);
@@ -344,20 +349,6 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     const lead = escortPull(u, ESCORT_KEEP);
     if (lead) moveToward(g, u, lead.x, lead.y, dt);
     else if (mode === 'guard' && u.post && dist(u, u.post) > 30) moveToward(g, u, u.post.x, u.post.y, dt);
-    else if (mode === 'escort') {
-      // a fire group on escort shadows the nearest friendly truck
-      let tr: Unit | null = null,
-        bd = 700;
-      for (const o of g.units) {
-        if (o.dead || o.team !== u.team || o.type !== 'truck') continue;
-        const dd = dist(o, u);
-        if (dd < bd) {
-          bd = dd;
-          tr = o;
-        }
-      }
-      if (tr && bd > 34) moveToward(g, u, tr.x, tr.y, dt);
-    }
   }
 
   if (tgt && d.dmg > 0 && u.cool <= 0 && hasAmmo(g, u) && !(d.indirect && u.netBlocked)) {

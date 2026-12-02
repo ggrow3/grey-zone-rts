@@ -1,6 +1,6 @@
 import { UA } from '../data';
 import type { Level } from './types';
-import { at, hqOf, inMode, ring, structsNear, town, townOwned, townsHeld, unitsNear } from './helpers';
+import { at, hqOf, ring, structsNear, town, townOwned, townsHeld, unitsNear, escortingTruck } from './helpers';
 
 export const level01: Level = {
   id: 'boots',
@@ -93,8 +93,8 @@ export const level01: Level = {
     },
     {
       title: 'Escort the trucks',
-      text: 'Supply trucks now drive from Kharkiv to both towns, and drones love trucks. Select a mobile fire group (the machine-gun pickups by the headquarters) and press R, or click Escort trucks in the panel: it shadows the nearest truck with its guns up.',
-      done: inMode(UA, 'fireGroup', 'escort'),
+      text: 'Supply trucks now drive from Kharkiv to both towns, and drones love trucks. Select one of the air-defence squads by the headquarters (they carry machine guns and shoulder-fired missiles) and right-click a supply truck: it follows the truck with its guns up.',
+      done: escortingTruck(UA),
       marker: g => ring({ x: hqOf(g, UA).x + 60, y: hqOf(g, UA).y - 260 }, 90),
     },
     {

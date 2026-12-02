@@ -1,10 +1,12 @@
 // The computer opponent. Team-parametric; uses the game's seeded RNG so it is deterministic.
-import { UA, RU, UNITS, STRUCTS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD } from './data';
+import { UA, RU, UNITS, STRUCTS, UPGRADES, FUEL_USERS, DIG_TIME, FOOD, KITS, KIT_TYPES } from './data';
+import type { Kit } from './data';
 import { dist } from './dmath';
 import type { Game } from './sim';
 import { MOVE, ATTACK } from './sim';
 import { planRoute } from './sim/movement';
 import { embark, freeSeats } from './sim/transport';
+import { canRearmAt } from './sim/kits';
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
@@ -50,10 +52,10 @@ function rollTraits(g: Game): BotTraits {
 
 /** what each doctrine buys more of */
 const DOCTRINE: Record<BotTraits['doctrine'], Record<string, number>> = {
-  guns: { howitzer: 1.8, mlrs: 1.8, fwRecon: 1.6, mavic: 1.3 },
-  air: { fpv: 1.5, fiberFpv: 1.6, bomber: 1.6, interceptor: 1.3, lancet: 1.4, molniya: 1.4, liutyi: 1.4 },
+  guns: { howitzer: 1.8, mlrs: 1.8, mavic: 1.5 },
+  air: { fpv: 1.5, fiberFpv: 1.6, bomber: 1.6, interceptor: 1.3, lancet: 1.4, liutyi: 1.4 },
   armor: { tank: 2, ifv: 1.8, ugv: 1.6 },
-  infantry: { infantry: 1.4, merc: 1.5, dprk: 1.5, moto: 1.5, fireGroup: 1.3 },
+  infantry: { infantry: 1.5, merc: 1.5, dprk: 1.5, moto: 1.5 },
   ew: { jammer: 1.8, aa: 1.6, interceptor: 1.5, relay: 1.4 },
 };
 
@@ -368,6 +370,35 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   }
   // attack drones ride with the squads: idle ones stow between sorties, and a squad launches its load
   // when it meets the enemy or comes under fire
+  // kits: anti-tank squads against armor, air-defence squads against a drone-heavy enemy
+  bot.kitT = (bot.kitT === undefined ? 60 : bot.kitT) - dt;
+  if (bot.kitT <= 0) {
+    bot.kitT = 20;
+    const seenE = g.units.filter(e => e.team === E && !e.dead && e.seenBy[T]);
+    const eArmorN = seenE.filter(e => !e.def.air && !e.def.troop && !e.def.auto && e.def.hp >= 200).length,
+      eAirN = seenE.filter(e => e.def.air).length;
+    const mine = g.units.filter(u => u.team === T && !u.dead && KIT_TYPES.has(u.type) && !u.aboard);
+    const nAT = mine.filter(u => u.kit === 'at').length,
+      nAA = mine.filter(u => u.kit === 'aa').length;
+    const want: [Kit, boolean][] = [
+      ['aa', eAirN >= 4 && nAA < 2 + Math.floor(eAirN / 4)],
+      ['at', eArmorN >= 2 && nAT < 1 + eArmorN],
+    ];
+    for (const [kit, needed] of want) {
+      if (!needed) continue;
+      const research = KITS[kit].research!;
+      if (!g.upgrades[T][research]) {
+        if (g.funds[T] >= UPGRADES[research].cost + 300) g.apply(T, { kind: 'upgrade', key: research });
+        continue;
+      }
+      if (g.funds[T] < KITS[kit].cost + 200) continue;
+      const sq = mine.find(u => (u.kit || 'rifle') === 'rifle' && u.order.kind === 'idle' && canRearmAt(g, u));
+      if (sq) {
+        g.apply(T, { kind: 'kit', ids: [sq.id], kit });
+        break;
+      }
+    }
+  }
   // a minefield on the road in front of a town it holds, laid by a bomber drone that has nothing else to do
   bot.mineT = (bot.mineT === undefined ? 120 : bot.mineT) - dt;
   if (bot.mineT <= 0 && !g.botPassive) {
@@ -612,10 +643,7 @@ function botSpend(g: Game, bot: Bot) {
       ],
       ['moto', t > 45 ? 3 : 0],
       ['infantry', slots < 2 ? 6 : 2],
-      // fire groups against a drone-heavy enemy
-      ['fireGroup', (t > 60 ? 2 : 0) + (eAir >= 4 ? 1.5 : 0)],
       ['mavic', ((recon < 3 ? 1 : 0) + spotter) * hasOp],
-      ['fwRecon', ((recon < 3 && t > 90 ? 0.7 : 0) + spotter) * hasOp],
       // interceptors and air defense scale with the enemy's air
       ['interceptor', ((t > 120 ? 1 : 0) + Math.min(3, eAir / 3) - (myInt > eAir ? 1 : 0)) * hasOp],
       ['aa', (t > 90 ? 1.2 : 0.7) + (eAir >= 6 && myAA < 4 ? 1.5 : 0) + (eHeavyAir >= 1 ? 1 : 0)],
@@ -632,7 +660,6 @@ function botSpend(g: Game, bot: Bot) {
       ['merc', t > 150 && g.typeCount(T, 'merc') < UNITS.merc.cap! && g.funds[T] > 400 ? (slots < 2 ? 3 : 1) : 0],
       // Lancets hunt guns, air defense, and jammers; Liutyis go for the grid and the refinery
       ['lancet', ((T === RU && t > 120 ? 1 : 0) + (T === RU && (eGuns >= 1 || eAA >= 2 || eJam >= 1) ? 2 : 0)) * hasOp],
-      ['molniya', (T === RU && t > 180 ? 1.2 : 0) * hasOp],
       ['liutyi', (T === UA && t > 300 ? 0.6 : 0) + (T === UA && t > 300 && eGrid ? 1 : 0)],
       // jammers against a drone-heavy enemy
       ['jammer', (t > 120 ? 1 : 0) + (eAir >= 6 && myJam < 2 ? 1.5 : 0)],
@@ -709,7 +736,7 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
     if (u.def.dmg > 0 || u.def.kamikaze) u.order.amove = true;
     u.target = null;
     planRoute(g, u, u.order.x, u.order.y);
-    if (u.def.troop && u.type !== 'fireGroup') u.mode = badLight ? 'creep' : 'march';
+    if (u.def.troop) u.mode = badLight ? 'creep' : 'march';
   }
   // one howitzer in range lays smoke short of the objective, on the column's side of it
   const gun = g.units.find(

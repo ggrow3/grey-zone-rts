@@ -26,6 +26,9 @@ import {
   BRIDGE,
   BUILDABLE,
   UPGRADES_TO,
+  KITS,
+  KIT_TYPES,
+  KIT_NEAR,
 } from '../data';
 import { W, H, H_LAND } from '../map';
 import { hyp, dist, clamp, datan2 } from '../dmath';
@@ -34,6 +37,7 @@ import { heldByOther, releaseSeat, claim, poiTarget, setPoi, clearPoi } from './
 import { endStanding, nextPatrol } from './standing';
 import { canBoard, freeSeats, ridersOf, disembark } from './transport';
 import { layError } from './mines';
+import { canRearmAt, kitLocked, kitOf } from './kits';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
 import { scheduleStrike, spawnShaheds } from './strikes';
@@ -95,6 +99,8 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return layMines(g, team, cmd);
     case 'pontoon':
       return buildPontoon(g, team, cmd);
+    case 'kit':
+      return changeKit(g, team, cmd);
     case 'improve':
       return improveBuilding(g, team, cmd);
     case 'smoke':
@@ -511,6 +517,34 @@ function layMines(g: Game, team: number, cmd: Cmd<'mine'>) {
     n++;
   }
   g.notify(team, n ? plural(n, 'minefield') + ' being laid' : why);
+}
+
+/** squads near their headquarters or a barracks change kit: a short wait, paid for when it is done */
+function changeKit(g: Game, team: number, cmd: Cmd<'kit'>) {
+  const kit = cmd.kit;
+  if (!KITS[kit]) return;
+  const locked = kitLocked(g, team, kit);
+  if (locked) return g.notify(team, locked);
+  const squads = ownUnits(g, team, cmd.ids).filter(u => KIT_TYPES.has(u.type) && !u.shaken && kitOf(u) !== kit);
+  if (!squads.length) return g.notify(team, 'No squad to change: select squads that do not carry that kit');
+  let n = 0;
+  for (const u of squads) {
+    if (!canRearmAt(g, u)) continue;
+    endStanding([u]);
+    u.waypoints = undefined;
+    u.order = { kind: 'dig', x: u.x, y: u.y, target: null, kit };
+    u.target = null;
+    u.path = null;
+    u.digT = KITS[kit].time;
+    if (g.seat >= 0) u.by = g.seat;
+    n++;
+  }
+  g.notify(
+    team,
+    n
+      ? plural(n, 'squad') + ' changing to ' + KITS[kit].label.toLowerCase() + ': ' + KITS[kit].time + ' seconds'
+      : 'A squad changes kit within ' + KIT_NEAR + ' of the headquarters or a barracks'
+  );
 }
 
 /** V: a squad on a river bank puts a pontoon bridge across; it is paid for when the work is done */

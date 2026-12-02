@@ -12,13 +12,13 @@ export const level08: Level = {
   passiveUntil: 4,
   noGeransUntil: Infinity,
   blurb:
-    'It is night. Put an Orlan over Kharkiv, launch a Geran wave with decoys at the substation, follow up with Molniya fixed-wing drones, creep the infantry across the dark fields, lay an FPV ambush on the highway, and hold on when Ukraine answers at dawn.',
+    'It is night. Put a long-range Mavic over Kharkiv, launch a Geran wave with decoys at the substation, follow up with Lancets, creep the infantry across the dark fields, lay an FPV ambush on the highway, and hold on when Ukraine answers at dawn.',
   concepts: [
     'Night and vision',
-    'Orlan-10 spotting',
+    'Long-range recon',
     'Geran waves and decoys',
     'The substation',
-    'Molniya',
+    'Lancets',
     'Creeping in the dark',
     'FPV ambushes',
     'Hunting trucks',
@@ -26,16 +26,16 @@ export const level08: Level = {
     'Enemy doctrines',
   ],
   briefing: [
-    'Night over Kharkiv. Their air-defense battery has moved east; what stands between you and the city grid tonight is a handful of fire groups and one Sting.',
-    'Put an Orlan over the city first. It flies above the machine guns, and it sees everything. Ground units see 60% as far in the dark, which is why the dark is when the infantry moves.',
+    'Night over Kharkiv. Their air-defense battery has moved east; what stands between you and the city grid tonight is a handful of air-defence squads and one Sting.',
+    'Put a Mavic over the city first. With Launch rails it flies long range, above the machine guns, and it sees everything. Ground units see 60% as far in the dark, which is why the dark is when the infantry moves.',
     'The Geran wave costs six hundred and the crews need ninety seconds to reload: three drones and four decoys, the first two aimed at the substation. Kill the grid and their drones stop charging.',
-    'Then send the Molniyas south to hunt over the gas wells, creep the squads up the highway, and be ready. Kharkiv answers at dawn.',
+    'Then send the Lancets south to hunt over the gas wells, creep the squads up the highway, and be ready. Kharkiv answers at dawn.',
     'Intelligence: every enemy commander rolls a doctrine when the game starts, guns, air, armor, infantry, or electronic warfare, and a temperament, patient or hasty. Read its first purchases and its first sortie and answer them; no two games play the same.',
   ],
   shots: g => [hqOf(g, RU), hqOf(g, UA), substation(g, 0) || hqOf(g, UA), at(g, 'Gas wells')],
   sideNote:
     'Russia: Geran waves are a 600-fund command with a 90 s reload. The bot gets them free; a human pays but chooses the moment.',
-  // Ukraine's air-defense battery is away tonight: fire groups and a Sting are what stand between the wave and the grid
+  // Ukraine's air-defense battery is away tonight: air-defence squads and a Sting are what stand between the wave and the grid
   scenario: g => {
     g.funds[RU] = 1500;
     g.grant(RU, 'launchRail');
@@ -46,8 +46,8 @@ export const level08: Level = {
   objectives: [
     {
       title: 'High eye',
-      text: 'Queue an Orlan-10 at the drone works (H) and fly it over Kharkiv. It flies above machine guns; only air defense and Stings reach it. At night every drone sees 85% as far, and ground units 60%.',
-      done: g => g.units.some(u => u.team === RU && u.type === 'fwRecon' && !u.dead && dist(u, hqOf(g, UA)) < 600),
+      text: 'Queue a Mavic at the drone works (C) and fly it over Kharkiv. Launch rails let it fly long range: it sees 450 and flies 1100 from its squad, above the machine guns; only air defense and Stings reach it. At night every drone sees 85% as far, and ground units 60%.',
+      done: g => g.units.some(u => u.team === RU && u.type === 'mavic' && !u.dead && dist(u, hqOf(g, UA)) < 600),
       marker: g => ring(hqOf(g, UA), 300),
     },
     {
@@ -65,10 +65,10 @@ export const level08: Level = {
       },
     },
     {
-      title: 'Molniya',
-      text: 'Queue two Molniya fixed-wing FPVs at the drone works (U): 60 funds, 500 hunting radius, nets cannot catch them. They hunt on their own within 500: send them over the Ukrainian gas wells south of Kharkiv, where the oil trucks drive. Between the Molniyas and the waves, destroy two Ukrainian units or buildings, or keep the pressure on with a third wave.',
+      title: 'Lancets',
+      text: 'Queue two Lancets at the drone works (H): 120 funds, a 240-damage warhead, and they hunt on their own. Send them over the Ukrainian gas wells south of Kharkiv, where the oil trucks drive. Between the Lancets and the waves, destroy two Ukrainian units or buildings, or keep the pressure on with a third wave.',
       done: g =>
-        g.typeCount(RU, 'molniya') >= 2 &&
+        g.typeCount(RU, 'lancet') >= 2 &&
         (g.stats.kills[RU] + g.stats.structsKilled[RU] >= 2 || g.stats.waves[RU] >= 3),
       marker: g => ring(at(g, 'Gas wells'), 120),
     },
@@ -89,7 +89,7 @@ export const level08: Level = {
     },
     {
       title: 'Ride out the answer',
-      text: 'Dawn is coming and Ukraine with it. Hold your headquarters for two minutes: a fire group and a Yolka over the fuel depot, air defense by the drone works.',
+      text: 'Dawn is coming and Ukraine with it. Hold your headquarters for two minutes: an air-defence squad and a Yolka over the fuel depot, air defense by the drone works.',
       onStart: mark('shahed:8'),
       done: holdFor('shahed:8', 120, g => !!g.hq(RU)),
       marker: own('hq', RU),

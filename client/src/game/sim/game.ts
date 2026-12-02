@@ -22,6 +22,7 @@ import {
   SITE_BOOST,
   SMOKE,
   BRIDGE,
+  LONG_RECON,
   TOWN_BUILD_RADIUS,
   BUILD_RADIUS,
   AUTO_SMALL,
@@ -892,7 +893,16 @@ export class Game {
     return n;
   }
   linkRange(u: Unit): number {
-    return (u.def.link || 650) + (this.upgrades[u.team].auto1 ? 150 : 0) + (this.upgrades[u.team].relay ? 250 : 0);
+    return (
+      (u.def.link || 650) +
+      (this.upgrades[u.team].auto1 ? 150 : 0) +
+      (this.upgrades[u.team].relay ? 250 : 0) +
+      (this.longRecon(u) ? LONG_RECON.link : 0)
+    );
+  }
+  /** a recon drone of a side with Launch rails: it sees farther and flies farther from its squad */
+  longRecon(u: Unit): boolean {
+    return !!u.def.recon && !!u.def.air && !!this.upgrades[u.team].launchRail;
   }
   /** a relay carrier of this team covers the point */
   relayNear(team: number, p: Pt): boolean {
@@ -1095,7 +1105,7 @@ export class Game {
   visionR(u: Unit): number {
     const low = u.def.highAlt && !this.isHigh(u) && !u.landed && !u.grounded;
     return (
-      u.def.vision *
+      (this.longRecon(u) ? Math.max(u.def.vision, LONG_RECON.vision) : u.def.vision) *
       this.visMul(u.team) *
       (u.def.air && this.upgrades[u.team].nightOps ? 1.3 : 1) *
       this.visionMul(u) *

@@ -229,29 +229,6 @@ export const UNITS: Record<string, UnitDef> = {
     blurb:
       'Foreign fighters: experienced, fast, and well armed, but they fight for pay and for a winning side. Each squad costs 2 funds a second in wages; miss the pay or start losing towns and morale drops, below 30% they stop taking orders and fall back, at 0% they leave.',
   },
-  fireGroup: {
-    label: ['Mobile fire group', 'Mobile fire group'],
-    shape: 'gun',
-    r: 7,
-    factory: 'barracks',
-    cost: 140,
-    crew: 3,
-    time: 10,
-    hp: 60,
-    speed: 40,
-    roadMul: 1.5,
-    lowAlt: true,
-    vision: 200,
-    range: 130,
-    dmg: 16,
-    rof: 0.35,
-    targets: ['air'],
-    vsAirSmall: 1.35,
-    vsAirLarge: 0.5,
-    troop: true,
-    blurb:
-      'Machine guns and shotguns on a pickup. Shoots down drones and nothing else. Park them over trucks and towns.',
-  },
   moto: {
     label: ['Motorcycle assault group', 'Motorcycle assault group'],
     shape: 'moto',
@@ -448,33 +425,6 @@ export const UNITS: Record<string, UnitDef> = {
   },
 
   // ------------------------------------------------------------ Fixed-wing aircraft: the drone works builds them once Launch rails are researched
-  fwRecon: {
-    label: ['Shark recon plane', 'Orlan-10 recon plane'],
-    shape: 'plane',
-    r: 8,
-    factory: 'droneWorks',
-    cost: 150,
-    crew: 0,
-    time: 1,
-    hp: 90,
-    speed: 165,
-    evade: 0.65,
-    air: true,
-    highAlt: true,
-    large: true,
-    vision: 520,
-    recon: true,
-    dmg: 0,
-    operated: true,
-    link: 1400,
-    endurance: 600,
-    recharge: 60,
-    fuelDrone: true,
-    fixedWing: true,
-    jammable: true,
-    blurb:
-      'Fixed-wing spotter. Flies too high for machine guns, and high and small enough to dodge two thirds of what air defense and interceptors send up. Its vision is what makes the artillery accurate.',
-  },
   liutyi: {
     label: ['Liutyi strike drone (An-196)', 'Liutyi strike drone'],
     side: 0,
@@ -534,35 +484,6 @@ export const UNITS: Record<string, UnitDef> = {
     jammable: true,
     blurb:
       "Russia's counter-battery and air-defense killer: it loiters until a howitzer, jammer, or launcher shows itself, then dives. Nets do not catch it.",
-  },
-  molniya: {
-    label: ['Molniya fixed-wing FPV', 'Molniya fixed-wing FPV'],
-    side: 1,
-    shape: 'plane',
-    r: 7,
-    factory: 'droneWorks',
-    cost: 60,
-    crew: 0,
-    time: 0.4,
-    hp: 55,
-    speed: 150,
-    evade: 0.3,
-    air: true,
-    vision: 160,
-    dmg: 190,
-    splash: 34,
-    kamikaze: true,
-    acquire: 500,
-    targets: ['inf', 'veh', 'struct'],
-    operated: true,
-    link: 1400,
-    endurance: 200,
-    recharge: 60,
-    electric: true,
-    fixedWing: true,
-    jammable: true,
-    blurb:
-      'Plywood-and-foam fixed-wing drone with a few kilos of explosive and 40 km of reach. Cheap, jammable, not caught by nets.',
   },
 
   // ------------------------------------------------------------ Vehicles: built at the armor plant, run on fuel
@@ -913,7 +834,78 @@ export const UNITS: Record<string, UnitDef> = {
 };
 
 /** units that draw on the fuel supply (gas sites and the pipeline) */
-export const FUEL_USERS = new Set(['tank', 'ifv', 'aa', 'jammer', 'howitzer', 'mlrs', 'moto', 'liutyi', 'fwRecon']);
+export const FUEL_USERS = new Set(['tank', 'ifv', 'aa', 'jammer', 'howitzer', 'mlrs', 'moto', 'liutyi']);
+
+// ---- weapon kits for squads
+/** what a squad carries: rifles, anti-tank missiles, or air defence (machine guns and shoulder-fired missiles) */
+export type Kit = 'rifle' | 'at' | 'aa';
+/** the squad types that can change kit */
+export const KIT_TYPES = new Set(['infantry', 'merc', 'dprk', 'defector']);
+/** how near its headquarters or a barracks a squad must stand to change kit */
+export const KIT_NEAR = 300;
+export const KITS: Record<
+  Kit,
+  { label: string; cost: number; time: number; research?: string; blurb: string; weapon: Partial<UnitDef> }
+> = {
+  rifle: {
+    label: 'Rifles',
+    cost: 0,
+    time: 6,
+    blurb: 'Holds ground and kills infantry. Barely scratches armor or buildings.',
+    weapon: {},
+  },
+  at: {
+    label: 'Anti-tank',
+    cost: 120,
+    time: 10,
+    research: 'atKits',
+    blurb: 'Guided missiles: kills vehicles and cracks buildings from 160, slowly. Weak against troops.',
+    weapon: {
+      range: 160,
+      dmg: 34,
+      rof: 3,
+      targets: ['inf', 'veh', 'struct'],
+      vsInf: 0.3,
+      vsVehicle: 2.4,
+      vsStruct: 1.2,
+    },
+  },
+  aa: {
+    label: 'Air defence',
+    cost: 100,
+    time: 10,
+    research: 'aaKits',
+    blurb:
+      'Machine guns and shoulder-fired missiles: shoots down low drones within 130. Little use against troops, none against armor.',
+    weapon: {
+      lowAlt: true,
+      range: 130,
+      dmg: 16,
+      rof: 0.35,
+      targets: ['inf', 'air'],
+      vsInf: 0.25,
+      vsVehicle: 0,
+      vsStruct: 0,
+      vsAirSmall: 1.35,
+      vsAirLarge: 0.5,
+    },
+  },
+};
+const kitCache: Record<string, UnitDef> = {};
+/** a squad type's unit definition with a kit's weapons in place of its rifles */
+export function kitDef(type: string, kit: Kit): UnitDef {
+  const base = UNITS[type];
+  if (kit === 'rifle' || !KIT_TYPES.has(type)) return base;
+  const key = type + ':' + kit;
+  return (kitCache[key] ||= {
+    ...base,
+    ...KITS[kit].weapon,
+    label: [
+      base.label[0] + ' (' + KITS[kit].label.toLowerCase() + ')',
+      base.label[1] + ' (' + KITS[kit].label.toLowerCase() + ')',
+    ],
+  });
+}
 
 /** units are drawn this much larger than their simulation radius (visual only) */
 const UNIT_SCALE = 1.3;

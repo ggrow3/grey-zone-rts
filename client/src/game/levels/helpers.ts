@@ -84,3 +84,15 @@ export const holdFor =
 export const mark = (key: string) => (g: Game) => {
   startedAt[key] = g.gameTime;
 };
+
+/** some squad of the side with this kit is following one of its trucks */
+export const escortingTruck = (team: number, kit?: string) => (g: Game) =>
+  g.units.some(
+    u =>
+      u.team === team &&
+      !u.dead &&
+      (!kit || u.kit === kit) &&
+      !!u.escort &&
+      !!u.escort.isUnit &&
+      u.escort.def.auto === true
+  );

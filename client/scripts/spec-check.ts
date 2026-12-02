@@ -17,7 +17,9 @@ import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/si
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
-import { BRIDGE, BUILDABLE } from '../src/game/data';
+import { BRIDGE, BUILDABLE, kitDef } from '../src/game/data';
+import type { Kit } from '../src/game/data';
+import { setKit } from '../src/game/sim/kits';
 import { H_LAND } from '../src/game/map';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
@@ -2360,6 +2362,153 @@ check('GZ-25-R9', 'there is no EW station', () => {
   for (const map of ['kharkiv', 'sumy'])
     expect(!quiet({ map }).structs.some(s => s.type === 'ewStation'), 'a new game on ' + map + ' starts with one');
 });
+
+// ================================================================== GZ-26 infantry kits
+console.log('GZ-26 infantry kits');
+
+/** a squad standing by the headquarters, with funds to spare */
+function squadAtHome() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const a = g.spawn('infantry', UA, hq.x + 60, hq.y - hq.r - 60);
+  g.funds[UA] = 1000;
+  run(g, 0.2);
+  return { g, a, hq };
+}
+const kitIs = (u: Unit): string => u.kit || 'rifle';
+
+check('GZ-26-R1, GZ-26-R2, GZ-26-R3', 'the three kits: rifles unchanged, anti-tank and air defence weapons', () => {
+  const rifle = kitDef('infantry', 'rifle'),
+    at = kitDef('infantry', 'at'),
+    aa = kitDef('infantry', 'aa');
+  expect(rifle === UNITS.infantry, 'rifles are not the squad as it was');
+  expect(
+    at.range === 160 && at.dmg === 34 && at.rof === 3,
+    'anti-tank weapon: ' + at.range + '/' + at.dmg + '/' + at.rof
+  );
+  expect(at.vsVehicle === 2.4 && at.vsStruct === 1.2 && at.vsInf === 0.3, 'anti-tank multipliers are wrong');
+  expect(aa.range === 130 && aa.dmg === 16 && aa.rof === 0.35 && aa.lowAlt === true, 'air-defence weapon is wrong');
+  expect(
+    aa.targets!.join() === 'inf,air' && aa.vsAirSmall === 1.35 && aa.vsInf === 0.25,
+    'air-defence targets are wrong'
+  );
+  expect(
+    at.hp === UNITS.infantry.hp && aa.speed === UNITS.infantry.speed && at.troop && aa.operator,
+    'a kit changed the squad itself'
+  );
+  expect(
+    kitDef('merc', 'at').hp === UNITS.merc.hp && kitDef('moto', 'at') === UNITS.moto,
+    'kits apply to the wrong squads'
+  );
+});
+
+check(
+  'GZ-26-R4, GZ-26-R6',
+  'a kit is researched first, then put on near the headquarters after its time, and paid then',
+  () => {
+    const { g, a } = squadAtHome();
+    g.apply(UA, { kind: 'kit', ids: [a.id], kit: 'at' });
+    expect(doing(a) === 'idle' && kitIs(a) === 'rifle', 'a kit was started without research');
+    g.grant(UA, 'atKits');
+    g.apply(UA, { kind: 'kit', ids: [a.id], kit: 'at' });
+    expect(doing(a) === 'dig', 'the squad did not start changing kit');
+    const t0 = g.funds[UA];
+    let earned = 0;
+    run(g, 9, () => (earned += g.income(UA) * DT));
+    expect(kitIs(a) === 'rifle', 'the kit was on before 10 seconds');
+    run(g, 2, () => (earned += g.income(UA) * DT));
+    expect(kitIs(a) === 'at' && a.def.range === 160, 'the squad does not carry anti-tank after 11 seconds');
+    expect(near(g.funds[UA], t0 + earned - 120, 2), 'it cost ' + (t0 + earned - g.funds[UA]).toFixed(0));
+  }
+);
+
+check(
+  'GZ-26-R5, GZ-26-R7, GZ-26-R8',
+  'no kit far from home, without the funds, or for a squad the other player holds',
+  () => {
+    const { g, a, hq } = squadAtHome();
+    g.grant(UA, 'aaKits');
+    const far = g.spawn('infantry', UA, hq.x, hq.y - 700);
+    g.apply(UA, { kind: 'kit', ids: [far.id], kit: 'aa' });
+    expect(doing(far) === 'idle', 'a squad 700 from home started changing kit');
+    g.apply(UA, { kind: 'kit', ids: [a.id], kit: 'aa' });
+    g.funds[UA] = 50;
+    run(g, 0.5);
+    const hold = () => (g.funds[UA] = 50);
+    run(g, 11, hold);
+    expect(kitIs(a) === 'rifle', 'a kit was put on with 50 funds');
+    g.funds[UA] = 1000;
+    g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+    g.apply(UA, { kind: 'kit', ids: [a.id], kit: 'aa' }, 1);
+    expect(doing(a) === 'idle', 'the other player changed a held squad');
+  }
+);
+
+check(
+  'GZ-26-R2, GZ-26-R3',
+  'anti-tank squads kill tanks faster; air-defence squads hit low drones, not high ones',
+  () => {
+    const duel = (kit: Kit) => {
+      const g = quiet();
+      clearSquads(g, UA);
+      const hq = hqOf(g, UA);
+      const s = g.spawn('infantry', UA, hq.x, hq.y - 600);
+      setKit(s, kit);
+      const tank = g.spawn('tank', RU, hq.x, hq.y - 740);
+      tank.order = { kind: 'idle', x: 0, y: 0, target: null };
+      run(g, 20, () => {
+        tank.cool = 99; // the tank does not fire back
+        tank.x = hq.x;
+        tank.y = hq.y - 740;
+      });
+      return UNITS.tank.hp - tank.hp;
+    };
+    const rifleHurt = duel('rifle'),
+      atHurt = duel('at');
+    expect(atHurt > rifleHurt * 4, 'anti-tank did ' + atHurt.toFixed(0) + ' to a tank, rifles ' + rifleHurt.toFixed(0));
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    const s = g.spawn('infantry', UA, hq.x, hq.y - 600);
+    setKit(s, 'aa');
+    const high = g.spawn('mavic', RU, hq.x + 40, hq.y - 640);
+    run(g, 3);
+    expect(is(high.hp, UNITS.mavic.hp), 'the air-defence squad hit a Mavic flying high');
+    const low = g.spawn('fpv', RU, hq.x - 40, hq.y - 660);
+    low.order = { kind: 'idle', x: 0, y: 0, target: null };
+    low.mode = 'hold';
+    run(g, 6, () => {
+      low.x = hq.x - 40;
+      low.y = hq.y - 660;
+    });
+    expect(low.dead || low.hp < UNITS.fpv.hp, 'the air-defence squad did not hit a low FPV');
+  }
+);
+
+check(
+  'GZ-26-R9, GZ-26-R10',
+  'three units gone, two air-defence squads to start, and long-range recon with Launch rails',
+  () => {
+    for (const k of ['fireGroup', 'fwRecon', 'molniya']) expect(!UNITS[k], 'the unit table still has ' + k);
+    const g = quiet();
+    for (const T of [UA, RU])
+      expect(
+        is(g.units.filter(u => u.team === T && u.kit === 'aa').length, 2),
+        'side ' + T + ' does not start with two'
+      );
+    const hq = hqOf(g, UA);
+    const m = g.spawn('mavic', UA, hq.x, hq.y - 300);
+    const sight = g.visionR(m),
+      link = g.linkRange(m);
+    g.grant(UA, 'launchRail');
+    expect(
+      g.visionR(m) >= 450 * (sight / UNITS.mavic.vision) - 0.01,
+      'a Mavic with Launch rails sees ' + g.visionR(m).toFixed(0)
+    );
+    expect(is(g.linkRange(m), link + 450), 'its link is ' + g.linkRange(m) + ', was ' + link);
+  }
+);
 
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));

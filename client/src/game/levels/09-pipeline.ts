@@ -1,6 +1,7 @@
 import { UA, RU } from '../data';
 import { ATTACK } from '../sim';
 import type { Level } from './types';
+import { setKit } from '../sim/kits';
 import { at, has, holdFor, hqOf, mark, own, researched, ring, unitsNear } from './helpers';
 
 export const level09: Level = {
@@ -26,7 +27,7 @@ export const level09: Level = {
   ],
   briefing: [
     'Gas is fuel, and fuel is armor. Two wells south of the city feed two pipelines, and three pumping stations keep them flowing. Enemy FPVs are already diving at the nearest one.',
-    'Hold the pumps with fire groups and air defense. While any pump is down, the gas income stops and the vehicles run dry.',
+    'Hold the pumps with air-defence squads and air defense. While any pump is down, the gas income stops and the vehicles run dry.',
     'Then take the war to their line: the pump north-east of Belgorod is the only one they have. Two Liutyis will do it, if they fly around the city and its guns. A third can go farther still, at a refinery deep inside Russia.',
     'Cut their line, keep yours, and the armor plant can turn out tanks and robots. Slava Ukraini, commander.',
     'Intelligence: while your plant and pipeline stand, the enemy spends on Liutyis and Lancets to reach them. The richer your economy, the more it invests in deep strikes; air defense over the plant is not optional.',
@@ -44,8 +45,8 @@ export const level09: Level = {
     g.grant(UA, 'launchRail');
     g.capture('Lyptsi', UA);
     const p = g.pumpSites[1];
-    g.spawn('fireGroup', UA, p.x - 40, p.y - 40);
-    g.spawn('fireGroup', UA, p.x + 40, p.y - 40);
+    setKit(g.spawn('infantry', UA, p.x - 40, p.y - 40), 'aa');
+    setKit(g.spawn('infantry', UA, p.x + 40, p.y - 40), 'aa');
     g.spawn('aa', UA, p.x, p.y - 70);
   },
   objectives: [
@@ -82,7 +83,7 @@ export const level09: Level = {
     },
     {
       title: 'Hold your own line',
-      text: 'The enemy raids pumps every 100 seconds. Keep all three of yours standing for 90 seconds: fire groups, a net, a Sting.',
+      text: 'The enemy raids pumps every 100 seconds. Keep all three of yours standing for 90 seconds: air-defence squads, a net, a Sting.',
       onStart: mark('pipeline:5'),
       done: holdFor('pipeline:5', 90, g => g.pipelineIntact(UA)),
     },

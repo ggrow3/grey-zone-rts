@@ -80,7 +80,7 @@ export const level03: Level = {
     },
     {
       title: 'Push the relay forward',
-      text: 'Drive the relay carrier north past Lyptsi and send FPVs ahead of it. Watch the pale ring: inside it the drones ignore the leash to their squad. The carrier is unarmed and drones hunt it like a truck, so keep a fire group with it.',
+      text: 'Drive the relay carrier north past Lyptsi and send FPVs ahead of it. Watch the pale ring: inside it the drones ignore the leash to their squad. The carrier is unarmed and drones hunt it like a truck, so keep an air-defence squad with it.',
       done: g => {
         const L = at(g, 'Lyptsi');
         const relay = g.units.find(u => u.team === UA && u.type === 'relay' && !u.dead && u.y < L.y + 60);

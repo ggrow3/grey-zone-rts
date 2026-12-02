@@ -90,7 +90,7 @@ const CONTROLS: [string, string][] = [
   ],
   [
     'R',
-    'cycle the posture of the selected units: hunt, hold, or ambush for FPVs; patrol or guard for interceptors; high or low for Mavics; shoot and scoot for guns; hull down for armor; creep for infantry; silent jammers, passive air defense, truck escort for fire groups',
+    'cycle the posture of the selected units: hunt, hold, or ambush for FPVs; patrol or guard for interceptors; high or low for Mavics; shoot and scoot for guns; hull down for armor; creep for infantry; silent jammers, passive air defense',
   ],
   [
     'Q, then click',
@@ -103,6 +103,10 @@ const CONTROLS: [string, string][] = [
   [
     'H',
     'minefield: a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
+  ],
+  [
+    'Kit buttons (squads)',
+    'a squad within 300 of the headquarters or a barracks changes its weapons: rifles (against troops), anti-tank missiles (against vehicles and buildings) or air defence (against low drones). Anti-tank and air-defence kits are researched first (Infantry branch) and cost 120 and 100 a squad',
   ],
   [
     'V',
@@ -341,10 +345,10 @@ const CONTROLS: [string, string][] = [
           interceptors need numbers and machine guns and air defense do the real shooting. Move squads from cover to
           cover and dig in the moment they stop. Artillery follows the same rule: a gun in a wood is hidden beyond 140,
           shows on radar for only two seconds after a shot, and takes 65% less from drones; in the open it is exposed
-          for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the Mavic, Shark, and Orlan are
-          out of reach of machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of that,
-          so expect them to keep watching. On the map, the higher a drone flies the farther its shadow falls from it,
-          and high drones drift across the ground as the camera moves.
+          for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the Mavic is out of reach of
+          machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of that, so expect them
+          to keep watching. On the map, the higher a drone flies the farther its shadow falls from it, and high drones
+          drift across the ground as the camera moves.
         </p>
         <h4>Air power and strikes from beyond the map</h4>
         <p>
@@ -404,7 +408,7 @@ const CONTROLS: [string, string][] = [
           track once one of your units has had eyes on it, so a Mavic over a snowfield reads where the enemy drove,
           until 5 cm of fresh snow fills it in. Night comes three minutes of every eight: ground units see 60%, drones
           85% (Thermal cameras remove that), radar posts see farther, and the Russian side moves. Bad weather and
-          darkness are when the enemy attacks; keep the infantry dug in and the fire groups awake.
+          darkness are when the enemy attacks; keep the infantry dug in and the air-defence squads awake.
         </p>
         <h4>Score</h4>
         <p>

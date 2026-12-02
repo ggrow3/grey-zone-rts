@@ -29,6 +29,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-23](GZ-23-minefields.md) | Minefields | 16 | 0 | 13 |
 | [GZ-24](GZ-24-bridges.md) | Bridges cut and rebuilt | 14 | 0 | 12 |
 | [GZ-25](GZ-25-ten-buildings.md) | Ten buildings | 9 | 0 | 8 |
+| [GZ-26](GZ-26-infantry-kits.md) | Infantry weapon kits, and fewer near-duplicate units | 12 | 0 | 10 |
 
 ## How a requirement is written
 

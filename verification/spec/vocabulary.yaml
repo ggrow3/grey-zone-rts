@@ -13,7 +13,7 @@ types:
   OrderResult: [OrderCarriedOut, OrderIgnored]
   Place: [Airborne, OnGround, OnSquad]
   Drone: [Fpv, FiberFpv, Mavic, Interceptor, HeavyBomber]
-  SquadKind: [Infantry, Mercenary, ForeignVolunteer, NorthKorean, FireGroup, Motorcycle]
+  SquadKind: [Infantry, Mercenary, ForeignVolunteer, NorthKorean, Motorcycle]
   Building: [Headquarters, Barracks, DroneWorks, ArmorPlant, ArtilleryDepot, RadarPost, Net, NetTunnel,
              PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, GasDerrick, GrainSilo, PontoonBridge, Minefield, Trench, Apartments, Hospital, School,
              Substation, Market]

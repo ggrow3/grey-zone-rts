@@ -91,7 +91,7 @@ function buildTitle(type: string) {
                     : type === 'radar'
                       ? 'Sees ' +
                         d.vision +
-                        ' out. Buildings do not shoot; put fire groups and mobile air defense under its coverage.'
+                        ' out. Buildings do not shoot; put air-defence squads and mobile air defense under its coverage.'
                       : d.netR
                         ? 'Catches most FPVs that fly into its ' +
                           d.netR +

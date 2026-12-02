@@ -19,7 +19,6 @@
 - {id: TABLE-operators-mercenary, source: GZ-5 operator table, condition: squadKind == Mercenary, response: fliesDrones}
 - {id: TABLE-operators-volunteer, source: GZ-5 operator table, condition: squadKind == ForeignVolunteer, response: fliesDrones}
 - {id: TABLE-operators-north-korean, source: GZ-5 operator table, condition: squadKind == NorthKorean, response: not fliesDrones}
-- {id: TABLE-operators-fire-group, source: GZ-5 operator table, condition: squadKind == FireGroup, response: not fliesDrones}
 - {id: TABLE-operators-motorcycle, source: GZ-5 operator table, condition: squadKind == Motorcycle, response: not fliesDrones}
 
 # GZ-8 durability table

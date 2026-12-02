@@ -208,6 +208,21 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
       c.restore();
     }
   }
+  // a squad's kit, when it is not rifles: AT or AA under it
+  if (u.kit && u.kit !== 'rifle') {
+    c.save();
+    c.font = '600 8px "Barlow Condensed", sans-serif';
+    c.textAlign = 'center';
+    c.textBaseline = 'top';
+    c.lineWidth = 2.5;
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(12,14,10,0.9)';
+    const tag = u.kit === 'at' ? 'AT' : 'AA';
+    c.strokeText(tag, u.x, u.y + r + 1);
+    c.fillStyle = u.kit === 'at' ? '#f0a070' : '#9fd6e8';
+    c.fillText(tag, u.x, u.y + r + 1);
+    c.restore();
+  }
   // a squad riding inside: a solid block at the other shoulder
   if (u.def.seats && u.riders) {
     c.save();

@@ -1,4 +1,4 @@
-import type { UnitDef, StructDef, FormationType } from './data';
+import type { UnitDef, StructDef, FormationType, Kit } from './data';
 
 export interface Pt {
   x: number;
@@ -19,6 +19,8 @@ export interface Order {
   mine?: boolean;
   /** working on the bank to put a pontoon bridge across the river here */
   bridge?: Pt;
+  /** changing to this kit */
+  kit?: Kit;
 }
 
 export interface Unit {
@@ -128,6 +130,8 @@ export interface Unit {
   /** a bomber drone: the point it is flying to lay a minefield at, and seconds until it can lay another */
   layAt?: Pt | null;
   layT?: number;
+  /** a squad's weapons; rifles when absent */
+  kit?: Kit;
   /** the vehicle this squad rides in, or is walking over to board */
   aboard?: Unit | null;
   boarding?: Unit | null;
@@ -423,6 +427,8 @@ export interface Bot {
   siteT?: number;
   /** minefields on the roads by its towns */
   mineT?: number;
+  /** anti-tank and air-defence kits for its squads */
+  kitT?: number;
 }
 
 /** what makes one game's bot differ from the next: rolled from the seeded generator on its first turn */
@@ -505,6 +511,8 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** squads near their headquarters or a barracks change to a kit */
+  | { kind: 'kit'; ids: number[]; kit: Kit }
   /** a squad puts a pontoon bridge across the river beside it */
   | { kind: 'pontoon'; ids: number[] }
   /** a building is upgraded in place: a generator becomes a power plant */

@@ -27,12 +27,12 @@ export const level06: Level = {
     'Shells are falling on Lyptsi. Two Russian howitzers north of Zhuravlyovka are working the town blind, and our squads are in their trenches.',
     'Our radar post catches a muzzle flash for a few seconds after every shot. Their radars are down, so they cannot do the same to you.',
     'Answer with the howitzer, blind at first, then fly the Mavic forward and watch the scatter tighten. Twelve shells, then wait for the truck.',
-    'When the guns fall silent, the Lancets come for yours. Have a Sting and a fire group with the battery before they do, and switch the air defense radar off until they are close.',
+    'When the guns fall silent, the Lancets come for yours. Have a Sting and an air-defence squad with the battery before they do, and switch the air defense radar off until they are close.',
     'Intelligence: enemy guns shell the buildings they know, the towns you hold, any trench line their drones can see, and any gun of yours their radar catches firing. Dig in where they cannot see, or the rockets come for the line.',
   ],
   shots: g => [at(g, 'Lyptsi'), at(g, 'Zhuravlyovka'), g.find(g.tags.gun) || at(g, 'Lyptsi'), at(g, 'Lyptsi')],
   sideNote:
-    'Ukraine: Russian Lancets loiter until a howitzer or air defense shows itself. Keep a Sting and a fire group with every battery.',
+    'Ukraine: Russian Lancets loiter until a howitzer or air defense shows itself. Keep a Sting and an air-defence squad with every battery.',
   scenario: g => {
     g.capture('Lyptsi', UA);
     const L = g.site('Lyptsi');
@@ -86,7 +86,7 @@ export const level06: Level = {
     },
     {
       title: 'Guard the battery',
-      text: 'Two Lancets are coming for your howitzer. Queue a Sting (V at the works), keep a fire group with the gun, and turn the air defense radar back on when they show. Shoot both down.',
+      text: 'Two Lancets are coming for your howitzer. Queue a Sting (V at the works), keep an air-defence squad with the gun, and turn the air defense radar back on when they show. Shoot both down.',
       onStart: g => {
         const Z = at(g, 'Zhuravlyovka'),
           L = at(g, 'Lyptsi');

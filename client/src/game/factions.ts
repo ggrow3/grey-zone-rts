@@ -140,7 +140,7 @@ export function factionFacts(map: WorldMap): FactionFact[] {
     },
     {
       topic: 'Starting forces',
-      ua: '5 squads, an IFV, air defense, 2 fire groups, 9 buildings',
+      ua: '5 squads, 2 air-defence squads, an IFV, air defense, 8 buildings',
       ru: 'The same',
       source: 'sim/setup.ts',
     },
