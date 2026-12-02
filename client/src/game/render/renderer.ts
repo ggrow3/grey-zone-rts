@@ -176,12 +176,12 @@ export class Renderer {
         if (!s.known[PL]) continue;
         if (!g.allKnown && !g.inVision(PL, s.x, s.y)) {
           ctx.globalAlpha = 0.5;
-          drawStruct(ctx, s);
+          drawStruct(ctx, s, now);
           ctx.globalAlpha = 1;
           continue;
         }
       }
-      drawStruct(ctx, s);
+      drawStruct(ctx, s, now);
     }
     for (const gh of g.ghosts[PL]) drawGhost(ctx, gh);
     for (const s of g.structs)
@@ -272,11 +272,28 @@ export class Renderer {
       if (e.dead) continue;
       const r = (e.isUnit ? drawR(e.def) : e.r) + 5;
       const sp = e.isUnit ? parallaxOf(e, v) : { x: e.x, y: e.y };
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.5;
+      // a faint ring and four brackets in the side's colour, turning slowly
+      const accent = e.team >= 0 ? TEAMS[e.team].stroke : '#ffffff';
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
       ctx.stroke();
+      const spin = now / 1800;
+      for (const [w, col] of [
+        [4.5, 'rgba(8,10,6,0.75)'],
+        [2.2, accent],
+      ] as [number, string][]) {
+        ctx.lineWidth = w;
+        ctx.strokeStyle = col;
+        ctx.beginPath();
+        for (let q = 0; q < 4; q++) {
+          const a0 = spin + (q * Math.PI) / 2 - 0.3;
+          ctx.moveTo(sp.x + Math.cos(a0) * (r + 2), sp.y + Math.sin(a0) * (r + 2));
+          ctx.arc(sp.x, sp.y, r + 2, a0, a0 + 0.6);
+        }
+        ctx.stroke();
+      }
       if (e.isUnit) hpBar(ctx, sp.x - 12, sp.y - r - 8, 24, e.hp / e.def.hp);
       if (e.isUnit && (e.def.ammo || e.def.bombs)) {
         const max = e.def.ammo || e.def.bombs!,

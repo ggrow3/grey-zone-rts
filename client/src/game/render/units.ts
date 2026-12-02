@@ -7,6 +7,22 @@ import { altOf, parallaxOf } from './view';
 import type { View } from './view';
 import { shapePath, shapeDetail } from './shapes';
 
+let shadowSprite: HTMLCanvasElement | null = null;
+/** a soft round shadow, made once and stretched under each unit */
+export function softShadow(): HTMLCanvasElement {
+  if (shadowSprite) return shadowSprite;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 64;
+  const c = cv.getContext('2d')!;
+  const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(0,0,0,0.6)');
+  gr.addColorStop(0.55, 'rgba(0,0,0,0.38)');
+  gr.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = gr;
+  c.fillRect(0, 0, 64, 64);
+  return (shadowSprite = cv);
+}
+
 export const SHADOW_OFF = [
   [2, 3],
   [10, 14],
@@ -97,19 +113,41 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
   c.save();
   c.translate(u.x + so[0], u.y + so[1]);
   if (alt) {
+    // a blurred blot under the drone's own outline: the higher it flies, the softer and fainter
+    c.globalAlpha = alt === 2 ? 0.35 : 0.5;
+    c.drawImage(softShadow(), -r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
     c.rotate(u.angle);
-    c.globalAlpha = alt === 2 ? 0.16 : 0.26;
+    c.globalAlpha = alt === 2 ? 0.12 : 0.2;
     c.fillStyle = '#000';
     shapePath(c, d.shape, r * (alt === 2 ? 0.85 : 1));
     c.fill();
   } else {
-    c.globalAlpha = 0.35;
-    c.fillStyle = '#000';
-    c.beginPath();
-    c.ellipse(0, 0, r * 1.15, r * 0.8, 0, 0, Math.PI * 2);
-    c.fill();
+    c.globalAlpha = 0.95;
+    c.drawImage(softShadow(), -r * 1.45, -r * 1.05, r * 2.9, r * 2.1);
   }
   c.restore();
+  // a vehicle driving off the road kicks up dust behind it
+  if (!alt && !d.troop && u.team >= 0 && u.order.kind === 'move' && !u.onRoad) {
+    const bx = -Math.cos(u.angle),
+      by = -Math.sin(u.angle);
+    c.save();
+    for (let i = 0; i < 4; i++) {
+      const ph = (now / 650 + i / 4 + u.id * 0.13) % 1,
+        dd = r + 2 + ph * 16;
+      c.globalAlpha = (1 - ph) * 0.32;
+      c.fillStyle = i % 2 ? '#8b7b5c' : '#9c8c6a';
+      c.beginPath();
+      c.arc(
+        u.x + bx * dd + Math.sin(ph * 6 + i) * 2,
+        u.y + by * dd + Math.cos(ph * 5 + i) * 2,
+        2 + ph * 5,
+        0,
+        Math.PI * 2
+      );
+      c.fill();
+    }
+    c.restore();
+  }
   const p = v ? parallaxOf(u, v) : { x: u.x, y: u.y };
   const bob = alt === 1 ? Math.sin(now / 420 + u.id) * 1.2 : alt === 2 ? Math.sin(now / 900 + u.id) * 2 : 0;
   c.save();
@@ -139,15 +177,25 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
   shapePath(c, d.shape, r);
   c.fillStyle = body;
   c.fill();
-  // top-face highlight for the lit side
+  // light from the north-west whichever way the unit faces: lit on that side, shaded on the other
   c.save();
   c.clip();
-  c.fillStyle = 'rgba(255,255,255,0.14)';
-  c.beginPath();
-  c.ellipse(-r * 0.25, -r * 0.35, r * 0.9, r * 0.5, 0, 0, Math.PI * 2);
-  c.fill();
+  const ca = Math.cos(-u.angle),
+    sa = Math.sin(-u.angle),
+    lx = (ca * -1 - sa * -1) * 0.7071,
+    ly = (sa * -1 + ca * -1) * 0.7071;
+  const lit = c.createLinearGradient(lx * r, ly * r, -lx * r, -ly * r);
+  lit.addColorStop(0, 'rgba(255,255,255,0.3)');
+  lit.addColorStop(0.5, 'rgba(255,255,255,0)');
+  lit.addColorStop(1, 'rgba(0,0,0,0.3)');
+  c.fillStyle = lit;
+  c.fillRect(-r * 1.7, -r * 1.7, r * 3.4, r * 3.4);
   c.restore();
+  // a dark rim under the team's edge, so a unit reads on any ground
   shapePath(c, d.shape, r);
+  c.lineWidth = 3.4;
+  c.strokeStyle = 'rgba(8,10,6,0.7)';
+  c.stroke();
   c.lineWidth = 1.5;
   c.strokeStyle = team.stroke;
   c.stroke();

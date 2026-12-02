@@ -399,17 +399,29 @@ function attach() {
       LocalSession,
       ReplaySession,
       voice: voice.value,
-      // to time a frame: gz.frame(n) draws n frames and returns the average milliseconds
+      // timing the drawing: gz.frame(n) is the script time of a frame (n frames, average ms); gz.fps(ms) the frames the
+      // running game really shows a second. Neither reads pixels back, which would push the canvas off the GPU
       renderer,
       frame: (n: number) => {
         const t0 = performance.now();
-        for (let i = 0; i < n; i++) {
-          renderer.render(ctx, game, controller.view, performance.now(), 0);
-          // reading a pixel back makes the browser finish drawing the frame before the clock is read
-          ctx.getImageData(0, 0, 1, 1);
-        }
+        for (let i = 0; i < n; i++) renderer.render(ctx, game, controller.view, performance.now(), 0);
         return (performance.now() - t0) / n;
       },
+      fps: (ms: number) =>
+        new Promise<{ fps: number; worst: number }>(done => {
+          const t0 = performance.now();
+          let last = t0,
+            n = 0,
+            worst = 0;
+          const step = (t: number) => {
+            n++;
+            worst = Math.max(worst, t - last);
+            last = t;
+            if (t - t0 < ms) requestAnimationFrame(step);
+            else done({ fps: Math.round((n * 1000) / (t - t0)), worst: Math.round(worst) });
+          };
+          requestAnimationFrame(step);
+        }),
     };
   level.value?.objectives[0]?.onStart?.(game);
 

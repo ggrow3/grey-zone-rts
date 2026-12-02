@@ -37,22 +37,33 @@ I can still read it at a glance.
 - **GZ-34-R7** (Ubiquitous) The page shall draw hills lit from the north-west, shaded to the south-east, with three contours.
 - **GZ-34-R8** (State-driven) While the view is zoomed in past 1.3, the page shall lay a sharp grain over the ground that moves with the map.
 
+### Units and buildings
+
+- **GZ-34-R9** (Ubiquitous) The page shall draw each unit with a soft shadow, a dark rim under its side's edge colour, and light from the north-west whichever way it faces.
+- **GZ-34-R10** (Ubiquitous) The page shall mark a selected unit or building with a faint ring and four brackets in its side's colour that turn slowly.
+- **GZ-34-R11** (Ubiquitous) The page shall draw health bars framed and split into segments.
+- **GZ-34-R12** (Ubiquitous) The page shall draw a building with a soft footprint shadow and a roof shaded from the north-west, with scaffolding while it is being built, cracks and thin smoke below two-thirds health, and flames and thick smoke below one-third.
+- **GZ-34-R13** (State-driven) While a vehicle drives off the road, the page shall draw dust behind it.
+
 ## Acceptance criteria
 
 - `npm run sim:check -- --compare` against a digest saved on main reports that the digests match (GZ-34-R1).
 - Seen in the browser, with before and after screenshots of the base, a town close up and a hill (GZ-34-R2 to
   GZ-34-R8).
-- Frame time in the browser (the frame finished by reading a pixel back, 60 frames, a 1024×531 view, 4 minutes into
-  a computer-vs-computer skirmish):
+- Script time to draw a frame in the browser (120 frames, a 1024×531 view, 4 minutes into a computer-vs-computer
+  skirmish, clear day):
 
-  | Zoom | Before (ms) | After (ms) |
-  |---|---|---|
-  | 0.4 | 33.4 | 34.0 |
-  | 1 | 7.5 | 6.4 |
-  | 2.5 | 15.5 | 16.5 |
+  | Zoom | Main (ms) | Batch 1 (ms) | Batch 2 (ms) |
+  |---|---|---|---|
+  | 0.4 | 0.53 | 0.62 | 0.78 |
+  | 1 | 0.39 | 0.46 | 0.56 |
+  | 2.5 | 0.36 | 0.42 | 0.56 |
 
 ## Notes
 
 - The ground is painted once when the map loads, so its detail costs nothing per frame. The close-up grain is one
   pattern fill.
-- `window.gz.frame(n)` (development builds only) draws n frames and returns the average milliseconds, for timing.
+- `window.gz.frame(n)` (development builds only) draws n frames and returns the average script milliseconds;
+  `window.gz.fps(ms)` counts the frames the running game shows. Timing by reading pixels back was dropped: repeated
+  read-backs move the canvas off the GPU and made every later frame look slow.
+- The skirmish is not seeded the same each time, so the scenes differ a little between columns.

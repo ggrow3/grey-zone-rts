@@ -434,9 +434,19 @@ export function shapeDetail(c: CanvasRenderingContext2D, shape: string, r: numbe
   }
 }
 
+/** a framed health bar in segments, with a light line along its top */
 export function hpBar(c: CanvasRenderingContext2D, x: number, y: number, w: number, ratio: number) {
-  c.fillStyle = '#000';
-  c.fillRect(x, y, w, 4);
-  c.fillStyle = ratio > 0.5 ? '#8bc34a' : ratio > 0.25 ? '#e0a030' : '#e04040';
-  c.fillRect(x, y, w * clamp(ratio, 0, 1), 4);
+  const h = 4,
+    k = clamp(ratio, 0, 1);
+  c.fillStyle = 'rgba(6,8,4,0.8)';
+  c.fillRect(x - 1, y - 1, w + 2, h + 2);
+  c.fillStyle = 'rgba(40,40,32,0.9)';
+  c.fillRect(x, y, w, h);
+  c.fillStyle = k > 0.5 ? '#8bc34a' : k > 0.25 ? '#e0a030' : '#e04040';
+  c.fillRect(x, y, w * k, h);
+  c.fillStyle = 'rgba(255,255,255,0.3)';
+  c.fillRect(x, y, w * k, 1.2);
+  const seg = w >= 40 ? 8 : w >= 18 ? 4 : 3;
+  c.fillStyle = 'rgba(6,8,4,0.6)';
+  for (let i = 1; i < seg; i++) c.fillRect(x + (w * i) / seg - 0.5, y, 1, h);
 }
