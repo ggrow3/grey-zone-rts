@@ -78,6 +78,7 @@ export class Controller {
       placing: null,
       mouse: { x: 0, y: 0, inside: false },
       bombardMode: false,
+      smokeMode: false,
       drag: null,
       marker: null,
       pilot: null,
@@ -431,6 +432,12 @@ export class Controller {
         this.bombardAt(w.x, w.y);
         return;
       }
+      if (this.view.smokeMode) {
+        this.view.smokeMode = false;
+        this.smokeAt(w.x, w.y);
+        this.onSelectionChange();
+        return;
+      }
       if (this.amoveMode) {
         this.amoveMode = false;
         this.attackMove(w.x, w.y, shift);
@@ -598,6 +605,11 @@ export class Controller {
     }
     if (this.view.placing) {
       this.view.placing = null;
+      this.onSelectionChange();
+      return;
+    }
+    if (this.view.smokeMode) {
+      this.view.smokeMode = false;
       this.onSelectionChange();
       return;
     }
@@ -866,8 +878,27 @@ export class Controller {
     this.centerOn(a.x, a.y);
     this.onMessage(a.text);
   }
+  /** J: the next click is where the selected howitzers each put one smoke round */
+  startSmoke() {
+    const guns = this.selUnits().filter(u => u.def.indirect && !u.def.salvo);
+    if (!guns.length) return this.onMessage('Select howitzers first: only they carry smoke');
+    this.view.smokeMode = !this.view.smokeMode;
+    this.view.bombardMode = false;
+    this.amoveMode = false;
+    this.patrolMode = false;
+    this.strikeMode = null;
+    if (this.view.smokeMode)
+      this.onMessage('Smoke: click where the cloud should be. It hides whoever is inside for half a minute.');
+    this.onSelectionChange();
+  }
+  smokeAt(x: number, y: number) {
+    const guns = this.selUnits().filter(u => u.def.indirect && !u.def.salvo);
+    if (!guns.length) return this.onMessage('Select howitzers first: only they carry smoke');
+    this.submit({ kind: 'smoke', ids: this.ids(guns), x, y });
+  }
   startBombard() {
     if (this.selUnits().some(u => u.def.indirect)) {
+      this.view.smokeMode = false;
       this.view.bombardMode = true;
       this.onMessage('Click where the guns should fire. Right-click or Esc to cancel.');
     }
@@ -949,6 +980,7 @@ export class Controller {
       else if (this.patrolMode) this.patrolMode = false;
       else if (this.strikeMode) this.strikeMode = null;
       else if (v.bombardMode) v.bombardMode = false;
+      else if (v.smokeMode) v.smokeMode = false;
       else if (v.placing) v.placing = null;
       else this.view.selection = [];
       this.onSelectionChange();
@@ -990,6 +1022,7 @@ export class Controller {
     } else if (e.code === 'KeyB' && !this.selFactories().length) this.startBombard();
     else if (e.code === 'KeyX' && !this.selFactories().length) this.startPatrol();
     else if (e.code === 'KeyU' && !this.selFactories().length) this.unloadSelected();
+    else if (e.code === 'KeyJ' && !this.selFactories().length) this.startSmoke();
     else if (e.code === 'Backquote') {
       this.selectArmy();
       return true;

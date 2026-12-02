@@ -17,6 +17,7 @@ import {
   MUD,
   MATE_COLOR,
   SALVAGE,
+  SMOKE,
 } from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
@@ -95,6 +96,7 @@ export class Renderer {
     this.drawGround(ctx, g, v);
     this.drawBuildings(ctx, g, v, now);
     this.drawUnitsAndEffects(ctx, g, v, now);
+    this.drawSmoke(ctx, g, now);
     ctx.restore();
 
     this.drawFog(ctx, g, v);
@@ -200,6 +202,32 @@ export class Renderer {
         ctx.arc(s.rally.x, s.rally.y, 5, 0, Math.PI * 2);
         ctx.stroke();
       }
+  }
+
+  /** smoke clouds: soft grey puffs that drift a little, thin out in their last seconds, and lie over the ground units */
+  private drawSmoke(ctx: Ctx, g: Game, now: number) {
+    for (const s of g.smokes) {
+      const age = g.gameTime - s.at,
+        left = s.until - g.gameTime,
+        k = Math.min(1, age / 1.5) * Math.min(1, left / 5);
+      if (k <= 0) continue;
+      for (let i = 0; i < 9; i++) {
+        // nine puffs on a ring, each breathing on its own beat
+        const a = (i / 9) * Math.PI * 2 + s.x * 0.01,
+          wob = Math.sin(now / 1400 + i * 1.7),
+          rr = i === 0 ? 0 : s.r * 0.52,
+          px = s.x + Math.cos(a) * rr + wob * 5,
+          py = s.y + Math.sin(a) * rr * 0.85 + Math.cos(now / 1700 + i) * 4,
+          pr = s.r * (i === 0 ? 0.7 : 0.5) * (1 + 0.05 * wob);
+        const grad = ctx.createRadialGradient(px, py, pr * 0.2, px, py, pr);
+        grad.addColorStop(0, 'rgba(214,214,206,' + 0.5 * k + ')');
+        grad.addColorStop(1, 'rgba(214,214,206,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   /** ground units, shells in flight, then the aircraft in altitude order, then the effects */
@@ -356,6 +384,10 @@ export class Renderer {
       ctx.lineTo(w.x, w.y + 20);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+    if (v.smokeMode && v.mouse.inside) {
+      const w = toWorld(v, v.mouse.x, v.mouse.y);
+      dashedCircle(ctx, w.x, w.y, SMOKE.r, [6, 6], 'rgba(220,220,220,0.8)');
     }
     if (v.bombardMode && v.mouse.inside) {
       const w = toWorld(v, v.mouse.x, v.mouse.y);
@@ -833,6 +865,12 @@ export class Renderer {
       mmctx.beginPath();
       mmctx.arc(a.x * sx, a.y * sy, 4 + pulse * 3 + k * 4, 0, Math.PI * 2);
       mmctx.stroke();
+    }
+    for (const s of g.smokes) {
+      mmctx.fillStyle = 'rgba(214,214,206,0.45)';
+      mmctx.beginPath();
+      mmctx.arc(s.x * sx, s.y * sy, Math.max(2.5, s.r * sx), 0, Math.PI * 2);
+      mmctx.fill();
     }
     drawPoisMinimap(mmctx, g, v, sx, sy);
     mmctx.strokeStyle = '#fff';

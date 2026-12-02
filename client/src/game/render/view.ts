@@ -29,6 +29,8 @@ export interface View {
   placing: string | null;
   mouse: { x: number; y: number; inside: boolean };
   bombardMode: boolean;
+  /** the next click is where the howitzers lay smoke */
+  smokeMode: boolean;
   drag: { x0: number; y0: number; x1: number; y1: number } | null;
   marker: Marker | null;
   /** the drone whose sticks the player holds, and what the pilot has clicked */

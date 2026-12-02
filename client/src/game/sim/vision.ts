@@ -1,6 +1,6 @@
 // What each side can see: vision circles, who is spotted (cover hides troops and guns), counter-battery
 // radar, and the kill zone under armed enemy drones.
-import { UA, RU, COVER, KILLZONE } from '../data';
+import { UA, RU, COVER, KILLZONE, SMOKE } from '../data';
 import { hyp, dist } from '../dmath';
 import type { Game } from './game';
 import { killUnit } from './combat';
@@ -10,10 +10,12 @@ export function computeVision(g: Game) {
   for (const u of g.units)
     if (!u.dead && u.team >= 0 && !u.aboard) {
       const low = u.def.highAlt && !g.isHigh(u) && !u.landed && !u.grounded;
+      // a ground unit in smoke cannot see far out of it
+      const blind = g.smokes.length && !u.def.air && g.inSmoke(u.x, u.y) ? SMOKE.sightMul : 1;
       g.vision[u.team].push({
         x: u.x,
         y: u.y,
-        r: g.visionR(u),
+        r: g.visionR(u) * blind,
         deep: low || undefined,
         kz: g.isKillZoneDrone(u) || undefined,
       });
@@ -45,6 +47,9 @@ export function computeVision(g: Game) {
     // creeping troops are hard to spot even in the open; an FPV sitting in ambush is a lump in a field
     if (mode === 'creep') hid = hid ? Math.min(hid, 150) : 150;
     if (u.ambushed) hid = 60;
+    // smoke hides everything on the ground inside it from all but the closest eyes
+    if (g.smokes.length && !u.def.air && g.inSmoke(u.x, u.y))
+      hid = hid ? Math.min(hid, SMOKE.seenWithin) : SMOKE.seenWithin;
     u.seenBy[UA] = u.team === UA || (hid ? g.inVisionClose(UA, u.x, u.y, hid) : g.inVision(UA, u.x, u.y));
     u.seenBy[RU] = u.team === RU || (hid ? g.inVisionClose(RU, u.x, u.y, hid) : g.inVision(RU, u.x, u.y));
     // counter-battery: a gun that just fired, a jammer that is emitting, or a radar that is on is caught by any enemy radar post within 900

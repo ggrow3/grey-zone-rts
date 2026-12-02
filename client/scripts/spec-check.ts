@@ -1685,6 +1685,109 @@ check('GZ-20-R11', "a teammate's held squad or vehicle takes no board or unload 
   expect(ridingIn(a) === ifv, 'the other player unloaded a held vehicle');
 });
 
+// ================================================================== GZ-21 smoke screens
+console.log('GZ-21 smoke screens');
+
+/** a howitzer north of the headquarters and a point 300 further north, with nothing of Ukraine's infantry about */
+function gunAndPoint() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const gun = g.spawn('howitzer', UA, hq.x, hq.y - 500);
+  const at = { x: hq.x, y: hq.y - 800 };
+  run(g, 0.2);
+  return { g, gun, at, hq };
+}
+
+check(
+  'GZ-21-R1, GZ-21-R2, GZ-21-R3',
+  'a howitzer lays one smoke round: a cloud for 30 seconds that hurts nobody',
+  () => {
+    const { g, gun, at } = gunAndPoint();
+    const squad = g.spawn('infantry', UA, at.x, at.y);
+    g.apply(UA, { kind: 'smoke', ids: [gun.id], x: at.x, y: at.y });
+    run(g, 4);
+    expect(is(gun.ammo!, UNITS.howitzer.ammo! - 1), 'the gun has ' + gun.ammo + ' shells');
+    expect(is(g.smokes.length, 1), g.smokes.length + ' clouds');
+    const cloud = g.smokes[0];
+    expect(is(cloud.r, 110) && dist(cloud, at) <= 20, 'the cloud is ' + dist(cloud, at).toFixed(0) + ' from the point');
+    expect(is(squad.hp, UNITS.infantry.hp), 'the squad under it lost ' + (UNITS.infantry.hp - squad.hp));
+    expect(doing(gun) === 'idle', 'the gun is still on a fire mission');
+    run(g, 6);
+    expect(is(gun.ammo!, UNITS.howitzer.ammo! - 1) && is(g.smokes.length, 1), 'it fired a second round');
+    const laid = cloud.at;
+    while (g.gameTime < laid + 29) g.tick(DT);
+    expect(is(g.smokes.length, 1), 'the cloud cleared before 29 seconds');
+    while (g.gameTime < laid + 31) g.tick(DT);
+    expect(is(g.smokes.length, 0), 'the cloud outlived 31 seconds');
+  }
+);
+
+check('GZ-21-R4, GZ-21-R5', 'a squad in smoke is seen only from within 60, and sees 40 percent as far', () => {
+  const { g, at } = gunAndPoint();
+  const squad = g.spawn('infantry', UA, at.x, at.y);
+  const far = g.spawn('infantry', RU, at.x, at.y - 100);
+  run(g, 0.1);
+  expect(squad.seenBy[RU], 'the squad in the open is not seen from 100');
+  const sight = () => g.vision[UA].find(c => near(c.x, squad.x, 0.5) && near(c.y, squad.y, 0.5))!.r;
+  const before = sight();
+  g.addSmoke(squad.x, squad.y);
+  far.x = squad.x;
+  far.y = squad.y - 100;
+  g.tick(DT);
+  expect(!squad.seenBy[RU], 'the squad in smoke is seen from ' + dist(far, squad).toFixed(0));
+  expect(near(sight(), before * 0.4, 0.01), 'it sees ' + sight().toFixed(0) + ', was ' + before.toFixed(0));
+  far.x = squad.x;
+  far.y = squad.y - 50;
+  g.tick(DT);
+  expect(squad.seenBy[RU], 'the squad in smoke is not seen from 50');
+});
+
+check('GZ-21-R6', 'smoke does not hide an aircraft above it', () => {
+  const { g, at } = gunAndPoint();
+  const squad = g.spawn('infantry', UA, at.x + 30, at.y);
+  const drone = g.spawn('mavic', UA, at.x, at.y);
+  g.spawn('infantry', RU, at.x, at.y - 120);
+  g.addSmoke(at.x, at.y);
+  run(g, 0.1);
+  expect(drone.seenBy[RU], 'the drone over the smoke is hidden');
+  expect(!squad.seenBy[RU], 'the squad in the smoke is seen');
+});
+
+check('GZ-21-R7', 'artillery fires on a point in smoke with the unobserved scatter', () => {
+  const { g, at, hq } = gunAndPoint();
+  const rockets = g.spawn('mlrs', UA, hq.x + 40, hq.y - 400);
+  g.spawn('infantry', UA, at.x, at.y + 60);
+  run(g, 0.2);
+  expect(g.inVision(UA, at.x, at.y), 'the point is not in sight');
+  g.addSmoke(at.x, at.y);
+  g.apply(UA, { kind: 'bombard', ids: [rockets.id], x: at.x, y: at.y });
+  let spread = 0;
+  run(g, 3, () => {
+    if (rockets.salvoAt) spread = rockets.salvoAt.spread;
+  });
+  expect(near(spread, 2.4, 0.001), 'the salvo was laid with scatter ' + spread);
+});
+
+check('GZ-21-R8, GZ-21-R9', 'no smoke from rockets, from an empty gun, or from a gun the other player holds', () => {
+  const { g, gun, at, hq } = gunAndPoint();
+  const rockets = g.spawn('mlrs', UA, hq.x + 40, hq.y - 500);
+  g.apply(UA, { kind: 'smoke', ids: [rockets.id], x: at.x, y: at.y });
+  expect(doing(rockets) === 'idle', 'rocket artillery took a smoke mission');
+  gun.ammo = 0;
+  g.apply(UA, { kind: 'smoke', ids: [gun.id], x: at.x, y: at.y });
+  expect(doing(gun) === 'idle', 'an empty gun took a smoke mission');
+  gun.ammo = 5;
+  g.apply(UA, { kind: 'claim', ids: [gun.id] }, 0);
+  g.apply(UA, { kind: 'smoke', ids: [gun.id], x: at.x, y: at.y }, 1);
+  expect(doing(gun) === 'idle', 'the other player ordered smoke from a held gun');
+  run(g, 5);
+  expect(is(g.smokes.length, 0) && is(gun.ammo, 5), 'a round was fired');
+  g.apply(UA, { kind: 'smoke', ids: [gun.id], x: at.x, y: at.y }, 0);
+  run(g, 4);
+  expect(is(g.smokes.length, 1), 'the holder could not lay smoke');
+});
+
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));
 const specs = join(here, '..', '..', 'specs');

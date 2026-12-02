@@ -410,6 +410,17 @@ function structRows(e: Struct): [string, string][] {
         <button v-if="(one as Unit).def.indirect" type="button" class="strike" @click="ctl.startBombard()">
           Fire on an area (B)
         </button>
+        <button
+          v-if="(one as Unit).def.indirect && !(one as Unit).def.salvo"
+          type="button"
+          class="strike"
+          :class="{ on: ctl.view.smokeMode }"
+          style="border-color: #8a8a8a"
+          title="One shell, no damage: a cloud that hides everything on the ground inside it for half a minute, from both sides"
+          @click="ctl.startSmoke()"
+        >
+          Smoke screen (J)
+        </button>
         <button v-if="(one as Unit).def.kamikaze" type="button" class="strike" @click="ctl.strikeNearest()">
           Dive at nearest target (F)
         </button>
@@ -460,6 +471,17 @@ function structRows(e: Struct): [string, string][] {
       </button>
       <button v-if="unitsSel.some(u => u.def.indirect)" type="button" class="strike" @click="ctl.startBombard()">
         Fire on an area (B, or Ctrl+right-click)
+      </button>
+      <button
+        v-if="unitsSel.some(u => u.def.indirect && !u.def.salvo)"
+        type="button"
+        class="strike"
+        :class="{ on: ctl.view.smokeMode }"
+        style="border-color: #8a8a8a"
+        title="One shell from each howitzer, no damage: a cloud that hides everything on the ground inside it for half a minute, from both sides"
+        @click="ctl.startSmoke()"
+      >
+        Smoke screen (J)
       </button>
       <div
         class="forms"

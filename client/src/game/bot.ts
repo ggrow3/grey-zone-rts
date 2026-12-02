@@ -659,6 +659,28 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
     planRoute(g, u, u.order.x, u.order.y);
     if (u.def.troop && u.type !== 'fireGroup') u.mode = badLight ? 'creep' : 'march';
   }
+  // one howitzer in range lays smoke short of the objective, on the column's side of it
+  const gun = g.units.find(
+    u =>
+      !u.dead &&
+      u.team === T &&
+      u.def.indirect &&
+      !u.def.salvo &&
+      (u.ammo || 0) >= 3 &&
+      u.order.kind !== 'bombard' &&
+      dist(u, target!) <= g.rangeOf(u) - 60 &&
+      dist(u, target!) >= (u.def.minRange || 0) + 160
+  );
+  if (gun && group.some(u => u.def.troop)) {
+    const dd = dist(bot.staging, target) || 1,
+      k = Math.min(1, 150 / dd);
+    g.apply(T, {
+      kind: 'smoke',
+      ids: [gun.id],
+      x: target.x + (bot.staging.x - target.x) * k,
+      y: target.y + (bot.staging.y - target.y) * k,
+    });
+  }
   // a squad standing beside an IFV of the column rides in it
   for (const v of group) {
     if (!v.def.seats || v.dead) continue;

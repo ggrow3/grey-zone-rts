@@ -13,6 +13,8 @@ export interface Order {
   target: Entity | null;
   /** attack-move: stop and fight anything met on the way, then carry on */
   amove?: boolean;
+  /** a fire mission of one smoke round */
+  smoke?: boolean;
 }
 
 export interface Unit {
@@ -189,6 +191,16 @@ export interface Site {
   cashT: number;
 }
 
+/** a smoke cloud: it hides ground units inside it and blinds them, for both sides alike */
+export interface Smoke {
+  x: number;
+  y: number;
+  r: number;
+  /** the game time it was laid and the game time it clears */
+  at: number;
+  until: number;
+}
+
 /** what a destroyed vehicle leaves behind: funds for whoever reaches it first */
 export interface Wreck {
   x: number;
@@ -227,6 +239,8 @@ export interface Projectile {
   srcType?: string;
   /** a glide bomb or ballistic missile: heavier, ignores trench cover, drawn differently */
   strike?: 'kab' | 'missile';
+  /** a smoke round: no damage, a cloud where it lands */
+  smoke?: boolean;
 }
 /** a strike announced ahead of impact; interception is rolled when it arrives */
 export interface PendingStrike {
@@ -454,6 +468,8 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** howitzers each fire one smoke round at the point */
+  | { kind: 'smoke'; ids: number[]; x: number; y: number }
   /** squads walk to one of their side's vehicles that has seats and get in */
   | { kind: 'board'; ids: number[]; targetId: number }
   /** the squads riding in these vehicles get out beside them */

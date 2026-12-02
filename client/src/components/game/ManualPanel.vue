@@ -98,6 +98,10 @@ const CONTROLS: [string, string][] = [
     'patrol: units walk between where they stand and the point you click, fighting what they meet, round and round until given another order. Shift-click adds points to the round',
   ],
   [
+    'J, then click',
+    'smoke: each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
+  ],
+  [
     'Right-click an IFV with infantry selected',
     'a squad walks over and gets in. It rides at the speed of the vehicle, unseen and out of reach of fire. U with the vehicle selected puts it out. If the IFV is destroyed the squad gets out with 40% of its health gone',
   ],

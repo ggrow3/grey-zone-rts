@@ -20,6 +20,7 @@ import {
   FUEL_USERS,
   TOWN,
   SITE_BOOST,
+  SMOKE,
   TOWN_BUILD_RADIUS,
   BUILD_RADIUS,
   AUTO_SMALL,
@@ -68,6 +69,7 @@ import type {
   Track,
   Poi,
   Wreck,
+  Smoke,
 } from '../types';
 import { updateBot } from '../bot';
 import { DAY_CYCLE, NIGHT_FROM } from './constants';
@@ -293,6 +295,8 @@ export class Game {
   incoming: Incoming[] = [];
   /** one-line toasts, drained by the view every frame */
   notices: Notice[] = [];
+  /** smoke clouds drifting on the field */
+  smokes: Smoke[] = [];
   /** wrecks on the field, worth funds to whoever reaches them */
   wrecks: Wreck[] = [];
   wreckT = 0;
@@ -438,6 +442,8 @@ export class Game {
     this.structs = this.structs.filter(s => !s.dead);
     this.projectiles = this.projectiles.filter(p => !p.dead);
     this.effects = this.effects.filter(e => e.t < e.dur);
+    if (this.smokes.length && this.smokes.some(s => this.gameTime >= s.until))
+      this.smokes = this.smokes.filter(s => this.gameTime < s.until);
     if (this.alerts.length && this.gameTime - this.alerts[0].at > 40)
       this.alerts = this.alerts.filter(a => this.gameTime - a.at <= 40);
     if (this.incoming.length && this.gameTime - this.incoming[0].at > 30)
@@ -733,6 +739,15 @@ export class Game {
           .filter(r => r.kind === 'gas' && r.owner === team)
           .reduce((a, r) => a + (r.yieldRate || 0) * (this.siteBoost(r, team) ? SITE_BOOST.gasYield : 1), 0)
       : 0;
+  }
+  /** the point is inside a smoke cloud */
+  inSmoke(x: number, y: number): boolean {
+    for (const s of this.smokes) if (hyp(s.x - x, s.y - y) <= s.r) return true;
+    return false;
+  }
+  /** lay a smoke cloud */
+  addSmoke(x: number, y: number) {
+    this.smokes.push({ x, y, r: SMOKE.r, at: this.gameTime, until: this.gameTime + SMOKE.life });
   }
   /** a finished derrick or silo of this side stands beside the site */
   siteBoost(rs: Site, team: number): boolean {

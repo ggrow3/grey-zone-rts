@@ -334,6 +334,13 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
   },
 };
 
+// ---- smoke
+/**
+ * a howitzer's smoke round makes a cloud of radius `r` for `life` seconds. A ground unit inside is seen only
+ * from within `seenWithin` and sees `sightMul` of its usual distance; a point inside counts as unobserved.
+ */
+export const SMOKE = { r: 110, life: 30, seenWithin: 60, sightMul: 0.4 };
+
 // ---- squads riding in vehicles
 /** how near a squad must come to board, and the share of its full health it loses when its vehicle is destroyed */
 export const TRANSPORT = { reach: 16, spillLoss: 0.4 };

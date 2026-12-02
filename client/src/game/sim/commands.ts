@@ -86,6 +86,8 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return steerDrone(g, team, cmd);
     case 'wave':
       return launchWave(g, team);
+    case 'smoke':
+      return smokeArea(g, team, cmd);
     case 'board':
       return boardVehicle(g, team, cmd);
     case 'unload':
@@ -447,6 +449,25 @@ function bombardArea(g: Game, team: number, cmd: Cmd<'bombard'>) {
       ' firing on the area' +
       (g.inVision(team, cmd.x, cmd.y) ? '' : ', unobserved: wider scatter')
   );
+}
+
+/** J: each howitzer fires one smoke round at the point; rocket launchers carry none */
+function smokeArea(g: Game, team: number, cmd: Cmd<'smoke'>) {
+  if (!Number.isFinite(cmd.x) || !Number.isFinite(cmd.y)) return;
+  const guns = ownUnits(g, team, cmd.ids).filter(e => e.def.indirect && !e.def.salvo);
+  if (!guns.length) return g.notify(team, 'Select howitzers first: only they carry smoke');
+  const ready = guns.filter(u => !u.def.ammo || (u.ammo || 0) > 0);
+  if (!ready.length) return g.notify(team, 'No shells left for smoke');
+  stamp(g, ready);
+  endStanding(ready);
+  for (const u of ready) {
+    u.order = { kind: 'bombard', x: cmd.x, y: cmd.y, target: null, smoke: true };
+    u.target = null;
+    u.path = null;
+    u.waypoints = undefined;
+  }
+  g.effects.push({ kind: 'mark', x: cmd.x, y: cmd.y, t: 0, dur: 0.8, team });
+  g.notify(team, plural(ready.length, 'gun') + ' laying smoke');
 }
 
 /** E: troops dig a trench where they stand */

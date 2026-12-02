@@ -142,7 +142,7 @@ export function launchShell(g: Game, u: Unit, t: Entity) {
   launchShellAt(g, u, t.x, t.y, 1);
 }
 
-export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMul: number) {
+export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMul: number, smoke = false) {
   const d = u.def;
   const spread = (d.salvo ? 34 : 14) * (spreadMul || 1);
   const tx = px + g.rand(-spread, spread),
@@ -164,8 +164,9 @@ export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMu
     ty,
     t: 0,
     dur: dd / (d.shellSpeed || 260),
-    dmg: d.dmg * (g.upgrades[u.team].ammo ? 1.15 : 1) * (1 + 0.06 * rankOf(u)),
+    dmg: smoke ? 0 : d.dmg * (g.upgrades[u.team].ammo ? 1.15 : 1) * (1 + 0.06 * rankOf(u)),
     splash: d.splash || 0,
+    smoke: smoke || undefined,
     team: u.team,
     arc: Math.min(110, dd * 0.22),
     rocket: !!d.salvo,
@@ -184,6 +185,12 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
   p.y = p.sy + (p.ty - p.sy) * k;
   if (p.t >= p.dur) {
     p.dead = true;
+    if (p.smoke) {
+      // a smoke round bursts into a cloud and hurts nobody
+      g.addSmoke(p.tx, p.ty);
+      g.effects.push({ kind: 'hit', x: p.tx, y: p.ty, t: 0, dur: 0.4 });
+      return;
+    }
     explosionFx(g, p.tx, p.ty, p.splash, true);
     if (p.strike) {
       // a glide bomb or missile: trench cover does not help, trenches are erased, buildings crumble

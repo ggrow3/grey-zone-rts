@@ -253,13 +253,21 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     const dd = dist(u, u.order);
     if (dd > range) moveToward(g, u, u.order.x, u.order.y, dt);
     else if (minR && dd < minR) moveAway(u, u.order, dt);
-    else if (u.cool <= 0 && hasAmmo(g, u) && !u.netBlocked) {
+    else if (u.cool <= 0 && hasAmmo(g, u) && !u.netBlocked && u.order.smoke) {
+      // one smoke round where it was asked for, then the gun waits for orders
+      u.cool = d.rof || 1;
+      u.angle = datan2(u.order.y - u.y, u.order.x - u.x);
+      launchShellAt(g, u, u.order.x, u.order.y, 1, true);
+      u.order = IDLE();
+    } else if (u.cool <= 0 && hasAmmo(g, u) && !u.netBlocked) {
       const vis = acquireFor(g, u, range, minR);
       if (vis && vis.isUnit) fireAt(g, u, vis);
       else {
         u.cool = d.rof || 1;
         u.angle = datan2(u.order.y - u.y, u.order.x - u.x);
-        const spread = g.inVision(u.team, u.order.x, u.order.y) ? 1 : 2.4;
+        // a point nobody can see, or one inside smoke, is fired on blind
+        const seen = g.inVision(u.team, u.order.x, u.order.y) && !g.inSmoke(u.order.x, u.order.y);
+        const spread = seen ? 1 : 2.4;
         launchShellAt(g, u, u.order.x, u.order.y, spread);
         if (d.salvo) {
           u.salvoLeft = d.salvo - 1;
