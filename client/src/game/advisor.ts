@@ -51,7 +51,7 @@ export function advise(g: Game, T: number): string | null {
       exposed.length >= 2,
       'Enemy drones are hunting ' +
         exposed.length +
-        ' of your units in the open with no air defence over them. Get them into woods, a town or a trench, under a net, or bring an air-defence squad or a Sting.',
+        ' of your units in the open with no air defence over them. Get them into woods, a town or a trench, under a net, or bring an air-defence squad or a Stingray.',
     ],
     [
       headOn.length >= 4,
@@ -85,7 +85,7 @@ export function advise(g: Game, T: number): string | null {
     ],
     [
       eAir >= 4 && airDefense === 0,
-      'Enemy drones are over you and you have no air defense. Give squads air-defence kits at the barracks for the low ones; a Sting hunts the rest.',
+      'Enemy drones are over you and you have no air defense. Give squads air-defence kits at the barracks for the low ones; a Stingray hunts the rest.',
     ],
     [
       sp.power < 1,

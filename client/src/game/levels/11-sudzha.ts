@@ -121,7 +121,7 @@ export const level11: Level = {
     },
     {
       title: 'A hospital in the woods',
-      text: 'Build a field hospital in the wood south-west of Sudzha (you can build near a town you hold): the squads in the trenches heal inside its ring, and a Sting on Guard over it keeps the drones off.',
+      text: 'Build a field hospital in the wood south-west of Sudzha (you can build near a town you hold): the squads in the trenches heal inside its ring, and a Stingray on Guard over it keeps the drones off.',
       done: g => structsNear(g, UA, 'aidPost', at(g, 'Sudzha'), 420).length > 0,
       marker: town('Sudzha'),
     },

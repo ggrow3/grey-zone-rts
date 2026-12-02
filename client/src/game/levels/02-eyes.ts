@@ -38,9 +38,9 @@ export const level02: Level = {
     'The drone works is running and the operators are ready. Everything that happens on this front happens because somebody saw it first.',
     'Put a recon quad up before you send a single FPV: kamikaze drones and guns can only hit what your side can see.',
     'Every drone here runs on a battery. An FPV has seventy seconds in the air, a recon quad two minutes; then it flies to the nearest squad or back to the works, lands, and charges from the grid. The substation is what charges them, which is why the Gerans want it.',
-    'Intelligence says the first Geran wave is coming for the substation east of the city. Air-defence squads reach the low ones, a Sting hunts the rest. Have both up before it arrives.',
+    'Intelligence says the first Geran wave is coming for the substation east of the city. Air-defence squads reach the low ones, a Stingray hunts the rest. Have both up before it arrives.',
     'Fly carefully, commander. Every drone is a squad on the sticks.',
-    'Intelligence: the enemy commander is not scripted. It counts what it sees, and a cloud of FPVs over its base makes it buy air-defence squads, Stings, and jammers of its own. Keep the recon quad high, show it less, and it answers less.',
+    'Intelligence: the enemy commander is not scripted. It counts what it sees, and a cloud of FPVs over its base makes it buy air-defence squads, Stingrays, and jammers of its own. Keep the recon quad high, show it less, and it answers less.',
   ],
   shots: g => [
     g.structs.find(s => s.team === 0 && s.type === 'droneWorks') || hqOf(g, UA),
@@ -81,7 +81,7 @@ export const level02: Level = {
     },
     {
       title: 'Batteries',
-      text: 'Select an FPV and read the panel: an FPV flies 70 seconds on a charge, a recon quad 120, a Sting 80. Rain drains a battery half again as fast and snow twice as fast, and a diving FPV stops draining. At a quarter charge a drone breaks off and flies to its own squad, else the nearest friendly infantry squad, else the drone works; flat with nowhere to land, it falls out of the sky. Keep a squad forward and your drones never fly far to land. Wait for one of your first FPVs to land.',
+      text: 'Select an FPV and read the panel: an FPV flies 70 seconds on a charge, a recon quad 120, a Stingray 80. Rain drains a battery half again as fast and snow twice as fast, and a diving FPV stops draining. At a quarter charge a drone breaks off and flies to its own squad, else the nearest friendly infantry squad, else the drone works; flat with nowhere to land, it falls out of the sky. Keep a squad forward and your drones never fly far to land. Wait for one of your first FPVs to land.',
       done: g => g.units.some(u => u.team === UA && !u.dead && u.def.air && !!u.landed),
     },
     {
@@ -94,7 +94,7 @@ export const level02: Level = {
     },
     {
       title: 'Air defense',
-      text: 'Enemy Geran-2 drones are about to start coming for your buildings. Give a third squad an air-defence kit: select a squad by the barracks or headquarters and click Air defence in the panel (100). Then queue a Sting interceptor at the drone works (V). Air-defence squads reach low drones, Stings hunt them.',
+      text: 'Enemy Geran-2 drones are about to start coming for your buildings. Give a third squad an air-defence kit: select a squad by the barracks or headquarters and click Air defence in the panel (100). Then queue a Stingray interceptor at the drone works (V). Air-defence squads reach low drones, Stingrays hunt them.',
       done: g =>
         g.units.filter(u => u.team === UA && !u.dead && u.kit === 'aa').length >= 3 &&
         g.typeCount(UA, 'interceptor') >= 1,
@@ -112,7 +112,7 @@ export const level02: Level = {
     },
     {
       title: 'Guard the substation',
-      text: 'The Gerans go for the substation east of the city first. Move the Sting over it and switch it to Guard (R): it stays at its post, engages within 170, and comes back. Patrol is for hunting; Guard is point defense.',
+      text: 'The Gerans go for the substation east of the city first. Move the Stingray over it and switch it to Guard (R): it stays at its post, engages within 170, and comes back. Patrol is for hunting; Guard is point defense.',
       done: g => {
         const sub = substation(g, 0);
         return !!sub && unitsNear(g, UA, sub, 260, 'interceptor').some(u => g.modeOf(u) === 'guard');
@@ -134,7 +134,7 @@ export const level02: Level = {
     },
     {
       title: 'Hold the sky',
-      text: 'Shoot down four enemy drones. Keep the air-defence squads and the Sting over your substation and headquarters; the Gerans go for the power first, and the Gerbera decoys with them are meant to soak up your shots.',
+      text: 'Shoot down four enemy drones. Keep the air-defence squads and the Stingray over your substation and headquarters; the Gerans go for the power first, and the Gerbera decoys with them are meant to soak up your shots.',
       done: g => g.stats.shotDown[UA] >= 4,
     },
   ],

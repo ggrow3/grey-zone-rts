@@ -94,17 +94,22 @@ Done in the code:
 - **Fonts:** bundled, under the Open Font License.
 - **"Mavic"** (a DJI trademark) is renamed to "recon quadcopter" everywhere players see it.
 
+Also done: unit names that were real products or makers' names now use generic names that sound close:
+
+| Was | Now |
+|---|---|
+| Ratel (assault robot) | Ratler |
+| Gnom-DC (relay carrier) | Gnome-D |
+| Knyaz Vandal (Russian fiber FPV) | Knyaz Vandor |
+| Sting (Ukrainian interceptor) | Stingray |
+| Yolka (Russian interceptor) | Yelka |
+| Vampire (heavy bomber) | Vampyr |
+
+"Baba Yaga" stays: it is a folk-tale nickname, not a product. Military designations such as Geran-2, Shahed-136,
+Lancet and Liutyi are generally treated as descriptive.
+
 For you to judge:
 
-- **Unit names that are real products or makers' names:**
-  - "Ratel" (the Ukrainian assault robot);
-  - "Gnom-DC" (the relay carrier);
-  - "Knyaz Vandal" (the Russian fiber FPV);
-  - "Sting" (the Ukrainian interceptor);
-  - "Baba Yaga" / "Vampire" (the heavy bomber).
-
-  Military designations such as Geran-2, Shahed-136, Lancet and Liutyi are generally treated as descriptive; product
-  brand names are riskier. Generic names are the safe choice.
 - **Electron and Chromium** licences ship in the build (`LICENSE.electron.txt`, `LICENSES.chromium.html`), as their
   licences require.
 
