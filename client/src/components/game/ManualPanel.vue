@@ -93,6 +93,14 @@ const CONTROLS: [string, string][] = [
     'Q, then click',
     'attack-move: units stop to fight anything they meet on the way, then carry on (Shift-click queues it)',
   ],
+  [
+    'X, then click',
+    'patrol: units walk between where they stand and the point you click, fighting what they meet, round and round until given another order. Shift-click adds points to the round',
+  ],
+  [
+    'Right-click one of your own',
+    'follow it and fight what comes near: air defence escorting a column, squads guarding a building. If it is lost they stop where they are',
+  ],
   ['. and ,', 'cycle through idle squads (.) or idle drones (,), camera and selection jumping to each'],
   [
     'Backspace',

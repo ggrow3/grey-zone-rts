@@ -117,6 +117,11 @@ export interface Unit {
   callsign?: string;
   /** seconds of shaken fire (80%) after a veteran squad died nearby */
   grief?: number;
+  /** a standing patrol: the points it walks between, fighting what it meets, and the one it is heading for */
+  patrol?: Pt[];
+  patrolI?: number;
+  /** a standing order to stay with one of its own side's units or buildings and fight what comes near */
+  escort?: Entity | null;
   /** the seat of the player who has this unit selected: that player's teammate cannot select or order it */
   heldBy?: number;
   /** the seat of the player who gave the order it is carrying out (set only in matches with seats) */
@@ -426,6 +431,10 @@ export type Command =
   | { kind: 'mode'; ids: number[]; mode: string }
   /** a human pilot's stick input for one drone: fly toward (x, y), attack targetId, or (kamikaze) dive into the point */
   | { kind: 'steer'; id: number; x: number; y: number; targetId?: number; dive?: boolean }
+  /** walk between where they stand and this point until told otherwise; with queue, add a point to the round */
+  | { kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
+  /** stay with one of your own units or buildings and fight what comes near it */
+  | { kind: 'follow'; ids: number[]; targetId: number }
   /** what this player has selected: these are held for them, everything else they held is freed */
   | { kind: 'claim'; ids: number[] }
   /** frees everything this player holds (the server sends it for a player who has left) */

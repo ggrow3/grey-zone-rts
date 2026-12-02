@@ -36,6 +36,8 @@ export class Controller {
   cmdTab: 'build' | 'procure' | 'market' = 'build';
   /** next left click on the map picks the strike point (glide bomb) or the enemy building (missile) */
   strikeMode: 'kab' | 'iskander' | null = null;
+  /** next left click is the far end of a patrol (X) */
+  patrolMode = false;
   /** watching two bots: selection and camera work, orders are dropped */
   spectator = false;
   /** next left click is an attack-move destination (Q) */
@@ -432,6 +434,13 @@ export class Controller {
         this.onSelectionChange();
         return;
       }
+      if (this.patrolMode) {
+        // Shift keeps the mode on, so a round of several points can be clicked out
+        this.patrolMode = shift;
+        this.patrolTo(w.x, w.y, shift);
+        this.onSelectionChange();
+        return;
+      }
       if (this.view.placing) {
         this.tryPlace(w.x, w.y, shift);
         return;
@@ -579,6 +588,11 @@ export class Controller {
       this.onSelectionChange();
       return;
     }
+    if (this.patrolMode) {
+      this.patrolMode = false;
+      this.onSelectionChange();
+      return;
+    }
     if (this.view.placing) {
       this.view.placing = null;
       this.onSelectionChange();
@@ -700,7 +714,50 @@ export class Controller {
       this.submit({ kind: 'attack', ids: this.ids(units), targetId: enemy.id });
       return;
     }
+    // one of your own under the click: stay with it (a column to escort, a building to guard)
+    const own = this.findOwnAt(x, y, units);
+    if (own) {
+      this.submit({ kind: 'follow', ids: this.ids(units), targetId: own.id });
+      this.onMessage(
+        (own.isStruct ? 'Guarding the ' : 'Following the ') + (own.isUnit ? own.def.label[own.team] : own.def.label)
+      );
+      return;
+    }
     this.submit({ kind: 'move', ids: this.ids(units), x, y, formation: this.formationType });
+  }
+  /** one of the player's own units (trucks too) or buildings under a map point, other than the units given */
+  findOwnAt(x: number, y: number, except: Unit[]): Entity | null {
+    const g = this.game,
+      PL = this.team;
+    let best: Entity | null = null,
+      bd = Infinity;
+    for (const u of g.units)
+      if (u.team === PL && !u.dead && !u.carriedBy && !except.includes(u)) {
+        const dd = dist(parallaxOf(u, this.view), { x, y });
+        if (dd <= drawR(u.def) + 3 && dd < bd) {
+          bd = dd;
+          best = u;
+        }
+      }
+    if (!best)
+      for (const s of g.structs) if (s.team === PL && !s.dead && !s.def.trench && dist(s, { x, y }) <= s.r) best = s;
+    return best;
+  }
+  /** X: the next click is the far end of a patrol */
+  startPatrol() {
+    if (!this.selUnits().length) return this.onMessage('Select units first');
+    this.patrolMode = !this.patrolMode;
+    this.amoveMode = false;
+    this.view.bombardMode = false;
+    this.strikeMode = null;
+    if (this.patrolMode)
+      this.onMessage('Patrol: click the far point. Shift-click adds more points. Right-click or Esc to cancel.');
+    this.onSelectionChange();
+  }
+  patrolTo(x: number, y: number, queue = false) {
+    const units = this.selUnits();
+    if (!units.length) return;
+    this.submit({ kind: 'patrol', ids: this.ids(units), x, y, queue });
   }
   bombardAt(x: number, y: number) {
     const arty = this.selUnits().filter(e => e.def.indirect);
@@ -737,6 +794,7 @@ export class Controller {
     const units = this.selUnits().filter(u => u.def.dmg > 0 || u.def.kamikaze);
     if (!units.length) return this.onMessage('Select units that can shoot first');
     this.amoveMode = !this.amoveMode;
+    this.patrolMode = false;
     this.view.bombardMode = false;
     this.strikeMode = null;
     if (this.amoveMode)
@@ -869,6 +927,7 @@ export class Controller {
     if (e.code === 'Escape') {
       if (v.pilot) this.releasePilot('Sticks handed back');
       else if (this.amoveMode) this.amoveMode = false;
+      else if (this.patrolMode) this.patrolMode = false;
       else if (this.strikeMode) this.strikeMode = null;
       else if (v.bombardMode) v.bombardMode = false;
       else if (v.placing) v.placing = null;
@@ -910,6 +969,7 @@ export class Controller {
     else if (e.code === 'KeyE' && !this.selFactories().length) {
       if (this.selUnits().some(x => x.def.troop)) this.digIn();
     } else if (e.code === 'KeyB' && !this.selFactories().length) this.startBombard();
+    else if (e.code === 'KeyX' && !this.selFactories().length) this.startPatrol();
     else if (e.code === 'Backquote') {
       this.selectArmy();
       return true;

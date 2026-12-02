@@ -1251,6 +1251,109 @@ check('GZ-16-R25', 'either player of the side clears a point, and the other side
   expect(is(g.pois.length, 0), 'the teammate could not clear it');
 });
 
+// ================================================================== GZ-18 patrol, follow and guard
+console.log('GZ-18 patrol, follow and guard');
+
+/** what a unit follows, as the compiler cannot narrow it: an order has just changed it */
+const following = (u: Unit): unknown => u.escort;
+/** one squad alone on open ground north of the headquarters */
+function oneSquad() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const a = g.spawn('infantry', UA, hq.x, hq.y - 500);
+  run(g, 0.5);
+  return { g, a, hq };
+}
+
+check('GZ-18-R1, GZ-18-R2, GZ-18-R3', 'a patrol goes out as an attack-move, comes back, and goes out again', () => {
+  const { g, a } = oneSquad();
+  const home = { x: a.x, y: a.y },
+    far = { x: a.x + 200, y: a.y };
+  g.apply(UA, { kind: 'patrol', ids: [a.id], x: far.x, y: far.y });
+  expect(doing(a) === 'move' && a.order.amove === true, 'it is not attack-moving: ' + doing(a));
+  expect(near(a.order.x, far.x, 1) && is(a.patrol!.length, 2), 'it is not heading for the far point');
+  let turned = 0,
+    heading = a.order.x;
+  run(g, 30, () => {
+    if (doing(a) === 'move' && a.order.x !== heading) {
+      heading = a.order.x;
+      turned++;
+    }
+  });
+  expect(turned >= 2, 'it turned round ' + turned + ' times in 30 seconds');
+  expect(dist(a, home) < 215 && doing(a) === 'move', 'it left its round');
+});
+
+check('GZ-18-R4', 'a point added to a round goes on the end, up to eight', () => {
+  const { g, a } = oneSquad();
+  g.apply(UA, { kind: 'patrol', ids: [a.id], x: a.x + 200, y: a.y });
+  g.apply(UA, { kind: 'patrol', ids: [a.id], x: a.x + 200, y: a.y - 200, queue: true });
+  expect(is(a.patrol!.length, 3) && near(a.patrol![2].y, a.y - 200, 1), 'the round has ' + a.patrol!.length);
+  for (let i = 0; i < 9; i++) g.apply(UA, { kind: 'patrol', ids: [a.id], x: a.x + i * 20, y: a.y - 300, queue: true });
+  expect(is(a.patrol!.length, 8), 'the round grew to ' + a.patrol!.length);
+});
+
+check('GZ-18-R5, GZ-18-R7', 'a follower keeps within 60, and stops where it is when what it follows is lost', () => {
+  const { g, a } = oneSquad();
+  const tank = g.spawn('tank', UA, a.x + 40, a.y);
+  g.apply(UA, { kind: 'follow', ids: [a.id], targetId: tank.id });
+  expect(following(a) === tank, 'it follows nothing');
+  const from = { x: tank.x, y: tank.y };
+  g.apply(UA, moveTo([tank.id], tank.x, tank.y - 400));
+  run(g, 25);
+  expect(dist(tank, from) > 200, 'the tank did not drive off');
+  expect(dist(a, tank) <= 62, 'the squad is ' + dist(a, tank).toFixed(0) + ' from the tank');
+  killUnit(g, tank, true);
+  const at = { x: a.x, y: a.y };
+  run(g, 3);
+  expect(!a.escort && dist(a, at) < 1 && doing(a) === 'idle', 'it did not stop when the tank was lost');
+});
+
+check('GZ-18-R5', 'a unit told to guard a building goes and stands by it', () => {
+  const { g, a } = oneSquad();
+  const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+  expect(dist(a, barracks) > 200, 'the squad starts beside the barracks');
+  g.apply(UA, { kind: 'follow', ids: [a.id], targetId: barracks.id });
+  run(g, 30);
+  expect(dist(a, barracks) <= 62 + barracks.r, 'it stands ' + dist(a, barracks).toFixed(0) + ' from the barracks');
+});
+
+check('GZ-18-R8', 'a follow order naming an enemy, nothing, or the unit itself is ignored', () => {
+  const { g, a } = oneSquad();
+  const enemy = g.spawn('infantry', RU, a.x, a.y - 600);
+  for (const targetId of [enemy.id, 999999, a.id]) {
+    g.apply(UA, { kind: 'follow', ids: [a.id], targetId });
+    expect(!a.escort, 'it follows ' + targetId);
+  }
+});
+
+check('GZ-18-R9', 'a direct order ends a patrol and a follow', () => {
+  const { g, a } = oneSquad();
+  const tank = g.spawn('tank', UA, a.x + 40, a.y);
+  g.apply(UA, { kind: 'patrol', ids: [a.id], x: a.x + 200, y: a.y });
+  g.apply(UA, moveTo([a.id], a.x, a.y - 100));
+  expect(!a.patrol, 'a move left the patrol standing');
+  g.apply(UA, { kind: 'follow', ids: [a.id], targetId: tank.id });
+  g.apply(UA, { kind: 'dig', ids: [a.id] });
+  expect(!a.escort && doing(a) === 'dig', 'digging in left the follow standing');
+  g.apply(UA, { kind: 'follow', ids: [a.id], targetId: tank.id });
+  expect(following(a) === tank && !a.patrol, 'the follow order did not take');
+  g.apply(UA, { kind: 'patrol', ids: [a.id], x: a.x + 200, y: a.y });
+  expect(!a.escort && !!a.patrol, 'a patrol left the follow standing');
+});
+
+check('GZ-18-R10', "a teammate's held unit takes no patrol or follow order from the other player", () => {
+  const { g, a } = oneSquad();
+  const tank = g.spawn('tank', UA, a.x + 40, a.y);
+  g.apply(UA, { kind: 'claim', ids: [a.id] }, 0);
+  g.apply(UA, { kind: 'patrol', ids: [a.id], x: a.x + 200, y: a.y }, 1);
+  g.apply(UA, { kind: 'follow', ids: [a.id], targetId: tank.id }, 1);
+  expect(!a.patrol && !a.escort && doing(a) === 'idle', 'the other player gave it a standing order');
+  g.apply(UA, { kind: 'follow', ids: [a.id], targetId: tank.id }, 0);
+  expect(following(a) === tank && a.by === 0, 'the holder could not order it to follow');
+});
+
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));
 const specs = join(here, '..', '..', 'specs');

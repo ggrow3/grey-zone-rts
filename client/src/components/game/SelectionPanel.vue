@@ -377,6 +377,17 @@ function structRows(e: Struct): [string, string][] {
           Attack-move (Q)
         </button>
         <button
+          v-if="!(one as Unit).def.auto"
+          type="button"
+          class="strike"
+          :class="{ on: ctl.patrolMode }"
+          style="border-color: #4a6a5a"
+          title="Click a far point: the unit walks between here and there, fighting what it meets. Right-click one of your own units or buildings instead to follow or guard it."
+          @click="ctl.startPatrol()"
+        >
+          Patrol (X)
+        </button>
+        <button
           v-if="(one as Unit).def.troop"
           type="button"
           class="strike"
@@ -475,6 +486,16 @@ function structRows(e: Struct): [string, string][] {
         @click="ctl.startAttackMove()"
       >
         Attack-move (Q)
+      </button>
+      <button
+        type="button"
+        class="strike"
+        :class="{ on: ctl.patrolMode }"
+        style="border-color: #4a6a5a"
+        title="Click a far point: units walk between here and there, fighting what they meet. Right-click one of your own units or buildings instead to follow or guard it."
+        @click="ctl.startPatrol()"
+      >
+        Patrol (X)
       </button>
       <div
         class="row pick"

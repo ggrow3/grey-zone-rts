@@ -8,6 +8,7 @@ import { IDLE, MOVE, ATTACK } from './orders';
 import { rOf } from './entity';
 import { updateTruck } from './logistics';
 import { planRoute, stepMove, moveToward, moveAway } from './movement';
+import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
 import {
   acquireFor,
   acquirePreferred,
@@ -297,6 +298,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       u.order = IDLE();
       u.path = null;
       nextWaypoint(g, u, am);
+      if (u.order.kind === 'idle' && u.patrol) nextPatrol(g, u);
     }
   } else if (u.order.kind === 'attack' && tgt) {
     const dd = dist(u, tgt) - (tgt.isStruct ? tgt.r * 0.5 : 0);
@@ -304,10 +306,15 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     else if (minR && dd < minR) moveAway(u, tgt, dt);
   } else if (u.order.kind === 'idle' && tgt) {
     const dd = dist(u, tgt) - (tgt.isStruct ? tgt.r * 0.5 : 0);
-    if (d.acquire && dd > range * 0.9 && !piloted) moveToward(g, u, tgt.x, tgt.y, dt);
+    // a unit that follows something does not let a fight draw it far from it
+    const back = escortPull(u, ESCORT_LEASH);
+    if (back) moveToward(g, u, back.x, back.y, dt);
+    else if (d.acquire && dd > range * 0.9 && !piloted) moveToward(g, u, tgt.x, tgt.y, dt);
     else if (minR && dd < minR) moveAway(u, tgt, dt);
   } else if (u.order.kind === 'idle') {
-    if (mode === 'guard' && u.post && dist(u, u.post) > 30) moveToward(g, u, u.post.x, u.post.y, dt);
+    const lead = escortPull(u, ESCORT_KEEP);
+    if (lead) moveToward(g, u, lead.x, lead.y, dt);
+    else if (mode === 'guard' && u.post && dist(u, u.post) > 30) moveToward(g, u, u.post.x, u.post.y, dt);
     else if (mode === 'escort') {
       // a fire group on escort shadows the nearest friendly truck
       let tr: Unit | null = null,
@@ -372,7 +379,11 @@ export function updateKamikaze(g: Game, u: Unit, dt: number) {
         const am = u.order.amove;
         u.order = IDLE();
         nextWaypoint(g, u, am);
+        if (u.order.kind === 'idle' && u.patrol) nextPatrol(g, u);
       }
+    } else if (u.order.kind === 'idle' && !piloted) {
+      const lead = escortPull(u, ESCORT_KEEP);
+      if (lead) moveToward(g, u, lead.x, lead.y, dt);
     }
     // Hunt mode (and every drone without modes) picks its own targets; Hold and Ambush wait for orders unless attack-moving, and a pilot chooses
     if (d.acquire! > 0 && (mode === 'hunt' || mode === '' || (u.order.kind === 'move' && u.order.amove)) && !piloted) {

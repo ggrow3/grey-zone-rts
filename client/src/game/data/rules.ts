@@ -315,6 +315,10 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
   },
 };
 
+// ---- standing orders
+/** follow and guard: how close a unit keeps to what it follows, and how far it may go after an enemy before turning back */
+export const ESCORT = { keep: 60, leash: 220 };
+
 // ---- two players sharing one side
 /** points of interest: how many each player may have out, and how long one stays (seconds), untaken and taken */
 export const POI = {

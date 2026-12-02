@@ -29,7 +29,7 @@ import { drawUnit, drawModeTag } from './units';
 import { drawStruct, drawDepot, drawResource } from './structures';
 import { drawEffects, drawProjectiles } from './effects';
 import { drawIncoming, drawPilotHud, drawHover } from './hud';
-import { drawRoute, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
+import { drawRoute, drawStanding, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -260,6 +260,7 @@ export class Renderer {
     for (const e of v.selection) {
       if (!e.isUnit || e.dead) continue;
       drawRoute(ctx, e, OWN_ROUTE);
+      drawStanding(ctx, e);
       if (e.def.operated && e.operator && !e.operator.dead) {
         ctx.strokeStyle = 'rgba(159,214,232,0.5)';
         ctx.setLineDash([3, 6]);

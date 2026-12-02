@@ -20,6 +20,8 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-14](GZ-14-team-matches-and-voice.md) | Team matches and voice | 31 | 0 | 0 (run by hand) |
 | [GZ-15](GZ-15-snow-and-mud.md) | Snow that settles, and mud | 30 | 15 | 26 |
 | [GZ-16](GZ-16-sharing-an-army.md) | Two players sharing one army | 30 | 5 | 19 |
+| [GZ-17](GZ-17-army-and-camera-keys.md) | Army and camera keys | 10 | 0 | 0 (seen in the browser) |
+| [GZ-18](GZ-18-patrol-follow-guard.md) | Patrol, follow and guard | 13 | 0 | 9 |
 
 ## How a requirement is written
 
