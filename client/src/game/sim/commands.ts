@@ -36,6 +36,7 @@ import { endStanding, nextPatrol } from './standing';
 import { canBoard, freeSeats, ridersOf, disembark } from './transport';
 import { layError } from './mines';
 import { supplyPack } from './food';
+import { sellSupplies, buySupplies, sellLicence, buyTech } from './trade';
 import { canRearmAt, kitLocked, kitOf } from './kits';
 import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
@@ -74,6 +75,12 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return cancelQueued(g, team, cmd);
     case 'upgrade':
       return buyUpgrade(g, team, cmd.key);
+    case 'trade':
+      return cmd.act === 'sell' ? sellSupplies(g, team) : buySupplies(g, team);
+    case 'licence':
+      return sellLicence(g, team, cmd.key);
+    case 'buyTech':
+      return buyTech(g, team, cmd.key);
     case 'ops':
       return changeOperators(g, team, cmd);
     case 'kab':
@@ -953,6 +960,11 @@ export function buyUpgrade(g: Game, team: number, key: string) {
   g.upgrades[team][key] = true;
   g.notify(team, upgLabel(team, key) + ' acquired');
   g.addLog(team, 'research', TEAMS[team].name + ' researched ' + upgLabel(team, key));
+  acquireEffects(g, team, key);
+}
+
+/** what happens the moment an item is acquired, researched or bought */
+export function acquireEffects(g: Game, team: number, key: string) {
   if (key === 'mobilization') g.people[team].total = Math.min(240, g.people[team].total + 40);
   // Full autonomy: every radio drone lets go of its squad
   if (key === 'auto3')

@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game, DT, PACE, MOVE, IDLE } from '../src/game/sim';
 import type { GameOptions } from '../src/game/sim';
-import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD, SUPPLY, FUEL_USERS, SNOW, MUD } from '../src/game/data';
+import { UA, RU, UNITS, STRUCTS, CIV_TYPES, FOOD, SUPPLY, TRADE, FUEL_USERS, SNOW, MUD } from '../src/game/data';
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
 import { applyDamage, killUnit, damageArea, destroyStruct } from '../src/game/sim/combat';
@@ -20,7 +20,8 @@ import { hitBridges, setBridge } from '../src/game/sim/bridges';
 import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES } from '../src/game/data';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
-import { spawnAmmoTruck, spawnTruck } from '../src/game/sim/logistics';
+import { spawnAmmoTruck, spawnTruck, tradeEdge } from '../src/game/sim/logistics';
+import { offersOf, sellPrice, buyPrice } from '../src/game/sim/trade';
 import { LEVELS } from '../src/game/levels';
 import { H_LAND } from '../src/game/map';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
@@ -2910,6 +2911,152 @@ check(
     );
   }
 );
+
+// ================================================================== GZ-30: trade and the technology exchange
+console.log('GZ-30 trade and the technology exchange');
+
+/** a quiet game where nothing else moves the stock or the funds much: no squads, no towns, no fields */
+function market() {
+  const g = quiet();
+  clearSquads(g, UA);
+  for (const r of g.resources) r.owner = -1;
+  for (const d of g.depots) d.owner = -1;
+  return g;
+}
+const tradeTruck = (g: Game, cargo: string) => g.units.find(u => !u.dead && u.team === UA && u.cargo === cargo);
+
+check(
+  'GZ-30-R1, GZ-30-R2, GZ-30-R3, GZ-30-R5, GZ-30-R6',
+  'a lot sold leaves the stock, is paid at the border, moves the price, and a lost truck pays nothing',
+  () => {
+    const g = market();
+    g.food[UA] = 200;
+    expect(
+      is(sellPrice(g, UA), TRADE.base) && is(buyPrice(g, UA), TRADE.base * TRADE.spread),
+      'prices at rest: ' + sellPrice(g, UA) + ' and ' + buyPrice(g, UA)
+    );
+    g.apply(UA, { kind: 'trade', act: 'sell' });
+    expect(near(g.food[UA], 150, 0.01), 'after the sale the stock is ' + g.food[UA]);
+    const truck = tradeTruck(g, 'sale');
+    expect(!!truck && truck.value === TRADE.base, 'the sale truck carries ' + truck?.value);
+    expect(
+      is(sellPrice(g, UA), 54) && is(buyPrice(g, UA), 81),
+      'next prices ' + sellPrice(g, UA) + ' and ' + buyPrice(g, UA)
+    );
+    const edge = tradeEdge(g, UA);
+    truck!.x = edge.x + 10;
+    truck!.y = edge.y;
+    const funds = g.funds[UA];
+    g.tick(DT);
+    expect(truck!.dead, 'the truck did not arrive');
+    const paid = g.funds[UA] - funds;
+    expect(paid > TRADE.base - 1 && paid < TRADE.base + 1, 'at the border it paid ' + paid.toFixed(2));
+    // a second sale whose truck is lost
+    g.apply(UA, { kind: 'trade', act: 'sell' });
+    const lost = tradeTruck(g, 'sale')!;
+    killUnit(g, lost);
+    const before = g.funds[UA];
+    g.tick(DT);
+    expect(!tradeTruck(g, 'sale'), 'the sale truck is still driving');
+    expect(g.funds[UA] - before < 1, 'a destroyed sale truck paid ' + (g.funds[UA] - before).toFixed(2));
+  }
+);
+
+check('GZ-30-R4', 'a lot bought is paid at once and reaches the stock with its truck', () => {
+  const g = market();
+  g.funds[UA] = 1000;
+  g.food[UA] = 0;
+  const price = buyPrice(g, UA);
+  g.apply(UA, { kind: 'trade', act: 'buy' });
+  expect(near(g.funds[UA], 1000 - price, 0.01), 'funds after buying: ' + g.funds[UA]);
+  const truck = tradeTruck(g, 'purchase');
+  expect(!!truck, 'no truck brings the supplies');
+  const hq = hqOf(g, UA);
+  truck!.x = hq.x;
+  truck!.y = hq.y - hq.r - 30;
+  const stock = g.food[UA];
+  g.tick(DT);
+  expect(g.food[UA] - stock > TRADE.lot - 1, 'the truck added ' + (g.food[UA] - stock).toFixed(1));
+});
+
+check('GZ-30-R7', 'the price drifts back to rest', () => {
+  const g = market();
+  g.food[UA] = 500;
+  for (let i = 0; i < 3; i++) g.apply(UA, { kind: 'trade', act: 'sell' });
+  expect(sellPrice(g, UA) < 50, 'three sales left the price at ' + sellPrice(g, UA));
+  run(g, 480);
+  expect(near(g.price[UA], TRADE.base, 1), 'eight minutes later the price is ' + g.price[UA].toFixed(2));
+});
+
+check('GZ-30-R8', 'nothing is sold without 50 in the stock, nothing bought without the funds', () => {
+  const g = market();
+  g.food[UA] = 40;
+  g.apply(UA, { kind: 'trade', act: 'sell' });
+  expect(!tradeTruck(g, 'sale') && near(g.food[UA], 40, 0.01), 'a lot was sold from 40');
+  g.funds[UA] = 10;
+  g.apply(UA, { kind: 'trade', act: 'buy' });
+  expect(!tradeTruck(g, 'purchase') && near(g.funds[UA], 10, 0.01), 'a lot was bought with 10 funds');
+});
+
+check(
+  'GZ-30-R9, GZ-30-R10, GZ-30-R11',
+  'a licence pays half the cost once, the item is kept, Ukraine gains support',
+  () => {
+    const g = market();
+    g.grant(UA, 'thermal');
+    g.support = 80;
+    const funds = g.funds[UA];
+    g.apply(UA, { kind: 'licence', key: 'thermal' });
+    expect(near(g.funds[UA] - funds, UPGRADES.thermal.cost / 2, 0.01), 'the licence paid ' + (g.funds[UA] - funds));
+    expect(!!g.upgrades[UA].thermal, 'selling the licence lost the item');
+    expect(near(g.support, 83, 0.01), 'support is ' + g.support);
+    const again = g.funds[UA];
+    g.apply(UA, { kind: 'licence', key: 'thermal' });
+    g.apply(UA, { kind: 'licence', key: 'smoke' });
+    expect(near(g.funds[UA], again, 0.01), 'a second licence or an unresearched one paid ' + (g.funds[UA] - again));
+  }
+);
+
+check('GZ-30-R12', 'three items on offer for each side, different lists, moving on every 180 seconds', () => {
+  const g = market();
+  const ua = offersOf(g, UA),
+    ru = offersOf(g, RU);
+  expect(ua.length === TRADE.offers && ru.length === TRADE.offers, 'offers: ' + ua + ' and ' + ru);
+  expect(ua.join() !== ru.join(), 'both sides are offered the same');
+  expect(ua.every(k => !!UPGRADES[k]) && ru.every(k => !!UPGRADES[k]), 'an offer names no research item');
+  run(g, TRADE.offerPeriod + 1);
+  expect(offersOf(g, UA).join() !== ua.join(), 'after 180 s Ukraine is offered the same: ' + offersOf(g, UA));
+});
+
+check(
+  'GZ-30-R13, GZ-30-R14',
+  'an offered item is bought at half again its cost; not off the list, not with low support',
+  () => {
+    const g = market();
+    g.funds[UA] = 5000;
+    const key = offersOf(g, UA).find(k => !UPGRADES[k].requires)!;
+    const off = Object.keys(UPGRADES).find(k => !offersOf(g, UA).includes(k) && !UPGRADES[k].requires)!;
+    g.support = 40;
+    g.apply(UA, { kind: 'buyTech', key });
+    expect(!g.upgrades[UA][key] && near(g.funds[UA], 5000, 0.01), 'bought with support at 40');
+    g.support = 80;
+    g.apply(UA, { kind: 'buyTech', key: off });
+    expect(!g.upgrades[UA][off], 'bought ' + off + ', which is not on offer');
+    g.apply(UA, { kind: 'buyTech', key });
+    expect(!!g.upgrades[UA][key], 'did not get ' + key);
+    expect(near(5000 - g.funds[UA], UPGRADES[key].cost * 1.5, 0.5), 'it cost ' + (5000 - g.funds[UA]));
+  }
+);
+
+check('GZ-30-R15', 'a computer opponent with a big stock sells some', () => {
+  const g = new Game({ seed: 2, bots: [false, true], difficulty: 1, map: 'kharkiv', passive: true, noGerans: true });
+  g.food[RU] = 1000;
+  let sold = false;
+  run(g, 120, () => {
+    if (g.units.some(u => u.team === RU && u.cargo === 'sale')) sold = true;
+  });
+  expect(sold, 'no sale truck left in two minutes; stock ' + Math.round(g.food[RU]));
+});
 
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));

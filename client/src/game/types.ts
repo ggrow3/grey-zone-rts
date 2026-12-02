@@ -430,6 +430,8 @@ export interface Bot {
   mineT?: number;
   /** anti-tank and air-defence kits for its squads */
   kitT?: number;
+  /** seconds to the next look at the market */
+  tradeT?: number;
 }
 
 /** what makes one game's bot differ from the next: rolled from the seeded generator on its first turn */
@@ -497,6 +499,9 @@ export type Command =
   | { kind: 'enqueue'; facId: number; type: string }
   | { kind: 'cancel'; facId: number; index: number }
   | { kind: 'upgrade'; key: string }
+  | { kind: 'trade'; act: 'sell' | 'buy' }
+  | { kind: 'licence'; key: string }
+  | { kind: 'buyTech'; key: string }
   | { kind: 'wave' }
   | { kind: 'ops'; ids: number[]; delta: 1 | -1 }
   | { kind: 'kab'; x: number; y: number }

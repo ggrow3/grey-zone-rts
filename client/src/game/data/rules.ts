@@ -99,6 +99,36 @@ export const FOOD = {
 };
 /** supplies also run the vehicles and the guns: a vehicle's meter drains as it drives (a little standing still) and
  * refills where a squad's does; an empty vehicle crawls; every shell and bomb is paid from the headquarters stock */
+/** trade: supplies sold and bought in lots for funds, and the technology exchange (Ukraine with NATO, Russia with
+ * its partners) */
+export const TRADE = {
+  /** supplies in a lot, and the funds a lot fetches at rest */
+  lot: 50,
+  base: 60,
+  /** buying a lot costs this many times what selling one pays */
+  spread: 1.5,
+  /** each sale lowers the next price by this share, each purchase raises it; prices stay within min and max */
+  step: 0.1,
+  min: 20,
+  max: 200,
+  /** seconds over which prices drift back toward the resting price */
+  recover: 120,
+  /** a licence pays this share of an item's cost; buying an item outright costs this many times its cost */
+  licence: 0.5,
+  premium: 1.5,
+  /** support a licence sold adds for Ukraine, and the support Ukraine needs to buy */
+  licenceSupport: 3,
+  supportMin: 50,
+  /** items on offer at a time, and seconds before the list turns over */
+  offers: 3,
+  offerPeriod: 180,
+  /** what each side's partners sell, in the order the offer list walks through them */
+  pools: [
+    ['aaRange', 'thermal', 'atKits', 'samNet', 'cages', 'freqHop', 'smoke', 'launchRail', 'medevac'],
+    ['relay', 'aaKits', 'freqHop', 'auto2', 'cages', 'launchRail', 'engineers', 'thermal', 'logistics'],
+  ] as string[][],
+};
+
 export const SUPPLY = {
   vehicleMax: 100,
   driveUse: 0.4,

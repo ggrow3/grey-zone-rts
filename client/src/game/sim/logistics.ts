@@ -339,7 +339,14 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
   const px = u.x,
     py = u.y;
   const dest = u.dest as ((Struct | Site | Pt) & { dead?: boolean; r?: number; owner?: number }) | null;
-  if (u.cargo === 'export' || u.cargo === 'aid' || u.cargo === 'captured' || u.cargo === 'cash') {
+  if (
+    u.cargo === 'export' ||
+    u.cargo === 'aid' ||
+    u.cargo === 'captured' ||
+    u.cargo === 'cash' ||
+    u.cargo === 'sale' ||
+    u.cargo === 'purchase'
+  ) {
     if (!dest || dest.dead) {
       killUnit(g, u, true);
       return;
@@ -352,9 +359,26 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
         return;
       }
     } else u.stuck = 0;
-    const arriveR = u.cargo === 'export' ? 30 : (dest.r || 0) + 40;
+    const arriveR = u.cargo === 'export' || u.cargo === 'sale' ? 30 : (dest.r || 0) + 40;
     if (dist(u, dest) < arriveR) {
-      if (u.cargo === 'export') {
+      if (u.cargo === 'sale') {
+        // a lot of supplies sold: paid at the border, nothing comes back
+        g.funds[u.team] += u.value || 0;
+        g.tradeTotal[u.team] += u.value || 0;
+        g.notify(u.team, 'Supplies sold at the border: +' + u.value + ' funds');
+      } else if (u.cargo === 'purchase') {
+        g.food[u.team] += u.food || 0;
+        g.stats.deliveries[u.team]++;
+        g.effects.push({
+          kind: 'text',
+          x: u.x,
+          y: u.y - 14,
+          t: 0,
+          dur: 1.2,
+          team: u.team,
+          text: 'bought: +' + (u.food || 0) + ' supplies',
+        });
+      } else if (u.cargo === 'export') {
         g.funds[u.team] += (u.value || 0) * g.teamMul(u.team) * g.logiMul(u.team);
         g.tradeTotal[u.team] += Math.round((u.value || 0) * g.logiMul(u.team));
         g.notify(u.team, 'Trade convoy crossed the border: +' + u.value + ' funds. Supplies are on the way back.');

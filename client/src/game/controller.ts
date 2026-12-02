@@ -45,7 +45,7 @@ export class Controller {
   private lastGroup = '';
   private lastGroupAt = 0;
   keys: Record<string, boolean> = {};
-  cmdTab: 'build' | 'procure' | 'market' = 'build';
+  cmdTab: 'build' | 'procure' | 'trade' = 'build';
   /** next left click on the map picks the strike point (glide bomb) or the enemy building (missile) */
   strikeMode: 'kab' | 'iskander' | null = null;
   /** next left click is the far end of a patrol (X) */
@@ -1001,6 +1001,16 @@ export class Controller {
   }
   buyUpgrade(key: string) {
     this.submit({ kind: 'upgrade', key });
+  }
+  /** the Trade tab: a lot of supplies sold or bought, a licence sold, an offered item bought */
+  trade(act: 'sell' | 'buy') {
+    this.submit({ kind: 'trade', act });
+  }
+  sellLicence(key: string) {
+    this.submit({ kind: 'licence', key });
+  }
+  buyTech(key: string) {
+    this.submit({ kind: 'buyTech', key });
   }
   geranWave() {
     this.submit({ kind: 'wave' });

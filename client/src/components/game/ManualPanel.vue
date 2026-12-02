@@ -447,6 +447,16 @@ const CONTROLS: [string, string][] = [
           supply trucks have stocked. Out of supplies a squad fights at 60%, a vehicle crawls, a gun waits for shells
           and a bomber for bombs: cut the trucks and a whole front starves.
         </p>
+        <h4>Trade</h4>
+        <p>
+          The Trade tab (beside Procurement) sells 50 supplies for funds or buys 50 for half again the price. A sold lot
+          leaves the stock at once and is paid when its truck reaches the border; a bought lot is paid at once and arrives
+          by truck. Lose the truck and the deal is lost. Every sale lowers the next price by a tenth and every purchase
+          raises it; prices drift back to 60 over a few minutes. Technology is traded too, with NATO for Ukraine and with
+          its partners for Russia: sell a licence for anything you have researched (half its cost, once, and you keep
+          it; Ukraine gains 3 support), or buy one of three offered items outright for half again its cost. The offer
+          list changes every three minutes, and Ukraine buys only while support is 50% or more.
+        </p>
         <h4>The grid</h4>
         <p>
           Every building except nets and trenches needs power from the grid it stands on. Sources: the headquarters ({{

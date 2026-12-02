@@ -8,6 +8,7 @@ import { planRoute } from './sim/movement';
 import { embark, freeSeats } from './sim/transport';
 import { canRearmAt } from './sim/kits';
 import { supplyPack } from './sim/food';
+import { buyPrice, offersOf, techPrice } from './sim/trade';
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
@@ -399,6 +400,35 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
         break;
       }
     }
+  }
+  // trade: sell surplus supplies, buy when short, sell licences when broke, and buy an offered item it would want
+  bot.tradeT = (bot.tradeT === undefined ? 90 : bot.tradeT) - dt;
+  if (bot.tradeT <= 0) {
+    bot.tradeT = 25;
+    const stock = g.food[T];
+    if (stock > 700) g.apply(T, { kind: 'trade', act: 'sell' });
+    else if (stock < 120 && g.funds[T] >= buyPrice(g, T) + 250) g.apply(T, { kind: 'trade', act: 'buy' });
+    if (g.funds[T] < 150) {
+      const lic = Object.keys(g.upgrades[T]).find(k => g.upgrades[T][k] && !g.licences[T][k] && UPGRADES[k]);
+      if (lic) g.apply(T, { kind: 'licence', key: lic });
+    }
+    const seenE = g.units.filter(e => e.team === E && !e.dead && e.seenBy[T]);
+    const eAir = seenE.filter(e => e.def.air).length,
+      eArmor = seenE.filter(e => !e.def.air && !e.def.troop && !e.def.auto && e.def.hp >= 200).length;
+    // what it sees decides what it wants from the list
+    const wants = (k: string) =>
+      (eAir >= 6 && (k === 'aaRange' || k === 'aaKits' || k === 'samNet' || k === 'freqHop')) ||
+      (eArmor >= 3 && (k === 'atKits' || k === 'cages')) ||
+      k === 'thermal' ||
+      k === 'relay';
+    const buy = offersOf(g, T).find(
+      k =>
+        !g.upgrades[T][k] &&
+        wants(k) &&
+        (!UPGRADES[k].requires || g.upgrades[T][UPGRADES[k].requires!]) &&
+        g.funds[T] >= techPrice(k) + 600
+    );
+    if (buy) g.apply(T, { kind: 'buyTech', key: buy });
   }
   // a minefield on the road in front of a town it holds, laid by a bomber drone that has nothing else to do
   bot.mineT = (bot.mineT === undefined ? 120 : bot.mineT) - dt;

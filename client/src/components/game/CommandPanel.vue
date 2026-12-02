@@ -14,8 +14,10 @@ import {
   upgLabel,
   RU,
   UA,
+  TRADE,
 } from '../../game/data';
 import { clamp } from '../../game/dmath';
+import { sellPrice, buyPrice, offersOf, techPrice, licenceValue } from '../../game/sim/trade';
 
 const props = defineProps<{ ctl: Controller; tick: number }>();
 const emit = defineEmits<{ (e: 'tech'): void }>();
@@ -98,7 +100,31 @@ function buildTitle(type: string) {
                           ' radius. Place over towns and truck routes.'
                         : 'Jams enemy drones within ' + d.jam;
 }
-function setTab(t: 'build' | 'procure') {
+const market = computed(() => {
+  void props.tick;
+  const T = props.ctl.team;
+  const partner = T === UA ? 'NATO' : 'Partners';
+  return {
+    partner,
+    sell: sellPrice(g(), T),
+    buy: buyPrice(g(), T),
+    stock: Math.floor(g().food[T]),
+    next: Math.ceil(g().offerT[T]),
+    offers: offersOf(g(), T).map(k => ({
+      key: k,
+      label: upgLabel(T, k),
+      desc: UPGRADES[k].desc,
+      price: techPrice(k),
+      owned: !!g().upgrades[T][k],
+      needs: UPGRADES[k].requires && !g().upgrades[T][UPGRADES[k].requires!] ? upgLabel(T, UPGRADES[k].requires!) : '',
+    })),
+    licences: Object.keys(UPGRADES)
+      .filter(k => g().upgrades[T][k] && !g().licences[T][k])
+      .map(k => ({ key: k, label: upgLabel(T, k), pay: licenceValue(k) })),
+    blocked: T === UA && g().support < TRADE.supportMin,
+  };
+});
+function setTab(t: 'build' | 'procure' | 'trade') {
   props.ctl.cmdTab = t;
   props.ctl.onSelectionChange();
 }
@@ -153,6 +179,7 @@ function setTab(t: 'build' | 'procure') {
       <div id="tabs">
         <button type="button" :class="{ on: ctl.cmdTab === 'build' }" @click="setTab('build')">Build</button>
         <button type="button" :class="{ on: ctl.cmdTab === 'procure' }" @click="setTab('procure')">Procurement</button>
+        <button type="button" :class="{ on: ctl.cmdTab === 'trade' }" @click="setTab('trade')">Trade</button>
       </div>
       <div id="cmdbody" v-if="ctl.cmdTab === 'build'">
         <button
@@ -250,6 +277,85 @@ function setTab(t: 'build' | 'procure') {
                     ? g().refineriesBurning() + ' burning'
                     : 'ready'
             }}</span>
+          </div>
+        </button>
+      </div>
+      <div id="cmdbody" v-else-if="ctl.cmdTab === 'trade'">
+        <button
+          type="button"
+          class="cmd trade"
+          :disabled="market.stock < TRADE.lot"
+          :title="
+            'Sell ' +
+            TRADE.lot +
+            ' supplies from the stock. A truck takes them to ' +
+            (ctl.team === UA ? 'the NATO border' : 'the Russian interior') +
+            ' and the funds are paid when it arrives; lose the truck and the sale is lost. Each sale lowers the next price; prices drift back over a few minutes.'
+          "
+          @click="ctl.trade('sell')"
+        >
+          <div class="name">Sell {{ TRADE.lot }} supplies</div>
+          <div class="meta">
+            <span>+{{ market.sell }} funds</span><span>stock {{ market.stock }}</span>
+          </div>
+        </button>
+        <button
+          type="button"
+          class="cmd trade"
+          :disabled="g().funds[ctl.team] < market.buy"
+          :title="
+            'Buy ' +
+            TRADE.lot +
+            ' supplies now; a truck brings them from the border to the headquarters. Each purchase raises the next price.'
+          "
+          @click="ctl.trade('buy')"
+        >
+          <div class="name">Buy {{ TRADE.lot }} supplies</div>
+          <div class="meta">
+            <span>{{ market.buy }} funds</span><span>by truck</span>
+          </div>
+        </button>
+        <button
+          v-for="o in market.offers"
+          :key="o.key"
+          type="button"
+          class="cmd trade"
+          :class="{ owned: o.owned }"
+          :disabled="o.owned || !!o.needs || market.blocked || g().funds[ctl.team] < o.price"
+          :title="
+            o.desc +
+            '. Bought outright from ' +
+            (ctl.team === UA ? 'NATO' : 'partners') +
+            (o.needs ? '. Needs ' + o.needs + ' first' : '') +
+            (market.blocked ? '. NATO sells only while support is ' + TRADE.supportMin + '% or more' : '') +
+            '. The offer list changes in ' +
+            market.next +
+            ' s.'
+          "
+          @click="ctl.buyTech(o.key)"
+        >
+          <div class="name">{{ market.partner }}: {{ o.label }}</div>
+          <div class="meta">
+            <span>{{ o.owned ? 'owned' : o.price + ' funds' }}</span
+            ><span>{{ market.next }}s</span>
+          </div>
+        </button>
+        <button
+          v-for="l in market.licences"
+          :key="l.key"
+          type="button"
+          class="cmd trade"
+          :title="
+            'Sell a licence for ' +
+            l.label +
+            ': paid once, and you keep it' +
+            (ctl.team === UA ? '. Partners see the war paying back: +' + TRADE.licenceSupport + ' support' : '')
+          "
+          @click="ctl.sellLicence(l.key)"
+        >
+          <div class="name">Licence: {{ l.label }}</div>
+          <div class="meta">
+            <span>+{{ l.pay }} funds</span><span>once</span>
           </div>
         </button>
       </div>

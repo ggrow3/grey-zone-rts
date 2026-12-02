@@ -19,6 +19,7 @@ import {
   UPGRADES,
   FUEL_USERS,
   SUPPLY,
+  TRADE,
   TOWN,
   SITE_BOOST,
   SMOKE,
@@ -94,6 +95,7 @@ import { updateFood } from './food';
 import { updateSnow } from './snow';
 import { updateMud } from './mud';
 import { updateAmmo, updateDepots, updateTrade, updateRepairs } from './logistics';
+import { updatePrices } from './trade';
 import { updateStruct, updateHealing, updateNets, updateJamming } from './structures';
 import { updateStrikes } from './strikes';
 import { updateUnit } from './units';
@@ -209,6 +211,11 @@ export class Game {
   /** trade convoys: next departure per side, funds earned, enemy trucks captured */
   tradeT = [30, 45];
   tradeTotal = [0, 0];
+  /** the market: what the next lot of supplies sells for, the offer list's round and time left, licences sold */
+  price = [TRADE.base, TRADE.base];
+  offerRound = [0, 0];
+  offerT = [TRADE.offerPeriod, TRADE.offerPeriod];
+  licences: [Record<string, boolean>, Record<string, boolean>] = [{}, {}];
   captured = [0, 0];
   ammoT = 0;
 
@@ -434,6 +441,7 @@ export class Game {
     updateSwarms(this, dt);
     updateHealing(this, dt);
     updateTrade(this, dt);
+    updatePrices(this, dt);
     updateMorale(this, dt);
     updateKillZone(this, dt);
     updateMissions(this, dt);
@@ -512,6 +520,8 @@ export class Game {
     mix(Math.floor(this.funds[1]));
     mix(Math.floor(this.food[0]));
     mix(Math.floor(this.food[1]));
+    mix(Math.floor(this.price[0] * 10));
+    mix(Math.floor(this.price[1] * 10));
     mix(Math.floor(this.snow * 100));
     mix(Math.floor(this.mud * 100));
     mix(this.nextId);
