@@ -4,7 +4,7 @@
 |---|---|
 | Type | Story |
 | Status | Done |
-| Component | `client/src/game/session.ts`, `sim/constants.ts`, `controller.ts`, `stores/auth.ts`, `api.ts` |
+| Component | `client/src/game/session.ts`, `sim/constants.ts`, `controller.ts`, `difficulty.ts`, `router/index.ts`, `stores/auth.ts`, `api.ts` |
 
 ## Summary
 
@@ -30,6 +30,8 @@ level.
 - **GZ-13-R5** (Unwanted behaviour) If a player gives an order while watching, then the page shall drop the order.
 - **GZ-13-R6** (State-driven) While a player is watching, the page shall still let the player move the camera and select units.
 - **GZ-13-R7** (Ubiquitous) The page shall write no game log entry for a game that was only watched.
+- **GZ-13-R12** (Unwanted behaviour) If the address of a skirmish names a difficulty that is not a number, then the page shall use the named difficulty (easy, normal or hard), or normal when no name matches.
+- **GZ-13-R13** (Unwanted behaviour) If a game is given a difficulty that is not a number above zero, then the simulation shall play at the normal difficulty of 0.7.
 
 ### Without a server
 
@@ -42,6 +44,7 @@ level.
 
 - Given the constants, then the pace is five sixths and an online turn is five ticks (GZ-13-R1, GZ-13-R2). Run by `npm run spec:check`.
 - Given a controller set to watch, when an order is submitted, then the session receives none (GZ-13-R5). Run by `npm run spec:check`.
+- Given the addresses diff=normal, diff=Hard, diff=0.5 and diff=junk, then the difficulties are 0.7, 0.95, 0.5 and 0.7; given a game between two computer opponents started with a NaN difficulty, then after 90 seconds both sides' funds and people are numbers and the end screen shows them (GZ-13-R4, GZ-13-R12, GZ-13-R13). Run by `npm run spec:check`.
 - The rest is seen in the browser: press Play offline, start "Watch the bots play", and check the network tab stays quiet.
 
 ## Notes

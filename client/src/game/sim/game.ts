@@ -351,7 +351,8 @@ export class Game {
     this.terrain = getTerrain(this.map);
     this.bridges = makeBridges(this);
     this.isBot = opts.bots;
-    this.difficulty = opts.difficulty;
+    // a difficulty that is not a number would reach every bot multiplier and turn funds and people to NaN (GZ-13-R13)
+    this.difficulty = Number.isFinite(opts.difficulty) && opts.difficulty > 0 ? opts.difficulty : 0.7;
     this.allKnown = !!opts.scouted;
     this.botPassive = !!opts.passive;
     this.noGerans = !!opts.noGerans;

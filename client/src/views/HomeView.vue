@@ -7,10 +7,11 @@ import { MAPS, DEFAULT_MAP } from '../game/maps';
 import { STARTS } from '../game/data';
 import { hasReplay as replaySaved } from '../game/replay';
 import { loadCampaign, clearCampaign, describeCampaign } from '../game/campaign';
+import { DIFFICULTY } from '../game/difficulty';
 
 const auth = useAuth();
 const side = ref(0),
-  diff = ref(0.7),
+  diff = ref<number>(DIFFICULTY.normal),
   start = ref('standard');
 const hasReplay = ref(replaySaved());
 const campaignTick = ref(0);
@@ -117,9 +118,13 @@ onMounted(() => auth.refresh());
           <div class="row" style="margin: 10px 0">
             <span class="dim" style="width: 110px">Enemy strength</span>
             <span class="seg row"
-              ><button type="button" :class="{ on: diff === 0.5 }" @click="diff = 0.5">Easy</button
-              ><button type="button" :class="{ on: diff === 0.7 }" @click="diff = 0.7">Normal</button
-              ><button type="button" :class="{ on: diff === 0.95 }" @click="diff = 0.95">Hard</button></span
+              ><button type="button" :class="{ on: diff === DIFFICULTY.easy }" @click="diff = DIFFICULTY.easy">
+                Easy</button
+              ><button type="button" :class="{ on: diff === DIFFICULTY.normal }" @click="diff = DIFFICULTY.normal">
+                Normal</button
+              ><button type="button" :class="{ on: diff === DIFFICULTY.hard }" @click="diff = DIFFICULTY.hard">
+                Hard</button
+              ></span
             >
           </div>
           <div class="row" style="margin: 10px 0">
