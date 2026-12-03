@@ -57,6 +57,7 @@ uniform float u_rain;         // raining now
 uniform float u_snow;         // 0 to 1 cover
 uniform float u_high;         // High or Ultra
 uniform vec2 u_wind;
+uniform vec3 u_flash;         // a lightning flash: the way its light falls (x, y) and how bright (z)
 
 float heightAt(vec2 wp) {
   vec4 m = texture(u_mask, wp / u_world.xy);
@@ -98,6 +99,16 @@ void main() {
       occ = max(occ, smoothstep(0.0, 8.0, (hq - h0) * u_sun.z - d));
     }
     c *= 1.0 - occ * u_sun.w * 0.8;
+    // a lightning flash throws long hard shadows of its own, away from the strike
+    if (u_flash.z > 0.02) {
+      float occ2 = 0.0;
+      for (int i = 0; i < 7; i++) {
+        float d = steps[i] * 1.4;
+        float hq = heightAt(wp - u_flash.xy * d);
+        occ2 = max(occ2, step(0.0, (hq - h0) * 2.2 - d));
+      }
+      c *= 1.0 - occ2 * u_flash.z * 0.75;
+    }
   }
   // water: a slow glint and a sheen of the sky
   if (m.b > 0.35) {
@@ -329,6 +340,35 @@ void main() {
 }
 `;
 
+// ------------------------------------------------------------------ light shafts
+/**
+ * Each pixel marches toward the sun over the scene and averages how bright the way is: open ground lets light
+ * through, smoke columns, woods and wrecks do not, so darker lanes run from them away from the sun.
+ */
+export const RAYS_FS =
+  HEAD +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_tex;
+uniform vec2 u_dir;
+uniform int u_taps;
+void main() {
+  vec2 uv = v_uv;
+  float acc = 0.0, w = 1.0, tot = 0.0;
+  for (int i = 0; i < 40; i++) {
+    if (i >= u_taps) break;
+    vec3 c = texture(u_tex, uv).rgb;
+    float l = dot(c, vec3(0.3, 0.59, 0.11));
+    acc += smoothstep(0.18, 0.55, l) * w;
+    tot += w;
+    w *= 0.95;
+    uv += u_dir;
+  }
+  o = vec4(vec3(acc / tot), 1.0);
+}
+`;
+
 // ------------------------------------------------------------------ the last pass: light, fog, weather, the lens
 export const FINAL_FS =
   HEAD +
@@ -363,6 +403,21 @@ uniform float u_static;      // analogue video noise, 0 to 1
 uniform float u_dive;        // an FPV committed to its dive
 uniform float u_pilot;       // flying a drone by hand
 uniform vec2 u_windDrift;
+uniform sampler2D u_dof;     // the scene blurred, for the cinema's shallow focus
+uniform sampler2D u_raysTex; // light shafts
+uniform sampler2D u_mask;    // r hill height, g canopy, b water, a road (world)
+uniform float u_focus;       // tilt-shift: how much outside the band blurs
+uniform float u_focusY;      // the band's middle, 0 top to 1 bottom
+uniform int u_grade;         // the cinema's grade: 1 cinematic, 2 alarm, 3 cold night-sight
+uniform float u_gradeAmt;
+uniform float u_clouds;      // the cloud deck of the opening descent
+uniform float u_rays;        // light shafts' strength
+uniform float u_flash;       // lightning, 0 to 1
+uniform float u_wet;
+uniform float u_rainNow;
+uniform vec4 u_terr[16];     // Front mode: held towns and headquarters, world x, y, side (0 or 1), weight
+uniform int u_nTerr;
+uniform float u_front;       // how strongly the territory and the front line show, 0 to 1
 
 vec3 rainLayer(vec2 sp, float cw, float ch, float speed, float len, float dens, float a) {
   vec2 q = vec2(sp.x + sp.y * 0.22, sp.y - u_time * speed);
@@ -427,12 +482,62 @@ void main() {
     vec2 dir = (uv - 0.5) * ca;
     col = vec3(texture(u_scene, uv + dir).r, texture(u_scene, uv).g, texture(u_scene, uv - dir).b);
   } else col = texture(u_scene, uv).rgb;
+  // the cinema's tilt-shift: sharp in a band across the screen, soft above and below, like a model railway
+  if (u_focus > 0.001) {
+    float band = abs((1.0 - uv.y) - u_focusY);
+    col = mix(col, texture(u_dof, uv).rgb, smoothstep(0.07, 0.36, band) * u_focus);
+  }
   vec2 wp = u_cam.xy + vec2(uv.x, 1.0 - uv.y) * u_view / u_cam.z;
 
   // light: the darkness of the night, with the fires, guns, buildings and headlights lighting it
   vec3 L = texture(u_light, uv).rgb;
   vec3 amb = mix(vec3(1.0), vec3(0.34, 0.4, 0.6), u_night);
+  // lightning lights the whole field cold and white for a moment
+  amb = mix(amb, vec3(1.25, 1.3, 1.5), u_flash);
   col = col * (amb + L * (0.25 + 1.9 * u_night)) + L * 0.06 * (1.0 - u_night);
+
+  // water mirrors the battle: rivers and puddles carry the fires and lamps above them, and a sheen of the sky
+  vec4 mk = texture(u_mask, wp / u_world.xy);
+  float water = smoothstep(0.35, 0.8, mk.b);
+  float pud = 0.0;
+  if (u_wet > 0.01 && wp.y < u_world.z) {
+    float pn = fbm(wp * 0.018 + 3.0) + mk.a * 0.18 + (1.0 - mk.r) * 0.06;
+    pud = smoothstep(0.66, 0.7, pn) * smoothstep(0.25, 0.9, u_wet) * (1.0 - mk.g) * (1.0 - step(0.5, mk.b));
+  }
+  float refl = max(water, pud * 0.85);
+  if (refl > 0.01) {
+    float rip = (vnoise(wp * 0.12 + vec2(0.0, u_time * 1.4)) - 0.5) * (u_rainNow > 0.5 ? 0.02 : 0.008);
+    vec3 R = vec3(0.0);
+    for (int i = 1; i <= 4; i++) R += texture(u_light, uv + vec2(rip, float(i) * 0.011)).rgb * (1.0 - float(i) * 0.17);
+    float fres = 0.55 + 0.45 * vnoise(wp * 0.05 + u_time * 0.3);
+    vec3 skyC = mix(vec3(0.35, 0.42, 0.5), u_sunCol * 0.8, 0.4) * (1.0 - u_night * 0.85) + vec3(0.8, 0.85, 1.0) * u_flash;
+    col += refl * (R * (0.3 + 0.9 * u_night) * fres + skyC * (0.06 + 0.3 * u_flash));
+  }
+
+  // light shafts: a low sun through the haze, broken by the smoke
+  if (u_rays > 0.001) {
+    float r = texture(u_raysTex, uv).r;
+    col = col * (1.0 - 0.1 * u_rays) + u_sunCol * r * u_rays * 0.2;
+  }
+
+  // the front (Front mode): each side's ground tinted by its held towns, a glowing line where they meet
+  if (u_front > 0.001 && u_nTerr > 0 && wp.y < u_world.z) {
+    float ua = 0.0, ru = 0.0;
+    for (int i = 0; i < 16; i++) {
+      if (i >= u_nTerr) break;
+      vec4 t = u_terr[i];
+      vec2 dv = wp - t.xy;
+      float inf = t.w / (dot(dv, dv) + 9.0e4);
+      if (t.z < 0.5) ua += inf; else ru += inf;
+    }
+    float side = (ua - ru) / (ua + ru + 1e-9);
+    vec3 tc = side > 0.0 ? vec3(0.23, 0.53, 1.0) : vec3(0.85, 0.12, 0.16);
+    col = mix(col, tc, abs(side) * smoothstep(0.0, 0.6, abs(side)) * 0.32 * u_front);
+    float px = max(fwidth(side), 1e-4);
+    float line = 1.0 - smoothstep(px * 1.2, px * 4.5, abs(side));
+    float pulse = 0.85 + 0.15 * sin(u_time * 2.2 + (wp.x + wp.y) * 0.01);
+    col += vec3(1.0, 0.86, 0.45) * line * pulse * (0.35 + 0.65 * u_front) * u_front;
+  }
 
   // fog of war over the land: cold and grey where nobody looks, its edge drifting like haze
   if (u_fogOn > 0.5 && wp.y < u_world.z) {
@@ -444,13 +549,14 @@ void main() {
     vec4 hs = texture(u_hills, wp / u_hillsSize);
     float fogA = max(0.6 * (1.0 - v), hs.a);
     vec3 fogC = vec3(0.063, 0.086, 0.118) + (u_high > 0.5 ? vec3(0.03) * fbm(wp * 0.004 + u_time * 0.01) : vec3(0.0));
+    fogC += vec3(0.1, 0.11, 0.14) * u_flash;
     col = mix(col, fogC, fogA);
   }
 
   // the weather in the air
   if (u_weather == 1) {
     col = mix(col, vec3(0.157, 0.204, 0.251), 0.18);
-    col += rainLayer(sp, 9.0, 120.0, 520.0, 14.0, 0.55, 0.22);
+    col += rainLayer(sp, 9.0, 120.0, 520.0, 14.0, 0.55, 0.22 * (1.0 + 2.0 * u_flash));
     if (u_high > 0.5) {
       col += rainLayer(sp + 31.0, 13.0, 150.0, 760.0, 22.0, 0.5, 0.3);
       col += rainLayer(sp + 77.0, 21.0, 190.0, 1050.0, 34.0, 0.45, 0.4);
@@ -472,6 +578,20 @@ void main() {
   // glow: fire, flashes and tracers bloom into the air around them
   if (u_high > 0.5) col += texture(u_bloom, uv).rgb * (u_ultra > 0.5 ? 0.9 : 0.6);
 
+  // the cloud deck the opening descent falls through: near the camera, so it swells faster than the ground
+  if (u_clouds > 0.001) {
+    vec2 cw = u_cam.xy + u_view / (2.0 * u_cam.z) + (sp - u_view * 0.5) / (u_cam.z * 2.4);
+    vec2 cp = cw * 0.0011 + vec2(u_time * 0.006, u_time * 0.002);
+    float n = fbm(cp) * 0.65 + fbm(cp * 3.1 + 7.0) * 0.35;
+    float a = smoothstep(0.62 - 0.36 * u_clouds, 0.76 - 0.3 * u_clouds, n) * min(1.0, u_clouds * 1.6);
+    col *= 1.0 - 0.2 * smoothstep(0.45, 0.7, fbm(cp + 0.03)) * u_clouds;
+    // lit tops toward the sun, cool grey undersides
+    float lit = smoothstep(-0.06, 0.08, n - fbm(cp + vec2(0.012, -0.009)));
+    vec3 cc = mix(vec3(0.7, 0.75, 0.82), vec3(1.0, 0.99, 0.97), smoothstep(0.4, 0.8, n) * 0.6 + lit * 0.4);
+    cc *= mix(vec3(1.0), u_sunCol, 0.22);
+    col = mix(col, cc, a);
+  }
+
   // the grade: the sun's colour, a touch more contrast and colour, cool in rain, grey in snow
   col *= mix(vec3(1.0), u_sunCol, 0.22);
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
@@ -479,6 +599,22 @@ void main() {
   if (u_weather == 1) col *= vec3(0.94, 0.98, 1.05);
   col = clamp(col, 0.0, 1.0);
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
+  // the cinema's grade
+  if (u_gradeAmt > 0.001) {
+    vec3 gc = col;
+    float gl = dot(gc, vec3(0.3, 0.59, 0.11));
+    if (u_grade == 1) {
+      gc = mix(gc, gc * vec3(1.1, 1.0, 0.86), smoothstep(0.3, 0.9, gl));
+      gc = mix(gc, gc * vec3(0.84, 0.97, 1.14), 1.0 - smoothstep(0.05, 0.5, gl));
+      gc = mix(vec3(gl), gc, 1.12);
+      gc = mix(gc, gc * gc * (3.0 - 2.0 * gc), 0.35);
+    } else if (u_grade == 2) {
+      gc = mix(gc, vec3(gl * 1.3, gl * 0.5, gl * 0.42), 0.5);
+    } else if (u_grade == 3) {
+      gc = mix(vec3(gl), gc, 0.4) * vec3(0.82, 0.95, 1.12);
+    }
+    col = mix(col, clamp(gc, 0.0, 1.0), u_gradeAmt);
+  }
 
   // the drone camera
   if (u_mode == 1) {

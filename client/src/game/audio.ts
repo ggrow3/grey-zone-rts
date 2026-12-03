@@ -401,6 +401,20 @@ export class AudioDirector {
       this.noiseHit(o, 0.03, 2500 + Math.random() * 2500, 'bandpass', g * 0.08, t + 0.25 + Math.random() * (0.4 + big));
   }
 
+  /**
+   * Thunder after a lightning flash (render/lightning.ts): `delay` seconds later, a crack when it is near, then a
+   * long low roll that comes and goes, panned toward the strike.
+   */
+  thunder(delay: number, pan: number) {
+    if (!this.ctx || !this.sfx) return;
+    const t = this.ctx.currentTime + delay,
+      near = delay < 1.4;
+    const o = this.out({ pan: Math.max(-0.8, Math.min(0.8, pan)), gain: 0.9, cutoff: near ? 5000 : 900, delay: 0 }, 1.8);
+    if (near) this.crack(o, 0.5, t, 900);
+    for (let i = 0; i < 4; i++) this.noiseHit(o, 1.1 + i * 0.5, 240 - i * 30, 'lowpass', 0.32 - i * 0.05, t + 0.05 + i * 0.45, 50);
+    this.thump(o, 42, 24, 2.4, 0.3, t + 0.1);
+  }
+
   /** ammunition cooking off: small sharp pops scattered over a couple of seconds */
   private cookoff(p: Place, t0: number, n: number) {
     const o = this.out(p, 0.5);

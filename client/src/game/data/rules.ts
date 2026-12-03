@@ -485,6 +485,10 @@ export const MISSION_SCORE = 20;
 
 // ---- skirmish starting conditions (the `start` option of a Game)
 export const STARTS: Record<string, { label: string; desc: string }> = {
+  front: {
+    label: 'Front',
+    desc: 'Start lean, draft doctrines, keep your roads open',
+  },
   standard: {
     label: 'Standard',
     desc: 'Clear morning, both sides building up',

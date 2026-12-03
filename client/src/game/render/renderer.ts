@@ -7,6 +7,8 @@ import { drawLowGround, drawHills, HillShadows } from './relief';
 import { fineGrain, noiseBlots } from './ground';
 import { GFX, GPU } from './quality';
 import { SUN, sunAt } from './sun';
+import { lightningAt } from './lightning';
+import { CINEMA } from '../cinema/director';
 import { pickCamera, videoNoise } from './gpu/camera';
 import type { CamMode, CamShown } from './gpu/camera';
 import { GpuFrame, PART_STRIDE, DISC_STRIDE } from './gpu/frame';
@@ -162,6 +164,7 @@ export class Renderer {
     }
     g.scorches = [];
     sunAt(g.gameTime + g.dayOffset);
+    this.storm(g, now);
     if (this.fog.width !== ctx.canvas.width || this.fog.height !== ctx.canvas.height) {
       this.fog.width = this.dark.width = ctx.canvas.width;
       this.fog.height = this.dark.height = ctx.canvas.height;
@@ -214,6 +217,12 @@ export class Renderer {
     end('fog');
     mark('weather');
     this.drawWeather(ctx, g, v, now);
+    if (this.flash > 0) {
+      // the 2D canvas has no light buffer: a lightning flash is a pale wash over everything
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = 'rgba(205,215,255,' + (this.flash * 0.4).toFixed(3) + ')';
+      ctx.fillRect(0, 0, vw, vh);
+    }
     end('weather');
     mark('over');
     this.drawOver(ctx, g, v, now, cam);
@@ -458,7 +467,86 @@ export class Renderer {
       pilot: !!pu,
       wind: [7, -3],
       drift: [t * 0.011, -t * 0.005],
+      cine: CINEMA,
+      // light shafts through smoke: strongest with the sun low, none at night or in fog, weak in rain and snow
+      rays:
+        high && k !== 'fog'
+          ? (1 - SUN.night) *
+            (0.3 + 0.7 * (1 - clamp((SUN.elev - 0.12) / 0.33, 0, 1))) *
+            (k === 'rain' ? 0.35 : k === 'snow' ? 0.5 : 1)
+          : 0,
+      flash: this.flash,
+      flashDir: this.flashDir,
+      ...this.territory(g, v),
     };
+  }
+
+  // ---- the storm: lightning in night rain (render/lightning.ts), and the thunder it owes
+  /** how bright the lightning is this frame, 0 to 1, and where it comes from */
+  flash = 0;
+  flashDir: [number, number] = [1, 0];
+  /** a strike's thunder to play: seconds until it is heard and its pan, taken (and cleared) by the page's sound */
+  thunder: { delay: number; pan: number } | null = null;
+  private lastStrike = -1;
+  /** the strategy view (Tab): each held town's supply link to its headquarters, solid when open, dashed when cut */
+  private drawLinks(ctx: Ctx, g: Game, v: View) {
+    const me = v.team;
+    const hq = g.hq(me);
+    if (!hq) return;
+    ctx.save();
+    ctx.lineWidth = 3 / Math.max(0.4, v.cam.z);
+    for (const d of g.depots) {
+      if (d.isRes || d.owner !== me) continue;
+      ctx.strokeStyle = d.cut ? 'rgba(224,160,48,0.85)' : me === UA ? 'rgba(58,134,255,0.75)' : 'rgba(193,18,31,0.75)';
+      ctx.setLineDash(d.cut ? [14, 10] : []);
+      ctx.beginPath();
+      ctx.moveTo(hq.x, hq.y);
+      ctx.lineTo(d.x, d.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.font = '700 ' + Math.round(16 / Math.max(0.4, v.cam.z)) + 'px "Barlow Condensed", sans-serif';
+    ctx.textAlign = 'center';
+    for (const d of g.depots) {
+      if (d.isRes) continue;
+      ctx.fillStyle = d.owner === UA ? '#8fb8ff' : d.owner === RU ? '#ff7a7a' : '#d8d4c0';
+      ctx.fillText(d.name + (d.cut ? ' (cut off)' : ''), d.x, d.y - d.r - 10);
+    }
+    ctx.restore();
+  }
+
+  /** the strategy view (Tab, Front mode): the territory and front line at full strength */
+  strategy = false;
+  private terr = new Float32Array(64);
+  /** the held towns and both headquarters for the graphics card's territory pass (Front mode only) */
+  private territory(g: Game, v: View): { terr: Float32Array; nTerr: number; front: number } {
+    if (!g.front) return { terr: this.terr, nTerr: 0, front: 0 };
+    let n = 0;
+    const put = (x: number, y: number, side: number, w: number) => {
+      if (n >= 16) return;
+      this.terr.set([x, y, side, w], n * 4);
+      n++;
+    };
+    for (const T of [UA, RU]) {
+      const hq = g.hq(T);
+      if (hq) put(hq.x, hq.y, T, 2.2);
+    }
+    for (const d of g.depots) if (!d.isRes && (d.owner === UA || d.owner === RU)) put(d.x, d.y, d.owner, d.cut ? 0.5 : 1);
+    // faint at the normal zoom, clearer zoomed out, full in the strategy view
+    const front = this.strategy ? 1 : 0.12 + 0.45 * clamp((1 - v.cam.z) / 0.6, 0, 1);
+    return { terr: this.terr, nTerr: n, front };
+  }
+
+  private storm(g: Game, now: number) {
+    this.flash = 0;
+    if (g.weather.kind !== 'rain' || SUN.night < 0.5) return;
+    const s = lightningAt(now / 1000);
+    this.flash = s.flash * SUN.night;
+    this.flashDir = [s.dx, s.dy];
+    if (s.id >= 0 && s.id !== this.lastStrike) {
+      this.lastStrike = s.id;
+      this.thunder = { delay: s.thunderIn, pan: -s.dx * 0.7 };
+    }
   }
 
   /** the side's vision circles in view */
@@ -603,6 +691,7 @@ export class Renderer {
     for (const rs of g.resources) drawResource(ctx, rs, this.localFx);
     for (const b of g.bridges) if (b.down) drawBridgeDown(ctx, b, BRIDGE.repair);
     for (const d of g.depots) drawDepot(ctx, d);
+    if (g.front && this.strategy) this.drawLinks(ctx, g, v);
     for (const w of g.wrecks) if (g.inVision(v.team, w.x, w.y)) drawWreck(ctx, w, SALVAGE.ttl);
     // the grids: own lines in yellow, the enemy's in red, drawn under the buildings
     const PL = v.team;
@@ -1498,6 +1587,12 @@ export class Renderer {
     for (const d of g.depots) {
       mmctx.fillStyle = d.owner === UA ? TEAMS[UA].color : d.owner === RU ? TEAMS[RU].color : '#c8c4b0';
       mmctx.fillRect(d.x * sx - 3, d.y * sy - 3, 6, 6);
+      // Front mode: a town cut off from its headquarters gets an amber ring
+      if (d.cut) {
+        mmctx.strokeStyle = '#e0a030';
+        mmctx.lineWidth = 1.5;
+        mmctx.strokeRect(d.x * sx - 5, d.y * sy - 5, 10, 10);
+      }
     }
     for (const rs of g.resources) {
       mmctx.fillStyle =

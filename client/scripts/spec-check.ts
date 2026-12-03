@@ -51,6 +51,15 @@ import { pickCamera, videoNoise } from '../src/game/render/gpu/camera';
 import { Particles } from '../src/game/render/particles';
 import { GpuFrame, PART_STRIDE } from '../src/game/render/gpu/frame';
 import { DAY_CYCLE, NIGHT_FROM } from '../src/game/sim/constants';
+import { lightningAt } from '../src/game/render/lightning';
+import type { View } from '../src/game/render/view';
+import { Director, CINEMA } from '../src/game/cinema/director';
+import { descent, settle } from '../src/game/cinema/intros';
+import { Moments } from '../src/game/cinema/moments';
+import { CARDS, DRAFT, cardsFor } from '../src/game/data';
+import { scoreCard } from '../src/game/sim/front';
+import { cutsIfTaken } from '../src/game/sim/supplyline';
+import { updateHold } from '../src/game/sim/goals';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport, endScreenStats } from '../src/game/summary';
 import { parseDifficulty, parseSide, DIFFICULTY } from '../src/game/difficulty';
@@ -4203,6 +4212,361 @@ check('GZ-42-R11', 'the drawing code, the graphics card folder included, uses no
   const bad = files.filter(f => /Math\.random\(|\bg\.rng\b/.test(readFileSync(f, 'utf8')));
   expect(!bad.length, 'random in ' + bad.join(', '));
   return files.length + ' files';
+});
+
+// ================================================================== GZ-45: cutscenes, god rays and lightning
+console.log('GZ-45 cutscenes, god rays and lightning');
+
+/** a bare camera for the director, 1600 by 900 pixels */
+function cineView() {
+  return { cam: { x: 0, y: 0, z: 1 }, vw: 1600, vh: 900 } as unknown as View;
+}
+const camCentre = (v: View) => ({ x: v.cam.x + v.vw / (2 * v.cam.z), y: v.cam.y + v.vh / (2 * v.cam.z), z: v.cam.z });
+
+check('GZ-45-R1', 'the opening starts above the clouds and the director brings the camera down to the first briefing point', () => {
+  const first = { x: 2400, y: 1800 };
+  const shots = descent(first, 'Kharkiv', 'Ukraine · briefing');
+  expect(shots[0].how === 'cut' && shots[0].fromZ === 0.25 && shots[0].clouds?.[0] === 1, 'the first shot is not above the clouds');
+  expect(shots[shots.length - 1].clouds?.[1] === 0, 'the clouds do not clear by the end of the descent');
+  const v = cineView(),
+    d = new Director(v, () => {});
+  d.play(shots);
+  d.step(0);
+  expect(near(v.cam.z, 0.25, 1e-6), 'the descent starts at zoom ' + v.cam.z.toFixed(2));
+  for (let t = 0; t < 7; t += 1 / 60) d.step(1 / 60);
+  const c = camCentre(v);
+  expect(near(c.x, first.x, 1) && near(c.y, first.y, 1) && near(c.z, 0.95, 0.01), 'the descent ends at ' + JSON.stringify(c));
+  // the briefing's last word: settle on the headquarters at zoom 1, then nothing shows
+  const home = { x: 3000, y: 2500 };
+  d.play([settle(home)]);
+  for (let t = 0; t < 4; t += 1 / 60) d.step(1 / 60);
+  const h = camCentre(v);
+  expect(near(h.x, home.x, 1) && near(h.y, home.y, 1) && near(h.z, 1, 1e-6), 'the settle ends at ' + JSON.stringify(h));
+  expect(d.idle && !d.busy && CINEMA.bars < 0.02 && CINEMA.timeScale > 0.99, 'the look stays on after the settle');
+  return 'zoom 0.25 to ' + c.z.toFixed(2) + ' over the descent, then 1 on the headquarters';
+});
+
+check('GZ-45-R2, GZ-45-R3', 'moments: the first town once, an enemy jet only once seen, the headquarters badly hit', () => {
+  const g = quiet();
+  const m = new Moments();
+  expect(m.scan(g, UA) === null, 'the first look played a moment');
+  const towns = g.depots.filter(d => !d.isRes);
+  const a = towns.find(d => d.owner !== UA)!,
+    b = towns.find(d => d !== a && d.owner !== UA)!;
+  a.owner = UA;
+  const first = m.scan(g, UA);
+  expect(first?.key === 'town' && first.shots.some(s => s.caption === a.name + ' taken'), 'the first town: ' + JSON.stringify(first?.key));
+  b.owner = UA;
+  expect(m.scan(g, UA) === null, 'a second town played a moment too');
+  // an enemy F-16 that nobody has seen plays nothing; once seen, it does
+  const jet = g.spawn('f16', RU, 3000, 3000);
+  jet.seenBy[UA] = false;
+  expect(m.scan(g, UA)?.key !== 'f16', 'an unseen enemy jet played a moment');
+  jet.seenBy[UA] = true;
+  const seen = m.scan(g, UA);
+  expect(seen?.key === 'f16' && seen.shots[0].caption === 'Enemy F-16 sighted', 'the seen jet: ' + JSON.stringify(seen?.key));
+  jet.dead = true;
+  const hq = g.hq(UA)!;
+  hq.hp = hq.def.hp * 0.55;
+  const hit = m.scan(g, UA);
+  expect(hit?.key === 'hq' && hit.shots[0].grade === 2, 'the headquarters: ' + JSON.stringify(hit?.key));
+  expect(m.scan(g, UA) === null, 'the headquarters played twice');
+  return 'town, F-16 and headquarters moments, each once';
+});
+
+check('GZ-45-R4, GZ-45-R10', 'slow motion runs fewer steps, each unchanged: the same state step for step', () => {
+  const opts: Partial<GameOptions> = { bots: [true, true], passive: false, noGerans: false, seed: 7 };
+  const full = new LocalSession(quiet(opts), UA),
+    slow = new LocalSession(quiet(opts), UA);
+  const frame = 1 / 60;
+  const N = 600;
+  let frames = 0;
+  while (full.tickN < N) full.advance(frame);
+  while (slow.tickN < N) {
+    // a moment every few seconds: the speed eases down to 0.3 and back, as the director does
+    slow.speed = Math.floor(frames / 90) % 2 ? 0.3 : 1;
+    slow.advance(frame);
+    frames++;
+    if (slow.tickN > N) break;
+  }
+  expect(slow.tickN === N && full.tickN === N, 'ticks ' + full.tickN + ' and ' + slow.tickN);
+  expect(full.game.hash() === slow.game.hash(), 'the slowed battle differs after ' + N + ' steps');
+  return N + ' steps alike, the slowed one over ' + frames + ' frames';
+});
+
+check('GZ-45-R5', 'after a moment the camera eases back to where the player had it and the look goes away', () => {
+  const v = cineView(),
+    d = new Director(v, () => {});
+  v.cam.x = 500;
+  v.cam.y = 700;
+  const before = camCentre(v);
+  let ended = false;
+  d.play([{ at: { x: 4000, y: 4000 }, z: 1.6, dur: 3, slow: 0.3, focus: 0.7, grade: 1, caption: 'Test', sub: '' }], {
+    returnHome: true,
+    onEnd: () => (ended = true),
+  });
+  for (let t = 0; t < 1; t += 1 / 60) d.step(1 / 60);
+  expect(CINEMA.timeScale < 0.5 && CINEMA.bars > 0.8, 'the moment is not slowed or framed: ' + CINEMA.timeScale.toFixed(2));
+  d.stop();
+  expect(ended, 'stopping did not end the moment');
+  for (let t = 0; t < 3; t += 1 / 60) d.step(1 / 60);
+  const after = camCentre(v);
+  expect(near(after.x, before.x, 1) && near(after.y, before.y, 1) && near(after.z, 1, 0.01), 'the camera ended at ' + JSON.stringify(after));
+  expect(d.idle && CINEMA.timeScale > 0.99 && CINEMA.focus < 0.02, 'the look is still on');
+});
+
+check('GZ-45-R8', 'lightning: the same for the same clock, a few strikes a minute, each short, thunder after', () => {
+  const strikes = new Map<number, { start: number; end: number; thunder: number }>();
+  let peak = 0;
+  for (let t = 0; t < 600; t += 1 / 60) {
+    const s = lightningAt(t);
+    peak = Math.max(peak, s.flash);
+    if (s.id < 0) continue;
+    const k = strikes.get(s.id);
+    if (k) k.end = t;
+    else strikes.set(s.id, { start: t, end: t, thunder: s.thunderIn });
+  }
+  const perMin = strikes.size / 10;
+  expect(perMin >= 3 && perMin <= 9, perMin.toFixed(1) + ' strikes a minute');
+  expect(peak <= 1 && peak > 0.5, 'brightest flash ' + peak.toFixed(2));
+  for (const k of strikes.values()) {
+    expect(k.end - k.start < 1, 'a strike lasted ' + (k.end - k.start).toFixed(2) + ' s');
+    expect(k.thunder >= 0.6 && k.thunder <= 3.2, 'thunder after ' + k.thunder.toFixed(2) + ' s');
+  }
+  const t0 = [...strikes.values()][0].start + 0.2;
+  const a = { ...lightningAt(t0) },
+    b = { ...lightningAt(t0) };
+  expect(JSON.stringify(a) === JSON.stringify(b), 'the same clock gave two flashes');
+  return strikes.size + ' strikes in 10 minutes';
+});
+
+// ================================================================== GZ-43: the Front mode's doctrine draft
+console.log('GZ-43 the Front mode: doctrine draft');
+
+/** a Front game with nobody at the controls */
+const frontGame = (opts: Partial<GameOptions> = {}) => quiet({ start: 'front', ...opts });
+const lastNotice = (g: Game, team: number) => [...g.notices].reverse().find(n => n.team === team)?.text || '';
+
+check('GZ-43-R1', 'the Front start is lean: no artillery depot, no air defence, rifles only', () => {
+  const g = frontGame();
+  for (const T of [UA, RU]) {
+    const has = (type: string) => g.structs.filter(s => s.team === T && s.type === type && !s.dead).length;
+    expect(!has('artyDepot'), 'an artillery depot at the start');
+    expect(has('hq') === 1 && has('barracks') === 1 && has('droneWorks') === 1 && has('armorPlant') === 1, 'a factory is missing');
+    expect(has('radar') === 2, has('radar') + ' radars');
+    expect(!g.units.some(u => u.team === T && (u.type === 'aa' || u.kit === 'aa')), 'air defence at the start');
+    expect(g.units.some(u => u.team === T && u.type === 'ifv'), 'no IFV');
+  }
+  return g.units.filter(u => u.team === UA && u.def.troop).length + ' Ukrainian squads';
+});
+
+check('GZ-43-R2', 'a locked unit, building or strike is refused and the notice names its card', () => {
+  const g = frontGame();
+  const plant = g.structs.find(s => s.team === UA && s.type === 'armorPlant')!,
+    barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+  g.funds[UA] = 5000;
+  g.apply(UA, { kind: 'enqueue', facId: plant.id, type: 'tank' });
+  expect(!plant.queue.includes('tank'), 'a tank was queued without Armour fist');
+  expect(lastNotice(g, UA).includes('Armour fist'), 'the notice: ' + lastNotice(g, UA));
+  const hq = hqOf(g, UA);
+  g.apply(UA, { kind: 'place', type: 'artyDepot', x: hq.x + 150, y: hq.y + 150 });
+  expect(!g.structs.some(s => s.team === UA && s.type === 'artyDepot'), 'an artillery depot was placed without Guns');
+  expect(lastNotice(g, UA).includes('Guns'), 'the notice: ' + lastNotice(g, UA));
+  g.apply(UA, { kind: 'kab', x: 2000, y: 1000 });
+  expect(lastNotice(g, UA).includes('NATO aid'), 'the glide bomb notice: ' + lastNotice(g, UA));
+  expect(!g.upgAvailable(UA, 'cages') && g.upgAvailable(UA, 'logistics'), 'the research list ignores the cards');
+  g.apply(UA, { kind: 'enqueue', facId: barracks.id, type: 'infantry' });
+  expect(barracks.queue.includes('infantry'), 'a rifle squad was refused');
+});
+
+check('GZ-43-R3, GZ-43-R4', 'the first draft offers three different cards; a pick unlocks its things, Guns brings a depot', () => {
+  const g = frontGame();
+  g.tick(DT);
+  const f = g.front!;
+  for (const T of [UA, RU]) {
+    const o = f.offer[T];
+    expect(o.length === 3 && new Set(o).size === 3, 'offer ' + o.join(','));
+    expect(o.every(k => CARDS[k].side === undefined || CARDS[k].side === T), 'a card of the other side was offered');
+  }
+  const pick = f.offer[UA][0];
+  g.apply(UA, { kind: 'draft', card: pick });
+  expect(f.cards[UA][0] === pick && !f.offer[UA].length, 'the pick did not take');
+  for (const u of CARDS[pick].units) if (UNITS[u].side === undefined || UNITS[u].side === UA) expect(g.allowed(UA, 'unit:' + u), u + ' still locked');
+  // a card not on offer cannot be taken
+  const other = Object.keys(CARDS).find(k => !f.cards[UA].includes(k) && (CARDS[k].side ?? UA) === UA)!;
+  g.apply(UA, { kind: 'draft', card: other });
+  expect(!f.cards[UA].includes(other), 'a card off the offer was drafted');
+  f.offer[RU] = ['guns'];
+  g.apply(RU, { kind: 'draft', card: 'guns' });
+  expect(g.structs.some(s => s.team === RU && s.type === 'artyDepot' && !s.dead && s.build >= 1), 'Guns brought no depot');
+  expect(g.allowed(RU, 'unit:howitzer') && g.allowed(RU, 'upg:smoke'), 'Guns unlocked no howitzer');
+  return 'offered ' + f.offer[RU].length + ' left; Ukraine took ' + CARDS[pick].name;
+});
+
+check('GZ-43-R5', 'a side that never picks gets the best card after 30 seconds', () => {
+  const g = frontGame();
+  run(g, 29);
+  expect(!g.front!.cards[UA].length, 'picked before the time was up');
+  run(g, 2);
+  expect(g.front!.cards[UA].length === 1 && g.front!.cards[RU].length === 1, 'cards ' + JSON.stringify(g.front!.cards));
+  return 'picked ' + g.front!.cards.map(c => CARDS[c[0]].name).join(' and ');
+});
+
+check('GZ-43-R6, GZ-43-R7', 'drafts at 0:00, 4:00, 9:00 and 15:00; a new town pulls the next one forward, two minutes after the last', () => {
+  expect(JSON.stringify(DRAFT.at) === '[0,240,540,900]', 'schedule ' + DRAFT.at);
+  const g = frontGame();
+  g.tick(DT);
+  const f = g.front!;
+  g.apply(UA, { kind: 'draft', card: f.offer[UA][0] });
+  expect(f.nextAt[UA] === 240, 'next draft at ' + f.nextAt[UA]);
+  run(g, 40);
+  const town = g.depots.find(d => !d.isRes && d.owner < 0)!;
+  town.owner = UA;
+  g.tick(DT);
+  expect(near(f.nextAt[UA], f.lastAt[UA] + 120, 0.01), 'after a new town the next draft is at ' + f.nextAt[UA].toFixed(1));
+  // taking it again after losing it pulls nothing
+  town.owner = RU;
+  g.tick(DT);
+  town.owner = UA;
+  const before = f.nextAt[UA];
+  g.tick(DT);
+  expect(f.nextAt[UA] === before, 'a retaken town pulled the draft again');
+  return 'pulled from 240 to ' + f.nextAt[UA].toFixed(0);
+});
+
+check('GZ-43-R8', 'a unit only a card gives, once seen, reveals the card to the enemy', () => {
+  const g = frontGame();
+  g.tick(DT);
+  const f = g.front!;
+  f.offer[RU] = ['armour'];
+  g.apply(RU, { kind: 'draft', card: 'armour' });
+  const hq = hqOf(g, UA);
+  const tank = g.spawn('tank', RU, hq.x, hq.y - 200);
+  run(g, 1.5);
+  expect(tank.seenBy[UA], 'the tank was not seen');
+  expect(f.revealed[RU].includes('armour'), 'Armour fist was not revealed');
+  expect(g.notices.some(n => n.team === UA && n.text.includes('Armour fist')), 'Ukraine was not told');
+});
+
+check('GZ-43-R9', 'computer sides draft within two seconds, by what beats the cards they know', () => {
+  const g = frontGame({ bots: [true, true], passive: true });
+  run(g, 2.5);
+  expect(g.front!.cards[UA].length === 1 && g.front!.cards[RU].length === 1, 'cards ' + JSON.stringify(g.front!.cards));
+  const h = frontGame();
+  h.front!.cards[RU] = ['armour'];
+  h.front!.revealed[RU] = ['armour'];
+  expect(scoreCard(h, UA, 'engineers') > scoreCard(h, UA, 'raiders'), 'Engineers does not score above Night raiders');
+  return g.front!.cards.map(c => CARDS[c[0]].name).join(' and ');
+});
+
+check('GZ-43-R10', 'the cards form a counter web', () => {
+  const keys = Object.keys(CARDS);
+  const known = (k: string) => !!UNITS[k];
+  for (const k of keys) {
+    const c = CARDS[k];
+    const beatenBy = keys.filter(o => CARDS[o].beats.includes(k));
+    expect(c.beats.length >= 2 && beatenBy.length >= 2, k + ' beats ' + c.beats.length + ', beaten by ' + beatenBy.length);
+    for (const b of c.beats) {
+      expect(!!CARDS[b], k + ' beats an unknown card ' + b);
+      expect(!CARDS[b].beats.includes(k), k + ' and ' + b + ' beat each other');
+    }
+    for (const u of c.units) expect(known(u), k + ': no unit ' + u);
+    for (const st of c.structs) expect(!!STRUCTS[st], k + ': no building ' + st);
+    for (const up of c.upgs) expect(!!UPGRADES[up], k + ': no research ' + up);
+  }
+  for (const T of [UA, RU]) expect(cardsFor(T).length === 10, cardsFor(T).length + ' cards for side ' + T);
+  return keys.length + ' cards';
+});
+
+check('GZ-43-R11', 'a classic game has no Front state and allows everything', () => {
+  const g = quiet();
+  expect(g.front === null, 'a classic game has Front state');
+  for (const k of ['unit:tank', 'struct:artyDepot', 'upg:cages', 'act:kab', 'act:wave'])
+    expect(g.allowed(UA, k) && g.allowed(RU, k), k + ' refused in a classic game');
+  expect(g.structs.some(s => s.type === 'artyDepot'), 'the classic start lost its depot');
+});
+
+// ================================================================== GZ-44: the Front mode's supply chain
+console.log('GZ-44 the Front mode: supply chain');
+
+/** Ukraine holds the named towns, Russia every other one, and the supply line is worked out */
+function hold(g: Game, ua: string[]) {
+  for (const d of g.depots) if (!d.isRes) d.owner = ua.includes(d.name) ? UA : RU;
+  g.tick(DT);
+  return (name: string) => g.depots.find(d => d.name === name)!;
+}
+
+check('GZ-44-R1, GZ-44-R7, GZ-44-R8', 'a town behind enemy towns is cut off, one step after they change hands', () => {
+  const g = frontGame();
+  g.tick(DT);
+  expect(!g.depots.some(d => d.cut), 'a town is cut off at the start');
+  const town = hold(g, ['Shebekino']);
+  expect(town('Shebekino').cut === true, 'Shebekino is not cut off');
+  const t2 = hold(g, ['Zolochiv']);
+  expect(!t2('Zolochiv').cut, 'Zolochiv is cut off');
+  return 'Shebekino cut, Zolochiv linked';
+});
+
+check('GZ-44-R2, GZ-44-R4', 'a cut-off town fills no warehouse and adds no income', () => {
+  const g = frontGame();
+  const town = hold(g, ['Shebekino', 'Zolochiv']);
+  const sh = town('Shebekino');
+  expect(!!sh.cut, 'Shebekino is not cut off');
+  sh.stock = 10;
+  const withCut = g.expectedIncome(UA);
+  run(g, 10);
+  expect(sh.stock <= 10, 'the warehouse filled to ' + sh.stock.toFixed(1));
+  sh.cut = false;
+  const linked = g.expectedIncome(UA);
+  sh.cut = true;
+  expect(linked > withCut, 'income ' + withCut.toFixed(1) + ' cut and ' + linked.toFixed(1) + ' linked');
+  return 'income ' + withCut.toFixed(1) + ' against ' + linked.toFixed(1);
+});
+
+check('GZ-44-R3', "a squad beside a cut-off town's stores takes nothing from them", () => {
+  const g = frontGame();
+  const town = hold(g, ['Shebekino']);
+  const sh = town('Shebekino');
+  sh.food = 50;
+  const sq = g.spawn('infantry', UA, sh.x, sh.y);
+  sq.rations = 0;
+  run(g, 1);
+  expect(sh.food === 50, 'the stores went down to ' + sh.food);
+});
+
+check('GZ-44-R5', 'holding every town counts while one of them is cut off', () => {
+  const g = frontGame();
+  for (const d of g.depots) if (!d.isRes) d.owner = UA;
+  g.depots.find(d => !d.isRes)!.cut = true;
+  const before = g.holdT[UA];
+  updateHold(g, 1);
+  expect(g.holdT[UA] > before, 'the hold clock did not run');
+});
+
+check('GZ-44-R6', 'both sides are told when a town is cut off', () => {
+  const g = frontGame();
+  g.tick(DT);
+  hold(g, ['Shebekino']);
+  expect(g.notices.some(n => n.team === UA && n.text.includes('Shebekino is cut off')), 'Ukraine was not told');
+  expect(g.notices.some(n => n.team === RU && n.text.includes('Shebekino is cut off')), 'Russia was not told');
+});
+
+check('GZ-44-R10', 'the computer counts a town whose capture would cut enemy towns off', () => {
+  // Ukraine holding two towns, one behind the other: Russia taking the near one cuts the far one off
+  const g = frontGame();
+  const names = g.depots.filter(d => !d.isRes).map(d => d.name);
+  for (const a of names)
+    for (const b of names) {
+      if (a === b) continue;
+      const town = hold(g, [a, b]);
+      if (town(a).cut || town(b).cut) continue;
+      const n = cutsIfTaken(g, RU, town(a));
+      if (n > 0) {
+        expect(town(a).owner === UA, 'the look changed who holds ' + a);
+        return 'taking ' + a + ' cuts ' + b + ' off';
+      }
+    }
+  expect(false, 'no capture would cut anything off');
 });
 
 // ---------------------------------------------------------------- the result

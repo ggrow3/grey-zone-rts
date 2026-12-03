@@ -42,6 +42,11 @@ import PoiWheel from '../components/game/PoiWheel.vue';
 import LegendPanel from '../components/game/LegendPanel.vue';
 import BattleLog from '../components/game/BattleLog.vue';
 import Cutscene from '../components/game/Cutscene.vue';
+import CinemaOverlay from '../components/game/CinemaOverlay.vue';
+import FrontHud from '../components/game/FrontHud.vue';
+import { Director, CINEMA } from '../game/cinema/director';
+import { descent, briefingShot, settle } from '../game/cinema/intros';
+import { Moments } from '../game/cinema/moments';
 import DevOverlay from '../components/game/DevOverlay.vue';
 import { PERF, mark, end, count, frameDone } from '../game/perf';
 
@@ -59,7 +64,7 @@ const props = defineProps<{
   map?: string;
 }>();
 
-type Panel = 'tech' | 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor';
+type Panel = 'tech' | 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor' | 'cinema';
 interface Result {
   won: boolean;
   title: string;
@@ -159,6 +164,24 @@ let finished = false;
 let cutShots: { x: number; y: number }[] = [];
 let cutT = 0,
   cutDone = 0;
+// ---------------------------------------------------------------- the cinema (game/cinema)
+let director: Director;
+const moments = new Moments();
+/** a moment in battle is playing: the hint shows, and any key or click hands the camera back */
+const momentOn = ref(false);
+let momentCool = 25,
+  momentScan = 0,
+  baseSpeed = 1;
+/** the pictures' clock: real time, slowed while the cinema runs in slow motion */
+let visualNow = 0;
+function cinemaDefault(): boolean {
+  try {
+    return localStorage.getItem('greyzone.cinema') !== '0';
+  } catch {
+    return true;
+  }
+}
+const cinematics = ref(cinemaDefault());
 const cleanups: (() => void)[] = [];
 
 function msg(text: string) {
@@ -331,7 +354,12 @@ async function setupMatch() {
     .map(p => ({ seat: p.seat, name: p.username, color: MATE_COLOR }));
   // the computer side, if there is one, is simulated on every player's machine from the same seed
   game = markRaw(
-    new Game({ seed: info.seed, bots: [botTeam === 0, botTeam === 1], difficulty: botTeam >= 0 ? info.difficulty : 1 })
+    new Game({
+      seed: info.seed,
+      bots: [botTeam === 0, botTeam === 1],
+      difficulty: botTeam >= 0 ? info.difficulty : 1,
+      start: info.start === 'front' ? 'front' : undefined,
+    })
   );
   const v = new Voice(
     { name: auth.username || '', team: info.yourTeam },
@@ -395,6 +423,7 @@ function attach() {
     poiPick.value = pick;
   };
   ctl.value = controller;
+  director = new Director(controller.view, () => controller.clampCam());
   // window.gz: poke at the running game from the browser console during development
   if (import.meta.env.DEV)
     (window as unknown as { gz: unknown }).gz = {
@@ -413,6 +442,16 @@ function attach() {
         saveGpu(on);
         if (on) renderer.attachGpu(c, game.terrain);
         return renderer.gpu ? renderer.gpu.name : 'no WebGL2';
+      },
+      // gz.intro(): the opening descent and briefing again
+      intro: () => {
+        if (!cut.value) startCutscene();
+      },
+      // gz.moment('town' | 'hold' | 'hq' | 'f16' | 'wave'): play a moment in battle now
+      moment: (k: string) => {
+        const m = moments.demo(game, team.value, k);
+        if (m) playMoment(m.shots);
+        return m ? m.key : 'nothing to show';
       },
       // gz.setQ('ultra'): the graphics setting without the menu
       setQ: (q: Quality) => {
@@ -479,6 +518,18 @@ function attach() {
     el.addEventListener(ev, fn as EventListener, opts);
     cleanups.push(() => el.removeEventListener(ev, fn as EventListener, opts));
   };
+  // a click during a moment in battle only hands the camera back
+  on(
+    st,
+    'mousedown',
+    e => {
+      if (!momentOn.value) return;
+      endMoment(true);
+      e.stopPropagation();
+      e.preventDefault();
+    },
+    { capture: true }
+  );
   on(c, 'mousedown', e => {
     audio.unlock();
     if (result.value) return;
@@ -539,6 +590,11 @@ function attach() {
       e.preventDefault();
       return;
     }
+    if (momentOn.value) {
+      endMoment(true);
+      e.preventDefault();
+      return;
+    }
     if (cut.value) {
       if (e.code === 'Escape' || e.code === 'Enter') endCutscene();
       else if (e.code === 'Space') nextCutLine();
@@ -570,6 +626,12 @@ function attach() {
       return;
     }
     if (result.value) return;
+    // Front mode: Tab held shows the strategy view (territory, the front line, supply links)
+    if (e.code === 'Tab' && game.front) {
+      renderer.strategy = true;
+      e.preventDefault();
+      return;
+    }
     // flying a drone by hand: C switches its camera between auto, plain, thermal and night vision
     if (e.code === 'KeyC' && controller.view.pilot && !e.ctrlKey && !e.metaKey) {
       msg('Camera: ' + renderer.cycleCam());
@@ -578,8 +640,11 @@ function attach() {
     }
     if (controller.keyDown(e)) e.preventDefault();
   });
+  // Tab released outside the window (Alt+Tab away) would leave the strategy view stuck on
+  on(window, 'blur', () => (renderer.strategy = false));
   on(window, 'keyup', e => {
     if (e.key === 'Alt') e.preventDefault();
+    if (e.code === 'Tab') renderer.strategy = false;
     controller.keyUp(e);
   });
   // a closed tab still gets logged as abandoned: keepalive lets the request outlive the page
@@ -610,7 +675,15 @@ function onToggle(p: Panel) {
   else if (p === 'legend') showLegend.value = !showLegend.value;
   else if (p === 'pause') togglePause();
   else if (p === 'log') showLog.value = !showLog.value;
-  else if (p === 'advisor') {
+  else if (p === 'cinema') {
+    cinematics.value = !cinematics.value;
+    try {
+      localStorage.setItem('greyzone.cinema', cinematics.value ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    msg(cinematics.value ? 'Battle cutscenes on' : 'Battle cutscenes off');
+  } else if (p === 'advisor') {
     advisorOn.value = !advisorOn.value;
     try {
       localStorage.setItem('greyzone.advisor', advisorOn.value ? '1' : '0');
@@ -655,13 +728,15 @@ function frame(now: number) {
   last = now;
   const controller = ctl.value!;
   if (cut.value) advanceCutscene(elapsed);
+  director.step(elapsed);
+  momentTick(elapsed);
   mark('sim');
   if (!result.value) session.advance(elapsed);
   end('sim');
   mark('audio');
   audio.scan(game, controller.view, now);
   end('audio');
-  controller.handleCamera(elapsed);
+  if (!director.busy) controller.handleCamera(elapsed);
   controller.prune();
   for (const n of game.drainNotices(team.value, mySeat)) msg(n);
   announcePois();
@@ -684,8 +759,13 @@ function frame(now: number) {
   }
   if (game.gameOver && !result.value) onGameOver();
   mark('render');
-  renderer.render(ctx, game, controller.view, now, audio.shake);
+  visualNow = visualNow ? visualNow + interval * CINEMA.timeScale : now;
+  renderer.render(ctx, game, controller.view, visualNow, audio.shake);
   end('render');
+  if (renderer.thunder) {
+    audio.thunder(renderer.thunder.delay, renderer.thunder.pan);
+    renderer.thunder = null;
+  }
   // the minimap changes slowly: ten times a second is plenty
   mmT -= elapsed;
   if (mmT <= 0) {
@@ -715,24 +795,18 @@ function startCutscene() {
   session.paused = true;
   cutT = 0;
   cutDone = 0;
-  if (cutShots[0]) ctl.value!.centerOn(cutShots[0].x, cutShots[0].y);
+  const first = cutShots[0] || game.hq(team.value) || { x: W / 2, y: H / 2 };
+  director.play([
+    ...descent(first, b.title, (team.value === UA ? 'Ukrainian Armed Forces' : 'Russian Armed Forces') + ' · briefing'),
+    briefingShot(first),
+  ]);
   audio.narrate(b.lines[0]);
 }
 
 /** slow pan toward this line's map point; the line advances once it has been read out (or read silently) */
 function advanceCutscene(elapsed: number) {
-  const c = cut.value!,
-    controller = ctl.value!;
+  const c = cut.value!;
   cutT += elapsed;
-  const shot = cutShots[Math.min(c.index, cutShots.length - 1)];
-  if (shot) {
-    const v = controller.view,
-      tx = shot.x - v.vw / (2 * v.cam.z),
-      ty = shot.y - v.vh / (2 * v.cam.z);
-    v.cam.x += (tx - v.cam.x) * Math.min(1, elapsed * 1.2);
-    v.cam.y += (ty - v.cam.y) * Math.min(1, elapsed * 1.2);
-    controller.clampCam();
-  }
   const line = c.lines[c.index] || '';
   const readTime = 2.5 + line.length * 0.055;
   if (audio.narrating) cutDone = 0;
@@ -748,6 +822,8 @@ function nextCutLine() {
   c.index++;
   cutT = 0;
   cutDone = 0;
+  const shot = cutShots[Math.min(c.index, cutShots.length - 1)];
+  if (shot) director.play([briefingShot(shot)]);
   audio.narrate(c.lines[c.index]);
 }
 
@@ -756,13 +832,19 @@ function endCutscene() {
   cut.value = null;
   audio.cancelSpeech();
   session.paused = paused.value;
-  const controller = ctl.value!;
-  controller.view.cam.z = 1;
+  // where the camera ends up (the headquarters, at the normal zoom), eased to by the director
+  const controller = ctl.value!,
+    cam = controller.view.cam,
+    was = { ...cam };
+  cam.z = 1;
   controller.goHome();
-  if (team.value === UA) controller.view.cam.y -= 60;
-  else controller.view.cam.y += 60;
+  if (team.value === UA) cam.y -= 60;
+  else cam.y += 60;
   controller.clampCam();
-  camStart = { x: controller.view.cam.x, y: controller.view.cam.y };
+  camStart = { x: cam.x, y: cam.y };
+  const home = { x: cam.x + controller.view.vw / 2, y: cam.y + controller.view.vh / 2 };
+  Object.assign(cam, was);
+  director.play([settle(home)]);
   msg(
     level.value
       ? 'Mission started'
@@ -772,12 +854,64 @@ function endCutscene() {
   );
 }
 
+// ================================================================== moments in battle
+/** four times a second, look for a moment; while one plays, slow the game with the pictures */
+function momentTick(elapsed: number) {
+  if (momentOn.value) {
+    if (session instanceof LocalSession) session.speed = baseSpeed * CINEMA.timeScale;
+    if (!director.busy) endMoment(false);
+    return;
+  }
+  momentCool -= elapsed;
+  momentScan -= elapsed;
+  if (momentScan > 0) return;
+  momentScan = 0.25;
+  const m = moments.scan(game, team.value);
+  if (m && canMoment()) playMoment(m.shots);
+}
+
+/** only in a solo game being played, with nothing else going on, and not too often */
+function canMoment(): boolean {
+  const v = ctl.value?.view;
+  return (
+    !!v &&
+    cinematics.value &&
+    !isNet.value &&
+    !props.replay &&
+    !cut.value &&
+    !result.value &&
+    !paused.value &&
+    momentCool <= 0 &&
+    !v.pilot &&
+    !v.drag &&
+    !v.placing &&
+    director.idle &&
+    !showTech.value &&
+    !showManual.value
+  );
+}
+
+function playMoment(shots: Parameters<Director['play']>[0]) {
+  baseSpeed = session.speed;
+  momentOn.value = true;
+  momentCool = 45;
+  audio.blip();
+  director.play(shots, { returnHome: true });
+}
+
+function endMoment(skip: boolean) {
+  if (!momentOn.value) return;
+  momentOn.value = false;
+  if (skip) director.stop();
+  session.speed = baseSpeed;
+}
+
 // ================================================================== level objectives
 /** twice a second: is the current objective done, and should the bot still hold back? */
 function checkLevel() {
   const l = level.value,
     controller = ctl.value;
-  if (!l || !controller || result.value || cut.value) return;
+  if (!l || !controller || result.value || cut.value || director.busy) return;
   game.botPassive = objIdx.value < l.passiveUntil;
   game.noGerans = objIdx.value < l.noGeransUntil;
   if (objIdx.value >= l.objectives.length) return;
@@ -992,6 +1126,7 @@ function continuePlaying() {
         :basemap="basemap"
         :audio="audioMode"
         :advisor="advisorOn"
+        :cinema="isNet ? undefined : cinematics"
         :opponent="opponent || undefined"
         @toggle="onToggle"
         @basemap="cycleBasemap"
@@ -1016,6 +1151,8 @@ function continuePlaying() {
           :tick="hudTick"
           @skip="advanceObjective"
         />
+        <FrontHud v-if="ctl && game.front && !cut && !replay" :ctl="ctl" :tick="hudTick" />
+        <CinemaOverlay :hint="momentOn" />
         <Cutscene
           v-if="cut"
           :title="cut.title"

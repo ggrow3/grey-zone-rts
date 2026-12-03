@@ -12,7 +12,7 @@ import { DIFFICULTY } from '../game/difficulty';
 const auth = useAuth();
 const side = ref(0),
   diff = ref<number>(DIFFICULTY.normal),
-  start = ref('standard');
+  start = ref('front');
 const hasReplay = ref(replaySaved());
 const campaignTick = ref(0);
 const campaigns = computed(() => {

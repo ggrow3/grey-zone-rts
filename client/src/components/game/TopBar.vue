@@ -16,16 +16,17 @@ const props = defineProps<{
   gfx?: string;
   audio: string;
   advisor: boolean;
+  cinema?: boolean;
   opponent?: string;
 }>();
 const emit = defineEmits<{
-  (e: 'toggle', panel: 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor'): void;
+  (e: 'toggle', panel: 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor' | 'cinema'): void;
   (e: 'basemap'): void;
   (e: 'gfx'): void;
   (e: 'leave'): void;
 }>();
 const menuOpen = ref(false);
-function pick(panel: 'manual' | 'legend' | 'log' | 'audio' | 'advisor') {
+function pick(panel: 'manual' | 'legend' | 'log' | 'audio' | 'advisor' | 'cinema') {
   menuOpen.value = false;
   emit('toggle', panel);
 }
@@ -201,10 +202,14 @@ function gasClass(r: { owner: number }) {
                 ' in the warehouse, filling at ' +
                 game.townRate(d).toFixed(1) +
                 ' a second'
-              : ': unheld')
+              : ': unheld') +
+            (d.cut ? '. Cut off: no road to its headquarters, so it pays nothing and gets no trucks' : '')
           "
-          :class="d.owner === UA ? 'ua' : d.owner === RU ? 'ru' : ''"
+          :class="[d.owner === UA ? 'ua' : d.owner === RU ? 'ru' : '', { cut: d.cut }]"
       /></span>
+      <span v-if="game.depots.some(d => d.owner === team && d.cut)" class="val small warn"
+        >({{ game.depots.filter(d => d.owner === team && d.cut).length }} cut off)</span
+      >
     </div>
     <div class="stat">
       <span class="lbl">Gas</span
@@ -319,6 +324,14 @@ function gasClass(r: { owner: number }) {
           title="A suggestion every 45 seconds about the most pressing gap: no spotter for your guns, no air defense under enemy drones, an empty supply stock"
         >
           Advisor: {{ advisor ? 'on' : 'off' }}
+        </button>
+        <button
+          v-if="cinema !== undefined"
+          type="button"
+          @click="pick('cinema')"
+          title="A few seconds of cinema when something big happens: the first town taken, an F-16 arriving, a Geran wave in sight, your headquarters under fire"
+        >
+          Battle cutscenes: {{ cinema ? 'on' : 'off' }}
         </button>
         <button type="button" @click="pick('audio')" title="Sound effects and unit voices">
           Sound: {{ audio === 'on' ? 'on' : audio === 'sfx' ? 'no voice' : 'off' }} (N)

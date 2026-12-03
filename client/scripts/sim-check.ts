@@ -228,6 +228,23 @@ function runAll(): Digest[] {
   for (const start of Object.keys(STARTS)) {
     out.push(digest('start-' + start, { seed: 31337, bots: [true, true], difficulty: 0.7, start }, 4000));
   }
+  // the Front mode: bots drafting on Sumy, and a Ukrainian player who drafts the last card offered and builds what
+  // it unlocks
+  out.push(digest('front-sumy-bots', { seed: 558, bots: [true, true], difficulty: 0.8, map: 'sumy', start: 'front' }, 9000));
+  out.push(
+    digest('front-ua-player', { seed: 4243, bots: [false, true], difficulty: 0.7, start: 'front' }, 9000, UA, (g, t) => {
+      const f = g.front!;
+      const out: Command[] = [];
+      if (f.offer[UA].length && t % 120 === 60) out.push({ kind: 'draft', card: f.offer[UA][f.offer[UA].length - 1] });
+      if (t % 600 === 300) {
+        const plant = struct(g, UA, 'armorPlant'),
+          works = struct(g, UA, 'droneWorks');
+        if (plant) out.push({ kind: 'enqueue', facId: plant.id, type: g.allowed(UA, 'unit:tank') ? 'tank' : 'ifv' });
+        if (works) out.push({ kind: 'enqueue', facId: works.id, type: 'fpv' });
+      }
+      return out;
+    })
+  );
   for (const l of LEVELS) {
     out.push(
       digest(
@@ -254,11 +271,13 @@ function runAll(): Digest[] {
 }
 
 /** the first scenario and tick at which two digests disagree, or null */
+// scenarios are matched by name, so a scenario added since `a` was saved does not shift the others; every scenario
+// in `a` must still be in `b`
 function firstDifference(a: Digest[], b: Digest[]): string | null {
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const x = a[i],
-      y = b[i];
-    if (!x || !y || x.name !== y.name) return 'the scenario list differs at position ' + i;
+  const byName = new Map(b.map(d => [d.name, d]));
+  for (const x of a) {
+    const y = byName.get(x.name);
+    if (!y) return 'the scenario ' + x.name + ' is missing';
     const k = x.hashes.findIndex((h, j) => h !== y.hashes[j]);
     if (k >= 0) return x.name + ' diverges at tick ' + k * HASH_EVERY + ' (' + (k * HASH_EVERY * DT).toFixed(0) + ' s)';
     if (JSON.stringify(x.final) !== JSON.stringify(y.final))
@@ -290,7 +309,11 @@ if (compareTo) {
   if (diff) {
     console.error('DIFFERENT from ' + compareTo + ': ' + diff);
     failed = true;
-  } else console.log('matches ' + compareTo);
+  } else {
+    const had = new Set(base.map(d => d.name)),
+      added = first.filter(d => !had.has(d.name)).map(d => d.name);
+    console.log('matches ' + compareTo + (added.length ? '; new since then: ' + added.join(', ') : ''));
+  }
 }
 if (!writeTo && !compareTo) {
   const second = runAll();

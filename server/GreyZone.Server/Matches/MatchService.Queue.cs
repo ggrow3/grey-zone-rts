@@ -11,8 +11,9 @@ public sealed partial class MatchService
 {
 
     public async Task JoinQueueAsync(string connectionId, string userId, string username, int sidePref,
-        string mode = MatchModes.Duel, double difficulty = 0.7)
+        string mode = MatchModes.Duel, double difficulty = 0.7, string? start = null)
     {
+        start = MatchStarts.Normalize(start);
         if (sidePref is < -1 or > 1)
         {
             sidePref = -1;
@@ -36,7 +37,7 @@ public sealed partial class MatchService
             {
                 // A user has at most one queue entry; the newest connection wins.
                 _queue.RemoveAll(q => q.UserId == userId);
-                _queue.Add(new QueueEntry(connectionId, userId, username, sidePref, mode, difficulty));
+                _queue.Add(new QueueEntry(connectionId, userId, username, sidePref, mode, difficulty, start));
 
                 while (TryPairLocked(outbox))
                 {
@@ -85,7 +86,7 @@ public sealed partial class MatchService
             {
                 var a = waiting[i];
                 var b = waiting[j];
-                if (!Opposed(a.SidePref, b.SidePref))
+                if (!Opposed(a.SidePref, b.SidePref) || a.Start != b.Start)
                 {
                     continue;
                 }
@@ -109,7 +110,7 @@ public sealed partial class MatchService
             {
                 var a = waiting[i];
                 var b = waiting[j];
-                if (!Allied(a.SidePref, b.SidePref))
+                if (!Allied(a.SidePref, b.SidePref) || a.Start != b.Start)
                 {
                     continue;
                 }
@@ -124,12 +125,25 @@ public sealed partial class MatchService
         return false;
     }
 
-    /// <summary>2 v 2: the four longest-waiting players of whom no more than two insist on one side.</summary>
+    /// <summary>2 v 2: for each start, the four longest-waiting players of whom no more than two insist on one side.</summary>
     private bool TryPairTeamsLocked(List<Outgoing> outbox)
+    {
+        foreach (var start in _queue.Where(q => q.Mode == MatchModes.Teams).Select(q => q.Start).Distinct().ToList())
+        {
+            if (TryPairTeamsLocked(outbox, start))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private bool TryPairTeamsLocked(List<Outgoing> outbox, string start)
     {
         var chosen = new List<QueueEntry>();
         var wants = new int[2];
-        foreach (var q in _queue.Where(q => q.Mode == MatchModes.Teams))
+        foreach (var q in _queue.Where(q => q.Mode == MatchModes.Teams && q.Start == start))
         {
             if (q.SidePref != -1 && wants[q.SidePref] >= 2)
             {
@@ -185,6 +199,7 @@ public sealed partial class MatchService
         {
             Seed = Random.Shared.Next(),
             Mode = mode,
+            Start = seats[0].Entry.Start,
             BotTeam = botTeam,
             Difficulty = difficulty,
             Players = seats
@@ -207,20 +222,21 @@ public sealed partial class MatchService
         }
 
         StartJoinTimeout(match);
-        log.LogInformation("Match {MatchId} created ({Mode}): {Players}, computer on team {BotTeam}, seed {Seed}",
-            match.Id, mode, string.Join(", ", seats.Select(s => $"{s.Entry.Username} (team {s.Team})")), botTeam, match.Seed);
+        log.LogInformation("Match {MatchId} created ({Mode}, {Start} start): {Players}, computer on team {BotTeam}, seed {Seed}",
+            match.Id, mode, match.Start, string.Join(", ", seats.Select(s => $"{s.Entry.Username} (team {s.Team})")), botTeam, match.Seed);
     }
 
     /// <summary>Queues a QueueStatus for everyone still waiting. Caller holds <see cref="_lock"/>.</summary>
     private void QueueStatusesLocked(List<Outgoing> outbox)
     {
-        foreach (var group in _queue.GroupBy(q => q.Mode))
+        // players wait in line with those who want the same kind of match and the same start
+        foreach (var group in _queue.GroupBy(q => (q.Mode, q.Start)))
         {
             var waiting = group.ToList();
             for (var i = 0; i < waiting.Count; i++)
             {
                 outbox.Add(new Outgoing(waiting[i].ConnectionId, "QueueStatus",
-                    new QueueStatusDto(true, i + 1, group.Key, waiting.Count, MatchModes.PlayersNeeded(group.Key))));
+                    new QueueStatusDto(true, i + 1, group.Key.Mode, waiting.Count, MatchModes.PlayersNeeded(group.Key.Mode))));
             }
         }
     }
