@@ -21,6 +21,7 @@ import { drawBirds, drawDrift, birdCycle } from './ambient';
 import { heatSources, HEAT } from './heat';
 import { wreckBurning, buildingFlames, wet, WET } from '../sim/wet';
 import { Calm } from './calm';
+import { drawUnitNormal, drawStructNormal } from './normals';
 import { Life, drawLife, villages, villageQuiet, windowLit, birdsMayCross } from './life';
 import { Flares, FLARE, drawFlares, cloudCover } from './sky';
 import type { FlareNow } from './sky';
@@ -314,6 +315,9 @@ export class Renderer {
     end('buildings');
     this.drawUnitsAndEffects(w, g, v, now);
     w.restore();
+    mark('normals');
+    this.normalsDrawn = GFX.high ? this.drawNormals(gpu, g, v, cam) : false;
+    end('normals');
     mark('gpu');
     gpu.render(this.gpuInput(g, v, now, cam, shake));
     end('gpu');
@@ -525,6 +529,7 @@ export class Renderer {
       flashDir: this.flashDir,
       flare: this.brightestFlare(),
       cloudCover: cloudCover(g.gameTime),
+      normals: this.normalsDrawn,
       ...this.territory(g, v),
     };
   }
@@ -895,6 +900,30 @@ export class Renderer {
     });
   }
 
+  private normalsDrawn = false;
+  /**
+   * the shape of the buildings and ground units in view, beside the art, for the graphics card to light them by
+   * (render/normals.ts): half the screen's size on High, full on Ultra. The same ones the art shows.
+   */
+  private drawNormals(gpu: GpuFrame, g: Game, v: View, cam: Cam): boolean {
+    gpu.setNormalScale(GFX.ultra ? 1 : 0.5);
+    const n = gpu.nctx,
+      k = gpu.nScale * v.dpr,
+      PL = v.team;
+    n.setTransform(1, 0, 0, 1, 0, 0);
+    n.clearRect(0, 0, gpu.normal.width, gpu.normal.height);
+    n.setTransform(k * cam.z, 0, 0, k * cam.z, -cam.x * k * cam.z, -cam.y * k * cam.z);
+    for (const s of g.structs) {
+      if (s.team >= 0 && s.team !== PL && !s.known[PL]) continue;
+      if (this.seen(s.x, s.y, s.r + 30)) drawStructNormal(n, s);
+    }
+    for (const u of g.units) {
+      if (u.dead || u.def.air || u.aboard || u.inside || !this.seen(u.x, u.y, 60)) continue;
+      if (u.seenBy[PL] || u.team === PL) drawUnitNormal(n, u);
+    }
+    return true;
+  }
+
   /** ground units, shells in flight, then the aircraft in altitude order, then the effects */
   private drawUnitsAndEffects(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
@@ -929,6 +958,15 @@ export class Renderer {
     this.fx.wrecks(g.wrecks, dt, wet(g) ? WET.wreckBurn : WET.wreckBurnDry);
     this.fx.trails(g.projectiles, g.units, PL, dt);
     this.fx.buildings(g.structs, PL, dt, buildingFlames(g));
+    // water thrown up by vehicles on soaked ground, on wet roads, or along a river bank (not on its bridges)
+    if (GFX.high) {
+      const T = g.terrain,
+        soaked = g.mud > 0.3,
+        raining = g.weather.kind === 'rain';
+      this.fx.spray(g.units, PL, dt, u =>
+        (u.onRoad ? raining : soaked) || (T.lowGround(u.x, u.y, 24) && !T.nearBridge(u.x, u.y, 70, g.bridgeState))
+      );
+    }
     if (GFX.high)
       this.fx.chimneys(this.chimneys(g), dt, (g.weather.kind === 'snow' ? 1.6 : 1) * (SUN.elev < 0.2 ? 1.3 : 1));
     // on the graphics card the particles go up in one buffer (gpuInput)

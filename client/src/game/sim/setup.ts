@@ -18,6 +18,9 @@ function withKit(u: Unit, kit: Kit): Unit {
   return u;
 }
 
+/** how wide a wheat field and a gas site are */
+export const SITE_R = { wheat: 58, gas: 40 };
+
 export function setup(g: Game) {
   const { map } = g;
   g.depots = map.towns.map(([name, lat, lon]) => {
@@ -44,7 +47,7 @@ export function setup(g: Game) {
       name,
       x: p.x,
       y: p.y,
-      r: kind === 'wheat' ? 58 : 40,
+      r: kind === 'wheat' ? SITE_R.wheat : SITE_R.gas,
       owner,
       capTeam: -1,
       cap: 0,

@@ -7,7 +7,7 @@ import type { Terrain } from '../../terrain';
 import type { TerrainCanvas } from '../../terrainCanvas';
 import { scorch as paintScorch, poly, drawPipelines } from '../../terrainCanvas';
 import { drawHills, drawLowGround } from '../relief';
-import { bakeMasks } from './masks';
+import { bakeMasks, bakeFields } from './masks';
 import { program, texture, target, dropTarget, bindTarget, bindTex } from './gl';
 import type { GL, Program, Target } from './gl';
 import {
@@ -22,6 +22,7 @@ import {
   BLUR_FS,
   RAYS_FS,
   FINAL_FS,
+  FXAA_FS,
 } from './shaders';
 import type { Sun } from '../sun';
 import type { CINEMA } from '../../cinema/director';
@@ -82,6 +83,8 @@ export interface GpuInput {
   terr: Float32Array;
   nTerr: number;
   front: number;
+  /** the shape layer of units and buildings was drawn this frame (render/normals.ts) */
+  normals: boolean;
 }
 
 export class GpuFrame {
@@ -89,6 +92,11 @@ export class GpuFrame {
   /** the 2D art of the world, laid over the ground each frame */
   readonly world: HTMLCanvasElement;
   readonly wctx: CanvasRenderingContext2D;
+  /** the shape of units and buildings beside the art: normals and height, for lighting and shading (render/normals.ts) */
+  readonly normal: HTMLCanvasElement;
+  readonly nctx: CanvasRenderingContext2D;
+  /** the shape layer's size as a share of the screen's: half on High, full on Ultra */
+  nScale = 0.5;
   lost = false;
   /** passes to leave out, for measuring from the console: gz.renderer.gpu.skip.add('upload') */
   skip = new Set<string>();
@@ -107,6 +115,10 @@ export class GpuFrame {
   private maskTex: WebGLTexture;
   private worldTex: WebGLTexture;
   private worldSize = [0, 0];
+  private normTex: WebGLTexture;
+  private normSize = [0, 0];
+  private fieldTex: WebGLTexture;
+  private hdr = false;
   private hillsTex: WebGLTexture;
   private hillsVersion = -1;
   private scene: Target | null = null;
@@ -120,6 +132,9 @@ export class GpuFrame {
   private dofA: Target | null = null;
   private dofB: Target | null = null;
   private rays: Target | null = null;
+  /** the shadows the smoke throws, and the finished picture before the edges are smoothed */
+  private shade: Target | null = null;
+  private ldr: Target | null = null;
   private size = [0, 0];
   private basemapKey = '';
 
@@ -165,6 +180,8 @@ export class GpuFrame {
     if (dbg) this.name = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || 'WebGL2');
     this.world = document.createElement('canvas');
     this.wctx = this.world.getContext('2d', { alpha: true })!;
+    this.normal = document.createElement('canvas');
+    this.nctx = this.normal.getContext('2d', { alpha: true })!;
     const P = (fs: string, vs = FULL_VS) => program(gl, vs, fs);
     this.pr = {
       ground: P(GROUND_FS),
@@ -175,6 +192,7 @@ export class GpuFrame {
       blur: P(BLUR_FS),
       rays: P(RAYS_FS),
       final: P(FINAL_FS),
+      fxaa: P(FXAA_FS),
     };
     this.vao = gl.createVertexArray()!;
     // instanced discs: x, y, r, a and a colour
@@ -209,7 +227,18 @@ export class GpuFrame {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.worldTex = texture(gl, null, 1, 1);
+    this.normTex = texture(gl, null, 1, 1);
     this.hillsTex = texture(gl, null, 1, 1);
+    // the wheat and the grass, for the wind in the fields
+    const fm = bakeFields(T, tc.map);
+    this.fieldTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.fieldTex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, fm.w, fm.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, fm.data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     this.buildGround();
   }
 
@@ -278,19 +307,46 @@ export class GpuFrame {
   }
 
   // ------------------------------------------------------------------ sizes
+  /** the shape layer's size, as a share of the screen's */
+  setNormalScale(k: number) {
+    if (k === this.nScale) return;
+    this.nScale = k;
+    this.normal.width = Math.max(1, Math.ceil(this.size[0] * k));
+    this.normal.height = Math.max(1, Math.ceil(this.size[1] * k));
+  }
+
   /** match the backing stores to the 2D canvas, in device pixels */
   resize(w: number, h: number) {
     if (this.size[0] === w && this.size[1] === h) return;
     this.size = [w, h];
     this.canvas.width = this.world.width = w;
     this.canvas.height = this.world.height = h;
+    this.normal.width = Math.max(1, Math.ceil(w * this.nScale));
+    this.normal.height = Math.max(1, Math.ceil(h * this.nScale));
     const gl = this.gl;
-    for (const t of [this.scene, this.light, this.fog, this.emit, this.bloomA, this.bloomB, this.heat, this.dofA, this.dofB, this.rays])
+    for (const t of [
+      this.scene,
+      this.light,
+      this.fog,
+      this.emit,
+      this.bloomA,
+      this.bloomB,
+      this.heat,
+      this.dofA,
+      this.dofB,
+      this.rays,
+      this.shade,
+      this.ldr,
+    ])
       dropTarget(gl, t);
     const half = (n: number) => Math.max(1, Math.ceil(n / 2)),
       quarter = (n: number) => Math.max(1, Math.ceil(n / 4));
     const float = !!gl.getExtension('EXT_color_buffer_float');
-    this.scene = target(gl, w, h);
+    // the scene keeps light brighter than white where the card can, so fire and flares roll off instead of clipping
+    this.hdr = float;
+    this.scene = target(gl, w, h, float);
+    this.shade = target(gl, quarter(w), quarter(h));
+    this.ldr = target(gl, w, h);
     this.light = target(gl, half(w), half(h), float);
     this.fog = target(gl, quarter(w), quarter(h));
     this.emit = target(gl, half(w), half(h));
@@ -325,6 +381,18 @@ export class GpuFrame {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.world);
       this.worldSize = [w, h];
     } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.world);
+    // the shape layer, sent up the same way
+    const norms = f.normals && !this.skip.has('normals');
+    if (norms) {
+      gl.bindTexture(gl.TEXTURE_2D, this.normTex);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      const nw = this.normal.width,
+        nh = this.normal.height;
+      if (this.normSize[0] !== nw || this.normSize[1] !== nh) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.normal);
+        this.normSize = [nw, nh];
+      } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.normal);
+    }
     // the hill shadows of the fog change a few times a second
     if (f.hills.version !== this.hillsVersion) {
       this.hillsVersion = f.hills.version;
@@ -371,7 +439,14 @@ export class GpuFrame {
     p = this.pr.world;
     gl.useProgram(p.p);
     bindTex(gl, p, 'u_tex', 0, this.worldTex);
+    bindTex(gl, p, 'u_norm', 1, this.normTex);
+    bindTex(gl, p, 'u_light', 2, this.light!.tex);
     gl.uniform3f(p.u.u_sunCol, f.sun.r, f.sun.g, f.sun.b);
+    gl.uniform4f(p.u.u_sun, f.sun.dx, f.sun.dy, f.sun.len, f.sun.alpha);
+    gl.uniform1f(p.u.u_elev, f.sun.elev);
+    gl.uniform1f(p.u.u_night, f.sun.night);
+    gl.uniform1f(p.u.u_hasNorm, norms ? 1 : 0);
+    gl.uniform2f(p.u.u_lightTexel, 1 / this.light!.w, 1 / this.light!.h);
     this.full();
     if (f.nNormal + f.nAdd > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.partBuf);
@@ -381,6 +456,17 @@ export class GpuFrame {
         gl.blendFunc(gl.ONE, gl.ONE);
         this.particles(f.nNormal, f.nAdd, cam, f, w, h);
       }
+    }
+
+    // ---- the shadows the smoke throws: each puff's density, pushed away from the sun
+    const shadeOn = f.high && f.nNormal > 0 && f.sun.alpha > 0.05 && f.sun.night < 0.9 && !this.skip.has('shade');
+    if (shadeOn) {
+      bindTarget(gl, this.shade, w, h);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      this.particles(0, f.nNormal, cam, f, this.shade!.w, this.shade!.h, true);
     }
 
     // ---- the glow: what burns and flashes, blurred out into a bloom
@@ -462,8 +548,9 @@ export class GpuFrame {
       this.full();
     }
 
-    // ---- the last pass, onto the screen
-    bindTarget(gl, null, w, h);
+    // ---- the last pass, onto the screen (or first into a picture whose edges the FXAA pass then smooths)
+    const fxaa = f.high && !this.skip.has('fxaa');
+    bindTarget(gl, fxaa ? this.ldr : null, w, h);
     gl.disable(gl.BLEND);
     p = this.pr.final;
     gl.useProgram(p.p);
@@ -476,6 +563,14 @@ export class GpuFrame {
     bindTex(gl, p, 'u_dof', 6, this.dofB!.tex);
     bindTex(gl, p, 'u_raysTex', 7, this.rays!.tex);
     bindTex(gl, p, 'u_mask', 8, this.maskTex);
+    bindTex(gl, p, 'u_norm', 9, this.normTex);
+    bindTex(gl, p, 'u_shade', 10, this.shade!.tex);
+    bindTex(gl, p, 'u_mask2', 11, this.fieldTex);
+    gl.uniform1f(p.u.u_hasNorm, norms ? 1 : 0);
+    gl.uniform1f(p.u.u_shadeOn, shadeOn ? 1 : 0);
+    gl.uniform1f(p.u.u_sunA, f.sun.alpha);
+    gl.uniform2f(p.u.u_wind, f.wind[0], f.wind[1]);
+    gl.uniform1f(p.u.u_hdr, this.hdr ? 1 : 0);
     gl.uniform1f(p.u.u_focus, focus ? f.cine.focus : 0);
     gl.uniform1f(p.u.u_focusY, f.cine.focusY);
     gl.uniform1i(p.u.u_grade, f.cine.grade);
@@ -511,6 +606,14 @@ export class GpuFrame {
     gl.uniform1f(p.u.u_pilot, f.pilot ? 1 : 0);
     gl.uniform2f(p.u.u_windDrift, f.drift[0], f.drift[1]);
     if (!this.skip.has('final')) this.full();
+    if (fxaa) {
+      bindTarget(gl, null, w, h);
+      const fx = this.pr.fxaa;
+      gl.useProgram(fx.p);
+      bindTex(gl, fx, 'u_tex', 0, this.ldr!.tex);
+      gl.uniform2f(fx.u.u_texel, 1 / w, 1 / h);
+      this.full();
+    }
   }
 
   // ------------------------------------------------------------------ pieces
@@ -543,13 +646,17 @@ export class GpuFrame {
   }
 
   /** particles [from, from + n) of the uploaded buffer */
-  private particles(from: number, n: number, cam: readonly number[], f: GpuInput, tw: number, th: number) {
+  private particles(from: number, n: number, cam: readonly number[], f: GpuInput, tw: number, th: number, shadow = false) {
     const gl = this.gl,
       pr = this.pr.part;
     gl.useProgram(pr.p);
     gl.uniform3f(pr.u.u_cam, cam[0], cam[1], cam[2]);
     gl.uniform2f(pr.u.u_view, f.vw, f.vh);
     gl.uniform1f(pr.u.u_night, f.sun.night);
+    gl.uniform1f(pr.u.u_shadow, shadow ? 1 : 0);
+    gl.uniform4f(pr.u.u_sun, f.sun.dx, f.sun.dy, f.sun.len, f.sun.alpha);
+    gl.uniform1f(pr.u.u_high, f.high ? 1 : 0);
+    gl.uniform1f(pr.u.u_ultra, f.ultra ? 1 : 0);
     bindTex(gl, pr, 'u_light', 0, this.light!.tex);
     // gl_FragCoord counts the target's pixels; the light buffer covers the same view, so divide by the target's size
     gl.uniform2f(pr.u.u_lightSize, tw, th);

@@ -1,8 +1,11 @@
 // The ground's masks for the graphics card, painted once per map at a quarter of the map's size: how high the hills
-// stand (red), where the woods are (green), the water (blue) and the roads (alpha). The ground shader lights slopes,
+// stand (red), where the woods are (green), the water (blue) and the roads (alpha); and a coarser one of the fields
+// (wheat red, open grass green) for the wind. The ground shader lights slopes,
 // throws shadows, lays snow and puddles, and makes water glint from them.
 import { W, H } from '../../map';
 import type { Terrain } from '../../terrain';
+import type { WorldMap } from '../../map';
+import { SITE_R } from '../../sim/setup';
 
 export const MASK_SCALE = 4;
 
@@ -90,5 +93,47 @@ export function bakeMasks(T: Terrain): Masks {
     data[i + 2] = wd[i + 3];
     data[i + 3] = rd[i + 3];
   }
+  return { w, h, data };
+}
+
+/** the fields' mask is coarse: the wind's gusts are wide, and the grass test runs once a cell */
+export const FIELD_SCALE = 16;
+
+/**
+ * the fields, as raw bytes w x h (one cell is FIELD_SCALE world units): red where wheat grows, softening to the edge
+ * of each field; green over open grassland (not woods, towns or water). Pure: the checks run it without a page.
+ */
+export function fieldMask(
+  w: number,
+  h: number,
+  wheat: { x: number; y: number; r: number }[],
+  open: (x: number, y: number) => boolean
+): Uint8Array {
+  const data = new Uint8Array(w * h * 4);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      const x = (i + 0.5) * FIELD_SCALE,
+        y = (j + 0.5) * FIELD_SCALE,
+        o = (j * w + i) * 4;
+      let wh = 0;
+      for (const f of wheat) {
+        const d = Math.hypot(x - f.x, y - f.y) / f.r;
+        if (d < 1) wh = Math.max(wh, Math.min(1, (1 - d) * 4));
+      }
+      data[o] = Math.round(wh * 255);
+      data[o + 1] = !wh && open(x, y) ? 200 : 0;
+      data[o + 3] = 255;
+    }
+  return data;
+}
+
+/** the fields of a map, for the graphics card's wind */
+export function bakeFields(T: Terrain, map: WorldMap): Masks {
+  const w = Math.ceil(W / FIELD_SCALE),
+    h = Math.ceil(H / FIELD_SCALE);
+  const wheat = map.resources
+    .filter(r => r[0] === 'wheat')
+    .map(r => ({ ...map.geo(r[2], r[3]), r: SITE_R.wheat }));
+  const data = fieldMask(w, h, wheat, (x, y) => T.coverOf(x, y) === 'open' && !T.inWater(x, y));
   return { w, h, data };
 }
