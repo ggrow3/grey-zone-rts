@@ -8,6 +8,7 @@ import { computeVision } from './vision';
 import { updateSupply } from './economy';
 import { spawnCivCar } from './civilians';
 import { setKit } from './kits';
+import { enter } from './garrison';
 import type { Kit } from '../data';
 import type { Unit } from '../types';
 
@@ -119,4 +120,36 @@ export function setup(g: Game) {
   g.units.push(g.makeUnit('aa', RU, ru.x, ru.y + 184));
   computeVision(g);
   updateSupply(g);
+}
+
+/**
+ * the bigger opening of every skirmish, online games and the Front start included (the teaching levels set their own
+ * forces and keep the plain opening): two squads already inside the headquarters and one in the barracks, two more
+ * squads out front with the others, a second infantry fighting vehicle, and a rocket launcher parked by the
+ * headquarters, where it rearms. No drones. Each side's people grow by the crews it is given, so it has as many free
+ * hands to recruit with as before.
+ */
+export const BIG_START = { garrisonHq: 2, garrisonBarracks: 1, squads: 2, ifvs: 1, mlrs: 1 };
+
+export function reinforceStart(g: Game) {
+  for (const T of [UA, RU]) {
+    const hq = g.hq(T);
+    if (!hq) continue;
+    const ua = T === UA;
+    const add = (type: string, x: number, y: number) => {
+      const u = g.makeUnit(type, T, x, y);
+      g.units.push(u);
+      g.people[T].total += g.crewOf(u.def, T);
+      return u;
+    };
+    const barracks = g.structs.find(s => s.team === T && s.type === 'barracks' && !s.dead);
+    for (let i = 0; i < BIG_START.garrisonHq; i++) enter(add('infantry', hq.x, hq.y), hq);
+    if (barracks) for (let i = 0; i < BIG_START.garrisonBarracks; i++) enter(add('infantry', barracks.x, barracks.y), barracks);
+    // out front, on the flanks of the squads already there
+    for (let i = 0; i < BIG_START.squads; i++) add('infantry', hq.x + (i ? 1 : -1) * (ua ? 110 : 130), ua ? hq.y - 200 : hq.y + 224);
+    for (let i = 0; i < BIG_START.ifvs; i++) add('ifv', hq.x + 60 + i * 50, ua ? hq.y - 240 : hq.y + 264);
+    // behind the headquarters, within reach of its shells
+    for (let i = 0; i < BIG_START.mlrs; i++) add('mlrs', hq.x + (ua ? 90 : 10) + i * 40, ua ? hq.y + 70 : hq.y - 100);
+  }
+  computeVision(g);
 }

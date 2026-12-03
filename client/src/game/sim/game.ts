@@ -92,7 +92,7 @@ import { updateWrecks } from './salvage';
 import { updateMines } from './mines';
 import { makeBridges, updateBridges } from './bridges';
 import type { BridgeState } from '../terrain';
-import { setup } from './setup';
+import { setup, reinforceStart } from './setup';
 import { updateWeather } from './weather';
 import { computeVision, updateKillZone, updateKnown } from './vision';
 import { powerReach, updatePower, updateSupply } from './economy';
@@ -373,6 +373,8 @@ export class Game {
     this.botPassive = !!opts.passive;
     this.noGerans = !!opts.noGerans;
     setup(this);
+    // every skirmish opens with the bigger army; a teaching level's script sets its own forces
+    if (!opts.scenario) reinforceStart(this);
     updatePower(this);
     updateSupply(this);
     if (opts.start === 'night') this.dayOffset = NIGHT_FROM;
