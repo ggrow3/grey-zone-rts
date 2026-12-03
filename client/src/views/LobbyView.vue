@@ -19,6 +19,8 @@ const inQueue = ref(false),
   needed = ref(2),
   mode = ref<MatchMode>('1v1'),
   difficulty = ref(0.7),
+  /** the Front mode or the classic start: players are matched only with those who chose the same */
+  start = ref<'front' | 'standard'>('front'),
   sidePref = ref(-1),
   status = ref('connecting'),
   error = ref('');
@@ -96,7 +98,7 @@ async function toggleQueue() {
   error.value = '';
   try {
     if (inQueue.value) await hub.invoke('LeaveQueue');
-    else await hub.invoke('JoinQueueFor', mode.value, sidePref.value, difficulty.value);
+    else await hub.invoke('JoinQueueWith', mode.value, sidePref.value, difficulty.value, start.value);
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -141,6 +143,28 @@ async function send() {
           </div>
           <div class="dim" style="font-size: 13px; margin: -4px 0 10px 110px">
             {{ MATCH_MODES.find(m => m.key === mode)?.blurb }}
+          </div>
+          <div class="row" style="margin: 10px 0">
+            <span class="dim" style="width: 110px">Start</span>
+            <span class="seg row"
+              ><button type="button" :class="{ on: start === 'front' }" @click="start = 'front'" :disabled="inQueue">
+                Front</button
+              ><button
+                type="button"
+                :class="{ on: start === 'standard' }"
+                @click="start = 'standard'"
+                :disabled="inQueue"
+              >
+                Classic
+              </button></span
+            >
+          </div>
+          <div class="dim" style="font-size: 13px; margin: -4px 0 10px 110px">
+            {{
+              start === 'front'
+                ? 'Start lean, draft doctrines, keep your roads open. Matched with players who chose Front.'
+                : 'The full arsenal from the first second. Matched with players who chose Classic.'
+            }}
           </div>
           <div class="row" style="margin: 10px 0" v-if="mode === 'coop'">
             <span class="dim" style="width: 110px">Computer</span>

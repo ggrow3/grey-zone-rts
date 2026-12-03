@@ -18,6 +18,8 @@ export interface MatchInfo {
   botTeam: number;
   /** the strength of the computer side */
   difficulty: number;
+  /** how the match begins: 'standard' or 'front' (the Front mode); a server from before the Front mode sends none */
+  start?: string;
 }
 export type MatchMode = '1v1' | '2v2' | 'coop';
 export const MATCH_MODES: { key: MatchMode; label: string; players: number; blurb: string }[] = [

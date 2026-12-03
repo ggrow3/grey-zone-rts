@@ -56,7 +56,8 @@ public sealed record MatchInfo(
     bool Running,
     string Mode,
     int BotTeam,
-    double Difficulty);
+    double Difficulty,
+    string Start);
 
 public sealed record MatchChatDto(string From, int Team, string Text, string At, bool TeamOnly);
 public sealed record PlayerConnectionDto(string Username, bool Connected, int GraceSeconds);

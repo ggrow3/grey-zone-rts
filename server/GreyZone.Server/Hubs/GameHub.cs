@@ -75,6 +75,13 @@ public sealed class GameHub(LobbyService lobby, MatchService matches) : Hub
         await lobby.BroadcastStateAsync();
     }
 
+    /// <summary>Queue for a kind of match with a start: "standard" (the classic start) or "front" (the Front mode).</summary>
+    public async Task JoinQueueWith(string mode, int sidePref, double difficulty, string start)
+    {
+        await matches.JoinQueueAsync(Context.ConnectionId, UserId, Username, sidePref, mode ?? "", difficulty, start);
+        await lobby.BroadcastStateAsync();
+    }
+
     public async Task LeaveQueue()
     {
         await matches.LeaveQueueAsync(Context.ConnectionId);

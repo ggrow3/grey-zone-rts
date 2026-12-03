@@ -354,7 +354,12 @@ async function setupMatch() {
     .map(p => ({ seat: p.seat, name: p.username, color: MATE_COLOR }));
   // the computer side, if there is one, is simulated on every player's machine from the same seed
   game = markRaw(
-    new Game({ seed: info.seed, bots: [botTeam === 0, botTeam === 1], difficulty: botTeam >= 0 ? info.difficulty : 1 })
+    new Game({
+      seed: info.seed,
+      bots: [botTeam === 0, botTeam === 1],
+      difficulty: botTeam >= 0 ? info.difficulty : 1,
+      start: info.start === 'front' ? 'front' : undefined,
+    })
   );
   const v = new Voice(
     { name: auth.username || '', team: info.yourTeam },
