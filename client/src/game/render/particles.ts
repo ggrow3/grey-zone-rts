@@ -360,6 +360,7 @@ export class Particles {
   private trailT = 0;
   private exhaustT = 0;
   private buildT = 0;
+  private chimT = 0;
   /** smoke behind rockets and guided bombs in flight, and a thin contrail behind the jets */
   trails(projectiles: Projectile[], units: Unit[], PL: number, dt: number) {
     if (!this.enabled) return;
@@ -438,6 +439,22 @@ export class Particles {
           life: this.rnd(0.35, 0.6),
         });
     }
+  }
+
+  /** thin smoke from village chimneys on quiet ground (render/life.ts picks the chimneys); `rate` thickens it */
+  chimneys(points: { x: number; y: number }[], dt: number, rate: number) {
+    if (!this.enabled) return;
+    this.chimT -= dt * rate;
+    if (this.chimT > 0) return;
+    this.chimT = 0.7;
+    for (const p of points)
+      this.add(K.SmokeLight, p.x + this.rnd(-1, 1), p.y + this.rnd(-1, 1), {
+        vx: WIND.x * 0.8 + this.rnd(-1, 1),
+        vy: WIND.y - this.rnd(6, 10),
+        s: 1.4,
+        grow: 4.5,
+        life: this.rnd(2.6, 3.6),
+      });
   }
 
   /** the game's new effects, each met once */

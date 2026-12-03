@@ -428,6 +428,13 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           lightning flash still shows). Adding <code>?gpu=0</code> to the address turns the card off. F9 shows which
           one is drawing and how long each frame takes.
         </p>
+        <p>
+          <b>Life on quiet ground</b> (High and Ultra). Where nobody has fought for a while, deer graze at the edges of
+          the woods, hares sit in the fields, cattle stand by the farms, and the villages send up chimney smoke and
+          light their windows at night. Flocks of birds cross only a quiet sky. When war comes the animals run and the
+          village goes dark and still. Deer bolt from any troops close by, even ones you cannot see: a herd breaking
+          from a quiet wood means someone is moving there.
+        </p>
         <h4>The Front mode</h4>
         <p>
           The Front start (the default on the home page) begins lean: a headquarters, barracks, drone works, armour

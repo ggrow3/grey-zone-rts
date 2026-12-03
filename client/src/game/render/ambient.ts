@@ -1,5 +1,5 @@
-// Small life over the field, for the drawing only: a flock of birds crossing the view now and then (scattering from a
-// blast near them), and specks of dust drifting with the wind on a clear day. Everything follows the clock and fixed
+// Small life over the field, for the drawing only: a flock of birds crossing a quiet view now and then (scattering
+// from a blast near them; render/life.ts decides when the view is quiet), and specks of dust drifting with the wind on a clear day. Everything follows the clock and fixed
 // numbers, never a random source, so it costs nothing to keep and is the same for everyone watching.
 import type { Effect } from '../types';
 
@@ -9,6 +9,9 @@ type Ctx = CanvasRenderingContext2D;
 const PERIOD = 38000,
   CROSS = 16000,
   BIRDS = 9;
+
+/** which crossing this is: the renderer decides once per crossing whether the ground below is quiet enough to fly */
+export const birdCycle = (now: number) => Math.floor(now / PERIOD);
 
 /**
  * the flock, in world units, flying over the view rectangle (x0, y0, w, h); `booms` are the game's recent effects,
