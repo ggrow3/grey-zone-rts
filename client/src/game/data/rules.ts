@@ -208,6 +208,13 @@ export const NET_LINE = {
   /** the share of a drone's damage a net or net tunnel takes: steel cable shrugs off warheads, shells and tank rounds bring it down */
   droneDamage: 0.25,
 };
+/** what an anti-drone net does to the drones it can catch (`netted`): how often it catches one that flies into it (a
+ * unit's own `netCatch` overrides: the Lancet, bigger and faster, tears through more often), and how hard the warhead
+ * of one that gets through hits what stands under the net (the cable sets it off early, above its target) */
+export const NET = {
+  catch: 0.95,
+  warheadUnder: 0.5,
+};
 /** snow on the ground, in centimetres: how it builds, melts, slows what moves, and holds tracks */
 export const SNOW = {
   /** the deepest it lies, and how much falls a second while it snows (so two and a half minutes to the limit) */

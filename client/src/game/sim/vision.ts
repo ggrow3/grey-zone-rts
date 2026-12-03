@@ -114,8 +114,7 @@ export function updateKillZone(g: Game, dt: number) {
       if (c.kz && hyp(c.x - u.x, c.y - u.y) <= c.r) under = true;
     }
     if (!under) continue;
-    if (g.structs.some(n => !n.dead && n.build >= 1 && n.def.netR && n.team === u.team && dist(n, u) <= n.def.netR!))
-      continue;
+    if (g.underOwnNet(u, u.team)) continue;
     u.hp -= (truck ? KILLZONE.truck : KILLZONE.troop) * step;
     u.lastHitBy = E;
     hit[u.team]++;

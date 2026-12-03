@@ -65,7 +65,7 @@ export const level10: Level = {
     },
     {
       title: 'Over the net',
-      text: 'Vovchansk is netted: 85% of FPVs die in it. Queue a heavy bomber hexacopter (B at the works): 120 funds, drops 65-damage bombs, flies home for more.',
+      text: 'Vovchansk is netted: 95% of FPVs die in it. Queue a heavy bomber hexacopter (B at the works): 120 funds, drops 65-damage bombs, flies home for more.',
       done: has(RU, 'bomber'),
       marker: own('droneWorks', RU),
     },

@@ -1193,6 +1193,12 @@ export class Game {
   underNet(p: { x: number; y: number }): boolean {
     return this.structs.some(n => !n.dead && n.build >= 1 && n.def.netR && dist(n, p) <= n.def.netR!);
   }
+  /** a built net of this side hangs over this spot */
+  underOwnNet(p: { x: number; y: number }, team: number): boolean {
+    return this.structs.some(
+      n => !n.dead && n.build >= 1 && n.def.netR && n.team === team && dist(n, p) <= n.def.netR!
+    );
+  }
   /** inside one of the side's sight circles with no hill in between; `lvl` is the point's level (3 for something in the air) */
   inVision(team: number, x: number, y: number, lvl?: number): boolean {
     const list = this.vision[team];

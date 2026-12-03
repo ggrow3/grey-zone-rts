@@ -283,8 +283,10 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
         <p>
           Where an armed enemy drone can see, troops and trucks in the open bleed 1.5 and 2.2 health a second on top of
           any strike; a red ring under every enemy drone you can see marks its zone, and cover or a friendly net stops
-          it. A Road net tunnel strings five nets along the nearest road in one order. Ukraine's armor plant builds
-          assault robots (capture towns, nobody aboard, drones hit them 40% less, cannot dig in) and relay carriers
+          it. An anti-drone net catches 95% of the FPVs and 60% of the Lancets that fly into it, and one that gets
+          through goes off on the cable at half strength against whatever stands under it; bombers, Gerans and recon
+          quads fly over. A Road net tunnel strings five nets along the nearest road in one order. Ukraine's armor
+          plant builds assault robots (capture towns, nobody aboard, drones hit them 40% less, cannot dig in) and relay carriers
           (your squads' drones are in control range anywhere within 520 of one). Logistics reform research makes every
           truck unmanned. Launch rails research lets the drone works build the fixed-wing aircraft, and AI terminal
           guidance lets interceptors hit other drones as well as guns do. From fifteen minutes in, a jet Geran-5 leads
