@@ -460,8 +460,8 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
             and woods is shaded, and edges are smoothed;
           </li>
           <li>
-            rivers that ripple in the wind, glint in the sun and foam at the banks; gusts running across the wheat and
-            the grass; and spray thrown up by vehicles driving through soaked ground or along a river bank.
+            rivers that ripple in the wind, glint in the sun, foam at the banks and break up the reflections of fires
+            across their waves; gusts running across the wheat and the grass; and spray thrown up by vehicles driving through soaked ground or along a river bank.
           </li>
         </ul>
         <p>

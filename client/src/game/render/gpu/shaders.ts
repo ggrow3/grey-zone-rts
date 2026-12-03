@@ -20,6 +20,24 @@ float fbm(vec2 p) {
 }
 `;
 
+/**
+ * the water's surface: two sets of ripples running with the wind. Shared by the ground (which draws the waves and
+ * their glint) and the final pass (which bends the reflections by them), so both see the same waves; each declares
+ * u_wind and u_time before it.
+ */
+export const WAVES = `
+float waveAt(vec2 p) {
+  vec2 d = normalize(u_wind + vec2(0.001));
+  return vnoise(p * 0.11 + d * u_time * 0.35) * 0.6 + vnoise(p * 0.23 - d.yx * u_time * 0.5 + 9.0) * 0.4;
+}
+/** the slope of the waves at p: which way the surface tilts */
+vec2 waveSlope(vec2 p) {
+  const float e = 0.8;
+  float h = waveAt(p);
+  return -vec2(waveAt(p + vec2(e, 0.0)) - h, waveAt(p + vec2(0.0, e)) - h) / e;
+}
+`;
+
 /** one triangle over the whole target; v_uv runs 0 to 1, y up as GL has it */
 export const FULL_VS =
   HEAD +
@@ -64,11 +82,7 @@ float heightAt(vec2 wp) {
   vec4 m = texture(u_mask, wp / u_world.xy);
   return m.r * 46.0 + m.g * 15.0;
 }
-/** the water's surface: two sets of ripples running with the wind */
-float waveAt(vec2 p) {
-  vec2 d = normalize(u_wind + vec2(0.001));
-  return vnoise(p * 0.11 + d * u_time * 0.35) * 0.6 + vnoise(p * 0.23 - d.yx * u_time * 0.5 + 9.0) * 0.4;
-}
+${WAVES}
 
 void main() {
   vec2 sp = vec2(v_uv.x, 1.0 - v_uv.y) * u_view;
@@ -139,8 +153,7 @@ void main() {
     c += w * (u_sunCol * glint * 0.18 + vec3(0.03, 0.04, 0.06) * ripple);
     if (u_high > 0.5) {
       // waves: two sets of ripples running with the wind; their slope catches the sun (or the moon) as a sparkle
-      float wh = waveAt(wp), e2 = 0.8;
-      vec3 wn = normalize(vec3(-(waveAt(wp + vec2(e2, 0.0)) - wh) / e2, -(waveAt(wp + vec2(0.0, e2)) - wh) / e2, 1.0));
+      vec3 wn = normalize(vec3(waveSlope(wp), 1.0));
       vec3 Lw = normalize(vec3(-u_sun.x, -u_sun.y, 0.25 + u_elev * 2.2));
       vec3 Hw = normalize(Lw + normalize(vec3(0.0, 0.35, 1.0)));
       float spec = pow(max(dot(wn, Hw), 0.0), 80.0);
@@ -572,7 +585,7 @@ uniform float u_sunA;        // how strong the sun's shadows are now
 uniform sampler2D u_mask2;   // r wheat fields, g open grassland (world)
 uniform vec2 u_wind;
 uniform float u_hdr;         // the scene holds light brighter than white
-
+${WAVES}
 /** the height of what stands at this point of the screen: buildings and units from the shape layer */
 float standAt(vec2 uv) {
   vec4 n = texture(u_norm, uv);
@@ -711,8 +724,20 @@ void main() {
   float refl = max(water, pud * 0.85);
   if (refl > 0.01) {
     float rip = (vnoise(wp * 0.12 + vec2(0.0, u_time * 1.4)) - 0.5) * (u_rainNow > 0.5 ? 0.02 : 0.008);
+    // on a river the mirror breaks on the same waves the ground draws: each tap is pushed by the waves' slope, more
+    // the farther down the mirror it reaches, and smeared along the wind, so a fire's reflection runs out in a long
+    // broken streak that shivers as the waves pass (light-buffer uv: y up, so the world's wind flips)
+    vec2 bendV = vec2(0.0), smear = vec2(0.0);
+    if (u_high > 0.5 && water > 0.01) {
+      vec2 ws = waveSlope(wp) * vec2(1.0, -1.0);
+      bendV = ws * 0.04 * water * (u_rainNow > 0.5 ? 1.6 : 1.0);
+      smear = normalize(u_wind + vec2(0.001)) * vec2(1.0, -1.0) * 0.003 * water;
+    }
     vec3 R = vec3(0.0);
-    for (int i = 1; i <= 4; i++) R += texture(u_light, uv + vec2(rip, float(i) * 0.011)).rgb * (1.0 - float(i) * 0.17);
+    for (int i = 1; i <= 4; i++) {
+      float fi = float(i);
+      R += texture(u_light, uv + vec2(rip, fi * 0.011) + bendV * (1.0 + 0.6 * fi) + smear * fi).rgb * (1.0 - fi * 0.17);
+    }
     float fres = 0.55 + 0.45 * vnoise(wp * 0.05 + u_time * 0.3);
     vec3 skyC = mix(vec3(0.35, 0.42, 0.5), u_sunCol * 0.8, 0.4) * (1.0 - u_night * 0.85) + vec3(0.8, 0.85, 1.0) * u_flash;
     col += refl * (R * (0.3 + 0.9 * u_night) * fres + skyC * (0.06 + 0.3 * u_flash));

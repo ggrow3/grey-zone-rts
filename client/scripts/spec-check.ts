@@ -60,7 +60,7 @@ import { CARDS, DRAFT, cardsFor } from '../src/game/data';
 import { scoreCard, lockedNotice } from '../src/game/sim/front';
 import { Calm } from '../src/game/render/calm';
 import { heatSources, HEAT } from '../src/game/render/heat';
-import { PART_FS, PART_VS, WORLD_FS, GROUND_FS, FINAL_FS, FXAA_FS } from '../src/game/render/gpu/shaders';
+import { PART_FS, PART_VS, WORLD_FS, GROUND_FS, FINAL_FS, FXAA_FS, WAVES } from '../src/game/render/gpu/shaders';
 import { bodyNormals, decodeNormal, NORMAL_HEIGHT } from '../src/game/render/normals';
 import { fieldMask, FIELD_SCALE } from '../src/game/render/gpu/masks';
 import { fieldTroops } from '../src/game/troops';
@@ -5553,8 +5553,11 @@ check('GZ-52-R3', 'bright light rolls off instead of clipping; ground is shaded 
   expect(FXAA_FS.includes('u_texel') && FXAA_FS.includes('lMax - lMin') && FXAA_FS.includes('dir'), 'no FXAA pass');
 });
 
-check('GZ-52-R4', 'water moves in waves with the wind, glints in the sun, and foams at the banks', () => {
-  expect(GROUND_FS.includes('float waveAt(vec2 p)') && GROUND_FS.includes('u_wind'), 'no waves');
+check('GZ-52-R4', 'water moves in waves with the wind, glints, foams at the banks, and bends its reflections', () => {
+  expect(WAVES.includes('float waveAt(vec2 p)') && WAVES.includes('u_wind'), 'no waves');
+  expect(GROUND_FS.includes(WAVES) && FINAL_FS.includes(WAVES), 'the ground and the reflections do not share the waves');
+  expect(/vec2 ws = waveSlope\(wp\)/.test(FINAL_FS), 'the reflections do not read the waves');
+  expect(/texture\(u_light, uv \+ vec2\(rip, fi \* 0\.011\) \+ bendV \* \(1\.0 \+ 0\.6 \* fi\) \+ smear \* fi\)/.test(FINAL_FS), 'the mirror taps are not bent by the waves');
   expect(/pow\(max\(dot\(wn, Hw\), 0\.0\), 80\.0\)/.test(GROUND_FS), 'no sun glint on the waves');
   expect(GROUND_FS.includes('foam'), 'no foam at the banks');
 });
