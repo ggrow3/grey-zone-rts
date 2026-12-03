@@ -2,6 +2,8 @@
 import { ref } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useAuth } from '../stores/auth';
+import { isNewPlayer } from '../game/settings';
+import { LEVEL_ONE } from '../game/achievements';
 
 const auth = useAuth();
 const router = useRouter();
@@ -16,6 +18,13 @@ const username = ref(''),
 function playOffline() {
   auth.playOffline();
   router.push('/');
+}
+/** no account needed: a first-time visitor goes straight into the first level, anyone else into a quick battle */
+const newPlayer = isNewPlayer();
+function playNow() {
+  auth.playOffline();
+  if (newPlayer) router.push({ name: 'level', params: { id: LEVEL_ONE } });
+  else router.push({ name: 'skirmish', query: { side: 0, diff: 0.7, start: 'quick' } });
 }
 
 async function submit() {
@@ -40,13 +49,22 @@ async function submit() {
 <template>
   <div class="page" style="display: flex; align-items: center; justify-content: center">
     <div class="card" style="width: min(460px, 92vw)">
-      <h1>Slava <span>Ukraine</span></h1>
-      <div class="subtitle">Drone Wars</div>
+      <h1>Grey <span>Zone</span></h1>
+      <div class="subtitle">Drone war in Ukraine</div>
       <p class="dim">
-        A real-time strategy game on the Kharkiv to Belgorod axis. Play the teaching levels, fight the computer, or
-        match against another commander and talk to them while you do.
+        A real-time strategy game of the drone war on Ukraine's northern border. Play the teaching levels, fight the
+        computer as Ukraine or Russia, or match against another commander and talk to them while you do.
       </p>
-      <div class="row seg" style="margin: 14px 0">
+      <div class="playnow">
+        <button type="button" class="primary big" @click="playNow">
+          {{ newPlayer ? 'Play the first level' : 'Quick battle' }}
+        </button>
+        <span class="dim">{{
+          newPlayer ? 'No account needed: ten minutes that teach the basics.' : 'No account needed.'
+        }}</span>
+      </div>
+      <div class="dim" style="margin-top: 14px">Or sign in for online matches and the leaderboard:</div>
+      <div class="row seg" style="margin: 8px 0 14px">
         <button type="button" :class="{ on: mode === 'login' }" @click="mode = 'login'">Sign in</button>
         <button type="button" :class="{ on: mode === 'register' }" @click="mode = 'register'">Create account</button>
       </div>
@@ -100,3 +118,13 @@ async function submit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.playnow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 12px 0 4px;
+}
+</style>

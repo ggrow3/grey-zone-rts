@@ -7,6 +7,8 @@ import { MAPS, DEFAULT_MAP } from '../game/maps';
 import { STARTS } from '../game/data';
 import { hasReplay as replaySaved } from '../game/replay';
 import { loadCampaign, clearCampaign, describeCampaign } from '../game/campaign';
+import { isNewPlayer } from '../game/settings';
+import { LEVEL_ONE, ACHIEVEMENTS, earned } from '../game/achievements';
 
 const auth = useAuth();
 const side = ref(0),
@@ -30,6 +32,12 @@ const groups = computed(() => [
   { side: 1, name: 'As Russia', levels: LEVELS.filter(l => l.side === 1) },
 ]);
 const map = ref(DEFAULT_MAP);
+/** a first-time visitor is pointed to the first level */
+const firstLevel = LEVELS.find(l => l.id === LEVEL_ONE) || LEVELS[0];
+const newPlayer = computed(() => isNewPlayer() && auth.completedLevels.length === 0);
+/** Quick battle: a short skirmish as Ukraine on Normal, at once */
+const QUICK_BATTLE = { side: 0, diff: 0.7, start: 'quick', map: DEFAULT_MAP };
+const got = earned();
 const facts = computed(() => factionFacts(MAPS[map.value]).slice(0, 8));
 onMounted(() => auth.refresh());
 </script>
@@ -38,13 +46,39 @@ onMounted(() => auth.refresh());
   <div class="page">
     <div class="grid cols2" style="max-width: 1200px; margin: 0 auto">
       <div class="card" style="grid-column: 1/-1">
-        <h1>Slava <span>Ukraine</span></h1>
-        <div class="subtitle">Drone Wars</div>
+        <h1>Grey <span>Zone</span></h1>
+        <div class="subtitle">Drone war in Ukraine</div>
         <p class="dim">
-          Drones, jammers, trucks, and trenches on the Kharkiv to Belgorod border. Build factories, take the towns, keep
-          the pipeline pumping, and destroy the enemy headquarters, or hold every town for three minutes. Start with the
-          levels if this is your first game.
+          Drones, jammers, trucks, and trenches on Ukraine's northern border, from Kharkiv to Sumy. Build factories,
+          take the towns, keep the supplies moving, and destroy the enemy headquarters, or hold every town until the
+          other side gives way. Play Ukraine or Russia.
         </p>
+        <div v-if="newPlayer" class="starthere">
+          <b>New here? Start with the first level.</b>
+          <span class="dim">{{ firstLevel.title }}: {{ firstLevel.blurb }}</span>
+          <div class="row">
+            <router-link :to="{ name: 'level', params: { id: firstLevel.id } }"
+              ><button type="button" class="primary">Play the first level</button></router-link
+            >
+            <router-link :to="{ name: 'skirmish', query: QUICK_BATTLE }"
+              ><button type="button" title="A short battle as Ukraine against the computer on Normal">
+                Or jump into a quick battle
+              </button></router-link
+            >
+          </div>
+        </div>
+        <div v-else class="row" style="margin: 10px 0 4px">
+          <router-link :to="{ name: 'skirmish', query: QUICK_BATTLE }"
+            ><button
+              type="button"
+              class="primary big"
+              title="A short battle as Ukraine against the computer on Normal: extra funds for both sides, and holding every town wins in 90 seconds"
+            >
+              Quick battle
+            </button></router-link
+          >
+          <span class="dim">A short skirmish as Ukraine on Normal, straight away.</span>
+        </div>
         <details class="about">
           <summary>What this game is about</summary>
           <p class="dim">
@@ -62,7 +96,8 @@ onMounted(() => auth.refresh());
             squads eat what trucks bring, guns fire what trucks bring, and every truck is prey. And the sides are not
             mirrors: Ukraine has people, public support, and civilians to protect; Russia has Geran waves, glide bombs,
             North Korean infantry, and defections. The numbers are simplified for play, but every mechanic stands for
-            something really being used on that front.
+            something really being used on that front. <router-link to="/about">About the war</router-link> has the
+            sources, the field notes, and what the war has cost civilians.
           </p>
         </details>
       </div>
@@ -209,6 +244,14 @@ onMounted(() => auth.refresh());
               </tr>
             </tbody>
           </table>
+        </div>
+        <div class="card">
+          <h2>Achievements: {{ ACHIEVEMENTS.filter(a => got[a.id]).length }} of {{ ACHIEVEMENTS.length }}</h2>
+          <ul class="achievements">
+            <li v-for="a in ACHIEVEMENTS" :key="a.id" :class="{ got: got[a.id] }">
+              <b>{{ a.title }}</b> <span class="dim">{{ a.text }}</span>
+            </li>
+          </ul>
         </div>
       </div>
     </div>

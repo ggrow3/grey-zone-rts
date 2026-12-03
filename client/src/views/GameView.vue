@@ -12,8 +12,10 @@ import type { PoiKind } from '../game/types';
 import { Renderer } from '../game/render';
 import type { Mate } from '../game/render';
 import { TerrainCanvas } from '../game/terrainCanvas';
-import { loadQuality, saveQuality } from '../game/render/quality';
-import type { Quality } from '../game/render/quality';
+import { settings, settingsOpen, markVisited } from '../game/settings';
+import { Coach } from '../game/coach';
+import type { CoachCard } from '../game/coach';
+import { checkDuring, checkEnd, titleOf } from '../game/achievements';
 import type { BasemapMode } from '../game/terrainCanvas';
 import { AudioDirector } from '../game/audio';
 import { levelById } from '../game/levels';
@@ -21,7 +23,7 @@ import type { Level } from '../game/levels';
 import { UA, TEAMS, MATE_COLOR, POI_KINDS } from '../game/data';
 import { W, H, MM_W, MM_H } from '../game/map';
 import { loadReplay, saveReplay } from '../game/replay';
-import { endScreenStats, scoreGraph, endReport } from '../game/summary';
+import { endScreenStats, scoreGraph, endReport, highlights } from '../game/summary';
 import { advise } from '../game/advisor';
 import { loadCampaign, applyCampaign, recordCampaign } from '../game/campaign';
 import type { ScoreGraph } from '../game/summary';
@@ -68,6 +70,10 @@ interface Result {
   graph: ScoreGraph;
   /** what hurt most, the best unit, the turning point */
   report: string[];
+  /** the moments worth telling, and what the battle cost */
+  highlights: string[];
+  /** achievements earned in this battle, by title */
+  achievements: string[];
 }
 
 const router = useRouter();
@@ -147,6 +153,19 @@ function advisorDefault(): boolean {
 const advisorOn = ref(advisorDefault());
 let advisorT = 60;
 let campaignRecorded = false;
+/** hints and field notes: not while watching the bots or a replay */
+const coach = props.watch || props.replay ? null : new Coach(() => settings.hints);
+const coachCard = ref<CoachCard | null>(null);
+let coachT = 0,
+  coachShown = 0;
+function dismissCoach() {
+  coachCard.value = null;
+  coach?.dismiss();
+}
+/** achievements count in the player's own games, not when watching the bots or a replay */
+const earnsAchievements = !props.watch && !props.replay;
+const earnedHere: string[] = [];
+let achT = 1;
 let msgTimer = 0,
   hudT = 0,
   objT = 0;
@@ -254,6 +273,7 @@ function setupSolo() {
     if (c) game.notify(side, applyCampaign(game, side, c));
   }
   if (props.watch) return; // a bot-versus-bot game is nobody's record
+  markVisited();
   api
     .post<{ id: string }>('/api/games', { mode: props.mode, levelId: props.levelId, side, difficulty })
     .then(r => {
@@ -519,6 +539,11 @@ function attach() {
   on(mm, 'contextmenu', e => e.preventDefault());
   on(window, 'keydown', e => {
     audio.unlock();
+    // the Settings panel is over the game: Esc closes it, nothing reaches the battle
+    if (settingsOpen.value) {
+      if (e.code === 'Escape') settingsOpen.value = false;
+      return;
+    }
     // developer mode: frames a second and where the time goes
     if (e.code === 'F9') {
       PERF.toggle();
@@ -612,11 +637,9 @@ function togglePause() {
   paused.value = session.paused;
 }
 
-const gfx = ref<Quality>(loadQuality());
-saveQuality(gfx.value);
+const gfx = computed(() => settings.gfx);
 function cycleGfx() {
-  gfx.value = gfx.value === 'high' ? 'low' : 'high';
-  saveQuality(gfx.value);
+  settings.gfx = settings.gfx === 'high' ? 'low' : 'high';
 }
 
 function cycleBasemap() {
@@ -658,6 +681,18 @@ function frame(now: number) {
     msgTimer -= elapsed;
     if (msgTimer <= 0) msgShow.value = false;
   }
+  runCoach(elapsed, controller);
+  if (earnsAchievements && !result.value) {
+    achT -= elapsed;
+    if (achT <= 0) {
+      achT = 1;
+      for (const id of checkDuring(game, team.value)) {
+        earnedHere.push(id);
+        msg('Achievement: ' + titleOf(id));
+        audio.blip();
+      }
+    }
+  }
   objT -= elapsed;
   if (objT <= 0) {
     objT = 0.5;
@@ -685,6 +720,24 @@ function frame(now: number) {
   if (hudT <= 0) {
     hudT = 0.25;
     hudTick.value++;
+  }
+}
+
+/** a couple of times a second: a hint or field note to show, and closing the one shown after a while */
+function runCoach(elapsed: number, controller: Controller) {
+  if (!coach) return;
+  if (coachCard.value) {
+    coachShown += elapsed;
+    if (coachShown > (coachCard.value.kind === 'note' ? 24 : 20) || !settings.hints) dismissCoach();
+    return;
+  }
+  coachT -= elapsed;
+  if (coachT > 0 || result.value || cut.value || paused.value) return;
+  coachT = 0.5;
+  const c = coach.check(game, { team: team.value, selection: controller.selection }, 0.5);
+  if (c) {
+    coachCard.value = c;
+    coachShown = 0;
   }
 }
 
@@ -796,7 +849,10 @@ function advanceObjective() {
 }
 
 // ================================================================== the end of the game
-function showResult(won: boolean, title: string, text: string) {
+function showResult(won: boolean, title: string, text: string, counts = true) {
+  if (earnsAchievements && counts)
+    earnedHere.push(...checkEnd(game, team.value, won, props.mode === 'level' ? level.value?.id : undefined));
+  dismissCoach();
   result.value = {
     won,
     title,
@@ -804,6 +860,8 @@ function showResult(won: boolean, title: string, text: string) {
     stats: endScreenStats(game, team.value),
     graph: scoreGraph(game),
     report: endReport(game, team.value),
+    highlights: highlights(game, team.value),
+    achievements: earnedHere.map(titleOf),
   };
   ctl.value!.view.placing = null;
   ctl.value!.view.bombardMode = false;
@@ -864,7 +922,8 @@ function onMatchEnded(m: { winnerTeam: number; reason: string; winnerUsername?: 
   showResult(
     won,
     m.winnerTeam < 0 ? 'Match cancelled' : won ? 'Victory' : 'Defeat',
-    why + (m.winnerUsername ? ' Winner: ' + m.winnerUsername + '.' : '')
+    why + (m.winnerUsername ? ' Winner: ' + m.winnerUsername + '.' : ''),
+    m.winnerTeam >= 0
   );
 }
 
@@ -985,6 +1044,12 @@ function continuePlaying() {
         <DevOverlay v-if="devOn" />
         <div id="msg" :class="{ show: msgShow }">{{ msgText }}</div>
         <div id="paused" v-if="paused">Paused</div>
+        <div id="coach" v-if="coachCard && !result" :class="coachCard.kind" role="status">
+          <div class="kind">{{ coachCard.kind === 'note' ? 'Field note' : 'Hint' }}</div>
+          <b>{{ coachCard.title }}</b>
+          <p>{{ coachCard.text }}</p>
+          <button type="button" @click="dismissCoach">Got it</button>
+        </div>
         <div id="netstatus" v-if="netStatus || (isNet && (session as any)?.waiting)">
           {{ netStatus || 'Waiting for the server…' }}
         </div>
@@ -1047,14 +1112,21 @@ function continuePlaying() {
             <ul class="report" v-if="result.report.length">
               <li v-for="r in result.report" :key="r">{{ r }}</li>
             </ul>
+            <div class="highlights">
+              <h3>Highlights</h3>
+              <div class="earned" v-for="a in result.achievements" :key="a">Achievement earned: {{ a }}</div>
+              <ul>
+                <li v-for="h in result.highlights" :key="h">{{ h }}</li>
+              </ul>
+            </div>
             <div class="graph">
               <div class="dim" style="font-size: 12px">
                 Score over time · <span class="ua">Ukraine</span> · <span class="ru">Russia</span> · top
                 {{ result.graph.max }}
               </div>
               <svg viewBox="0 0 300 80" preserveAspectRatio="none">
-                <polyline :points="result.graph.ua" fill="none" stroke="#3a86ff" stroke-width="2" />
-                <polyline :points="result.graph.ru" fill="none" stroke="#ff6b6b" stroke-width="2" />
+                <polyline :points="result.graph.ua" fill="none" :stroke="TEAMS[0].color" stroke-width="2" />
+                <polyline :points="result.graph.ru" fill="none" :stroke="TEAMS[1].color" stroke-width="2" />
               </svg>
             </div>
             <div class="row">

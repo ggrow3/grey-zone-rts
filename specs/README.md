@@ -42,6 +42,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-36](GZ-36-real-vehicles.md) | Units that look like real vehicles and drones | 9 | 0 | 1 |
 | [GZ-37](GZ-37-woods-and-plow.md) | Woods stop vehicles; tanks can plough through | 4 | 0 | 3 |
 | [GZ-38](GZ-38-damage-soldiers-buildings-warnings.md) | Damaged vehicles, soldiers, real buildings, sharper hills, advisor warnings | 7 | 0 | 2 |
+| [GZ-42](GZ-42-grey-zone-for-the-public.md) | Grey Zone for the public: quick battle, hints, field notes, achievements, settings | 17 | 0 | 16 |
 
 ## How a requirement is written
 

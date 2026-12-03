@@ -151,6 +151,15 @@ kbd {
 #nav .user small {
   color: var(--ink-dim);
 }
+#nav .navbtn {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--ink-dim);
+}
+#nav .navbtn:hover {
+  color: var(--ink);
+}
 
 .page {
   flex: 1;
@@ -1296,6 +1305,42 @@ table.armies td:first-child {
 #game.pilot {
   cursor: crosshair;
 }
+/* the home page: the first-visit pointer and the Quick battle button */
+.starthere {
+  border-left: 3px solid var(--ua-accent);
+  padding: 8px 12px;
+  margin: 12px 0 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(255, 214, 10, 0.05);
+}
+ul.achievements {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+ul.achievements li {
+  padding: 4px 0 4px 22px;
+  position: relative;
+  opacity: 0.6;
+}
+ul.achievements li::before {
+  content: '○';
+  position: absolute;
+  left: 2px;
+}
+ul.achievements li.got {
+  opacity: 1;
+}
+ul.achievements li.got::before {
+  content: '●';
+  color: var(--ua-accent);
+}
+button.big {
+  font-size: 18px;
+  padding: 9px 22px;
+}
 details.about {
   margin: 6px 0 12px;
 }
@@ -1318,6 +1363,52 @@ details.about p {
   padding: 2px 8px;
   font-size: 12px;
 }
+/* a hint or field note, at the bottom of the battle, one at a time */
+#coach {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  width: min(460px, 70%);
+  z-index: 12;
+  background: var(--hud);
+  border: 1px solid var(--hud-edge);
+  border-left: 4px solid var(--ua-accent);
+  padding: 10px 14px;
+  line-height: 1.4;
+}
+#coach.note {
+  border-left-color: #9fd6e8;
+}
+#coach .kind {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-dim);
+}
+#coach p {
+  margin: 4px 0 8px;
+}
+#overlay .highlights {
+  margin: 10px 0;
+  text-align: left;
+}
+#overlay .highlights h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+}
+#overlay .highlights .earned {
+  color: var(--ua-accent);
+  font-weight: 700;
+}
+#overlay .highlights ul {
+  margin: 4px 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
 #overlay .report {
   margin: 10px 0 4px;
   padding-left: 18px;
@@ -1336,7 +1427,10 @@ details.about p {
   padding: 6px;
   background: rgba(10, 12, 9, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  font: 11px/1.35 ui-monospace, Consolas, monospace;
+  font:
+    11px/1.35 ui-monospace,
+    Consolas,
+    monospace;
   color: #d8d4c4;
   pointer-events: none;
 }

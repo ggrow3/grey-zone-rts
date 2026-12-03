@@ -102,6 +102,40 @@ export function endReport(game: Game, team: number): string[] {
   return lines;
 }
 
+/**
+ * the highlights of the battle for the end screen: the moments worth telling (an F-16, a tank stopped with a grenade,
+ * a building held, drones brought down) and, always last, what it cost: soldiers and civilians, on both sides.
+ */
+export function highlights(game: Game, team: number): string[] {
+  const PL = team,
+    s = game.stats,
+    out: string[] = [];
+  const n = (v: number, one: string, many: string) => v + ' ' + (v === 1 ? one : many);
+  if (s.f16s[PL]) out.push(n(s.f16s[PL], 'F-16', 'F-16s') + ' delivered by NATO.');
+  if (s.grenadeTanks[PL]) out.push(n(s.grenadeTanks[PL], 'enemy tank', 'enemy tanks') + ' stopped by hand grenades.');
+  if (s.garrisonKills[PL])
+    out.push(n(s.garrisonKills[PL], 'enemy unit', 'enemy units') + ' destroyed by squads holding buildings.');
+  if (s.shotDown[PL])
+    out.push(n(s.shotDown[PL], 'enemy drone or aircraft', 'enemy drones and aircraft') + ' shot down.');
+  if (game.capturesN[PL]) out.push(n(game.capturesN[PL], 'town', 'towns') + ' taken.');
+  if (s.deliveries[PL]) out.push(n(s.deliveries[PL], 'supply run', 'supply runs') + ' completed by your trucks.');
+  const civ = game.civ;
+  out.push(
+    'The cost: ' +
+      n(s.lost[PL], 'of your units', 'of your units') +
+      ' and ' +
+      n(s.lost[1 - PL], 'enemy unit', 'enemy units') +
+      ' lost; ' +
+      n(civ.lost[0], 'Ukrainian civilian site', 'Ukrainian civilian sites') +
+      ' and ' +
+      n(civ.lost[1], 'Russian one', 'Russian ones') +
+      ' destroyed, ' +
+      n(civ.carsKilled[0] + civ.carsKilled[1], 'civilian vehicle', 'civilian vehicles') +
+      ' hit.'
+  );
+  return out;
+}
+
 export interface ScoreGraph {
   /** SVG polyline points for each side in a 300 x 80 box */
   ua: string;

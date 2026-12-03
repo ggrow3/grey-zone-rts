@@ -21,7 +21,8 @@ export function fighterBlock(g: Game, team: number): string {
   if (team !== UA) return 'Only Ukraine deals with NATO for fighters';
   if (fighterOf(g, team)) return 'Your F-16 is already flying';
   if (!g.hq(team)) return 'No headquarters';
-  if (g.support < TRADE.supportMin) return 'NATO sends a fighter only while support is ' + TRADE.supportMin + '% or more';
+  if (g.support < TRADE.supportMin)
+    return 'NATO sends a fighter only while support is ' + TRADE.supportMin + '% or more';
   if (g.natoCredit < NATO.f16Credit)
     return 'NATO credit ' + Math.floor(g.natoCredit) + ' of the ' + NATO.f16Credit + ' an F-16 needs';
   return '';
@@ -101,6 +102,7 @@ export function getFighter(g: Game, team: number) {
   u.order.amove = true;
   g.notify(team, 'NATO sent an F-16: select it and right-click where it should hunt drones');
   g.addLog(team, 'research', 'Ukraine received an F-16 from NATO');
+  g.stats.f16s[team]++;
 }
 
 /**
@@ -134,7 +136,10 @@ export function fighterTick(g: Game, u: Unit, dt: number): boolean {
   u.jetFuel -= dt;
   if (!u.homing && (u.jetFuel <= 0 || u.missiles <= 0)) {
     u.homing = true;
-    g.notify(u.team, 'The F-16 is ' + (u.missiles <= 0 ? 'out of missiles' : 'low on fuel') + ': back over the border to rearm');
+    g.notify(
+      u.team,
+      'The F-16 is ' + (u.missiles <= 0 ? 'out of missiles' : 'low on fuel') + ': back over the border to rearm'
+    );
   }
   if (u.homing) {
     u.target = null;

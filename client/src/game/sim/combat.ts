@@ -1,7 +1,9 @@
 // Combat: target acquisition, direct and indirect fire, shells in flight, splash damage, the cover and posture
 // modifiers, kills and veterancy, destroyed buildings, and what all of that does to the score and the log.
 import { fighterLost } from './nato';
-import { GRENADE, GARRISON,
+import {
+  GRENADE,
+  GARRISON,
   ACCURACY,
   UA,
   RU,
@@ -350,6 +352,7 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       // a hand grenade: a small blast that ignores cover, hard on armour and walls, and on whoever is too close
       explosionFx(g, p.tx, p.ty, p.splash, false);
       const thrower = p.srcId !== undefined ? g.find(p.srcId) : undefined;
+      g.grenadeBlast = true;
       damageArea(
         g,
         p.tx,
@@ -366,6 +369,7 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
         true,
         true
       );
+      g.grenadeBlast = false;
       return;
     }
     explosionFx(g, p.tx, p.ty, p.splash, true);
@@ -571,6 +575,8 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
     g.stats.score[byTeam] += unitPoints(u.def);
     const ko = g.stats.killsOf[byTeam];
     ko[u.type] = (ko[u.type] || 0) + 1;
+    if (g.grenadeBlast && u.type === 'tank') g.stats.grenadeTanks[byTeam]++;
+    if (by && by.inside && by.team === byTeam) g.stats.garrisonKills[byTeam]++;
     g.addLog(
       byTeam,
       'kill',
@@ -672,7 +678,17 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
   if (!silent) {
     // each kind of unit dies its own way: a squad in a puff of dust, a tank in a cook-off that throws its turret
     const b = blastOf(u.type, u.def.r, !!u.def.air);
-    g.effects.push({ kind: 'boom', x: u.x, y: u.y, r: b.r, t: 0, dur: 0.45 + b.r / 120, src: u.type, death: b.extra, ang: u.angle });
+    g.effects.push({
+      kind: 'boom',
+      x: u.x,
+      y: u.y,
+      r: b.r,
+      t: 0,
+      dur: 0.45 + b.r / 120,
+      src: u.type,
+      death: b.extra,
+      ang: u.angle,
+    });
     if (!u.def.air && b.r >= 12) g.scorches.push({ x: u.x, y: u.y, r: b.r * 0.8 });
   }
 }

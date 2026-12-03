@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { DESKTOP } from '../../target';
+import { settingsOpen, fullscreen, canFullscreen, toggleFullscreen } from '../../game/settings';
 import { computed, ref } from 'vue';
 import { fmtTime } from '../../game/summary';
 import type { Game } from '../../game/sim';
@@ -73,7 +74,8 @@ const mission = computed(() => {
 });
 const hold = computed(() => {
   void props.tick;
-  for (const T of [0, 1]) if (g().holdT[T] > 0) return { team: T, left: Math.max(0, Math.ceil(180 - g().holdT[T])) };
+  for (const T of [0, 1])
+    if (g().holdT[T] > 0) return { team: T, left: Math.max(0, Math.ceil(g().holdToWin - g().holdT[T])) };
   return null;
 });
 
@@ -340,6 +342,19 @@ function gasClass(r: { owner: number }) {
           title="High draws smoke, fire and sparks, lights at night, rain and snow in layers, fog banks, cloud shadows and close-up grain. Low leaves them out for slower machines."
         >
           Graphics: {{ gfx === 'low' ? 'low' : 'high' }}
+        </button>
+        <button
+          type="button"
+          @click="
+            menuOpen = false;
+            settingsOpen = true;
+          "
+          title="Volume of effects, voice and ambience; graphics; colourblind-safe colours; hints; the keys"
+        >
+          Settings
+        </button>
+        <button v-if="canFullscreen" type="button" @click="toggleFullscreen">
+          {{ fullscreen ? 'Leave full screen' : 'Full screen' }}
         </button>
         <button type="button" class="danger" @click="emit('leave')">Leave the game</button>
       </div>

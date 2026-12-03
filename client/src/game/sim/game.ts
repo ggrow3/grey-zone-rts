@@ -10,7 +10,8 @@
 //   * no Math.sin/cos/atan2/hypot: use dsin/dcos/datan2/hyp from dmath.ts
 //   * nothing may branch on which side the local player is; the sim does not know
 //   * cosmetics (barks, callsigns) use plain counters so they never touch the RNG
-import { GARRISON,
+import {
+  GARRISON,
   WOODS,
   ACCURACY,
   HEIGHT,
@@ -42,6 +43,7 @@ import { GARRISON,
   FOOD,
   SNOW,
   MUD,
+  QUICK,
 } from '../data';
 import type { UnitDef, TargetClass, BarkKind } from '../data';
 import { W, H_LAND } from '../map';
@@ -82,7 +84,7 @@ import type {
   Bridge,
 } from '../types';
 import { updateBot } from '../bot';
-import { DAY_CYCLE, NIGHT_FROM } from './constants';
+import { DAY_CYCLE, NIGHT_FROM, HOLD_TO_WIN } from './constants';
 import { IDLE } from './orders';
 import { applyCommand } from './commands';
 import { updatePois } from './sharing';
@@ -278,6 +280,10 @@ export class Game {
     structsKilled: [0, 0],
     trucksKilled: [0, 0],
     vets: [0, 0],
+    /** enemy tanks destroyed by hand grenades, F-16s NATO delivered, enemy units killed by squads inside buildings */
+    grenadeTanks: [0, 0],
+    f16s: [0, 0],
+    garrisonKills: [0, 0],
     killsOf: [{}, {}] as [Record<string, number>, Record<string, number>],
     kabs: [0, 0],
     intercepted: [0, 0],
@@ -305,8 +311,12 @@ export class Game {
   lastMission = ['', ''];
   /** towns captured per side (missions) */
   capturesN = [0, 0];
-  /** seconds each team has held every town (victory at HOLD_TO_WIN) */
+  /** seconds each team has held every town (victory at holdToWin) */
   holdT = [0, 0];
+  /** how long holding every town takes to win: HOLD_TO_WIN, or QUICK.holdToWin in a short battle */
+  holdToWin = HOLD_TO_WIN;
+  /** true only while a hand grenade's blast is being applied, so the kills it makes can be counted */
+  grenadeBlast = false;
   holdWarned = [0, 0];
   /** score sampled every ten seconds, for the end-screen graph */
   history: { t: number; score: [number, number] }[] = [];
@@ -374,6 +384,10 @@ export class Game {
       this.funds[RU] += 400;
       const b = this.bots[RU];
       if (b) b.attackT = 40;
+    } else if (opts.start === 'quick') {
+      this.funds[UA] += QUICK.funds;
+      this.funds[RU] += QUICK.funds;
+      this.holdToWin = QUICK.holdToWin;
     }
     if (opts.scenario) {
       opts.scenario(this);

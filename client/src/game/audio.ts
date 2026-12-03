@@ -7,10 +7,15 @@
 // fired (the effect's `src`); shells whistle as they come down in view; drones, jets and moving armour hum, buzz and
 // rumble while they are on screen, pitched up as they come closer and down as they go (Doppler); and under it all
 // lies wind, distant artillery, birds by day and crickets at night.
+//
+// Three channels, each with its own volume in the Settings panel: effects (everything the battle makes, into
+// `master`), ambience (wind, rain, far-off guns, birds and crickets, into `amb`) and voice (barks and briefings,
+// spoken by the browser). The reverb has its own return, and each sound's send to it is scaled by its channel.
 import { BARKS_TTS } from './data';
 import type { Game } from './sim';
 import type { Effect, Projectile, Unit } from './types';
 import type { View } from './render';
+import { settings } from './settings';
 
 const KEY = 'gz.audio';
 const COOLDOWN_MS: Record<string, number> = {
@@ -93,7 +98,12 @@ export class AudioDirector {
   sfx = true;
   voice = true;
   private ctx: AudioContext | null = null;
+  /** the effects channel */
   private master: GainNode | null = null;
+  /** the ambience channel */
+  private amb: GainNode | null = null;
+  private fxVol = -1;
+  private ambVol = -1;
   private bus: DynamicsCompressorNode | null = null;
   private verb: GainNode | null = null;
   private noise: AudioBuffer | null = null;
@@ -168,8 +178,14 @@ export class AudioDirector {
       this.bus.release.value = 0.25;
       this.bus.connect(c.destination);
       this.master = c.createGain();
-      this.master.gain.value = 0.55;
+      this.master.gain.value = 0.55 * settings.volume.effects;
       this.master.connect(this.bus);
+      this.amb = c.createGain();
+      this.amb.gain.value = 0.55 * settings.volume.ambience;
+      this.amb.connect(this.bus);
+      const verbOut = c.createGain();
+      verbOut.gain.value = 0.55;
+      verbOut.connect(this.bus);
       // the outdoor reverb: a stereo tail of decaying noise, darker as it fades
       const conv = c.createConvolver();
       const len = Math.floor(c.sampleRate * 2.6),
@@ -189,7 +205,7 @@ export class AudioDirector {
       this.verb = c.createGain();
       this.verb.gain.value = 0.9;
       this.verb.connect(conv);
-      conv.connect(this.master);
+      conv.connect(verbOut);
       const nlen = c.sampleRate * 2;
       this.noise = c.createBuffer(1, nlen, c.sampleRate);
       const d = this.noise.getChannelData(0);
@@ -212,6 +228,7 @@ export class AudioDirector {
       this.lastAdvance = now;
     }
     const running = now - this.lastAdvance < 500;
+    this.applyVolumes();
     let budget = 12,
       biggestBoom: Effect | null = null;
     for (const e of g.effects) {
@@ -274,6 +291,18 @@ export class AudioDirector {
     }
   }
 
+  /** follow the Settings panel's sliders, smoothly */
+  private applyVolumes() {
+    if (!this.ctx || !this.master || !this.amb) return;
+    const fx = settings.volume.effects,
+      amb = settings.volume.ambience,
+      t = this.ctx.currentTime;
+    if (fx !== this.fxVol) this.master.gain.setTargetAtTime(0.55 * fx, t, 0.05);
+    if (amb !== this.ambVol) this.amb.gain.setTargetAtTime(0.55 * amb, t, 0.05);
+    this.fxVol = fx;
+    this.ambVol = amb;
+  }
+
   /** where a sound at (x, y) sits for a listener at the middle of the view */
   private place(x: number, y: number, cx: number, cy: number, viewR: number): Place {
     const d = Math.hypot(x - cx, y - cy),
@@ -286,8 +315,8 @@ export class AudioDirector {
     };
   }
 
-  /** an output for one sound: a distance low-pass, then the panner, to the mix and to the reverb */
-  private out(p: Place, wet: number): AudioNode {
+  /** an output for one sound: a distance low-pass, then the panner, to its channel and to the reverb */
+  private out(p: Place, wet: number, channel: 'fx' | 'amb' = 'fx'): AudioNode {
     const c = this.ctx!;
     const lp = c.createBiquadFilter();
     lp.type = 'lowpass';
@@ -295,10 +324,11 @@ export class AudioDirector {
     const pan = c.createStereoPanner();
     pan.pan.value = p.pan;
     lp.connect(pan);
-    pan.connect(this.master!);
+    pan.connect(channel === 'amb' ? this.amb! : this.master!);
     const send = c.createGain();
     // farther sounds are more echo than sound
-    send.gain.value = wet * (0.6 + (1 - p.gain) * 0.8);
+    send.gain.value =
+      wet * (0.6 + (1 - p.gain) * 0.8) * (channel === 'amb' ? settings.volume.ambience : settings.volume.effects);
     pan.connect(send);
     send.connect(this.verb!);
     return lp;
@@ -329,7 +359,13 @@ export class AudioDirector {
         if (e.death === 'dust' || e.r === 0) break;
         this.explosion(e.r || 20, p, t);
         // what burns on after a vehicle dies: its ammunition going off in a ragged crackle
-        if (e.death === 'cookoff' || e.death === 'tank' || e.death === 'shells' || e.death === 'missiles' || e.death === 'rockets')
+        if (
+          e.death === 'cookoff' ||
+          e.death === 'tank' ||
+          e.death === 'shells' ||
+          e.death === 'missiles' ||
+          e.death === 'rockets'
+        )
           this.cookoff(p, t, e.death === 'tank' || e.death === 'rockets' ? 9 : 5);
         break;
       case 'caught':
@@ -602,7 +638,7 @@ export class AudioDirector {
       gn.gain.value = 0;
       src.connect(f);
       f.connect(gn);
-      gn.connect(this.master!);
+      gn.connect(this.amb!);
       src.start();
       // gusts: a slow swell
       const lfo = c.createOscillator();
@@ -620,7 +656,7 @@ export class AudioDirector {
       // the war going on beyond the map: a dull thud with a long echo, from one side or the other
       this.nextRumble = now + 6000 + Math.random() * 12000;
       const p: Place = { pan: Math.random() * 1.6 - 0.8, gain: 0.25, cutoff: 260, delay: 0 };
-      const o = this.out(p, 1.6);
+      const o = this.out(p, 1.6, 'amb');
       this.noiseHit(o, 1.4, 300, 'lowpass', 0.22, t, 60);
       this.thump(o, 45, 26, 1.1, 0.25, t);
     }
@@ -628,7 +664,7 @@ export class AudioDirector {
     if (!night && g.weather.kind === 'clear' && quiet && now > this.nextBird) {
       this.nextBird = now + 4000 + Math.random() * 7000;
       const p: Place = { pan: Math.random() * 1.4 - 0.7, gain: 0.5, cutoff: 12000, delay: 0 };
-      const o = this.out(p, 0.3),
+      const o = this.out(p, 0.3, 'amb'),
         f0 = 2800 + Math.random() * 1400,
         n = 2 + Math.floor(Math.random() * 3);
       for (let i = 0; i < n; i++) this.chirp(o, f0 * (1 + (Math.random() - 0.5) * 0.15), t + i * 0.13, 0.03);
@@ -636,7 +672,7 @@ export class AudioDirector {
     if (night && quiet && now > this.nextCricket) {
       this.nextCricket = now + 700 + Math.random() * 500;
       const p: Place = { pan: Math.random() * 1.2 - 0.6, gain: 0.3, cutoff: 9000, delay: 0 };
-      const o = this.out(p, 0.2);
+      const o = this.out(p, 0.2, 'amb');
       for (let i = 0; i < 3; i++) this.tone(o, 4400, 0.025, 0.012, t + i * 0.045, 'sine');
     }
   }
@@ -711,7 +747,7 @@ export class AudioDirector {
       gn.gain.value = 0;
       src.connect(f);
       f.connect(gn);
-      gn.connect(this.master!);
+      gn.connect(this.amb!);
       src.start();
       this.rain = { src, gain: gn };
     }
@@ -846,14 +882,16 @@ export class AudioDirector {
   /** the click and hiss of a radio keyed on or off, before and after a voice */
   private squelch() {
     if (!this.ctx || !this.sfx) return;
-    const t = this.ctx.currentTime;
-    this.noiseHit(this.master!, 0.09, 2600, 'bandpass', 0.07, t);
-    this.tone(this.master!, 1150, 0.02, 0.05, t, 'square');
+    const t = this.ctx.currentTime,
+      v = settings.volume.voice;
+    if (v <= 0) return;
+    this.noiseHit(this.master!, 0.09, 2600, 'bandpass', 0.07 * v, t);
+    this.tone(this.master!, 1150, 0.02, 0.05 * v, t, 'square');
   }
 
   // ---- speech
   private onBark(e: Effect, g: Game, v: View) {
-    if (!this.voice || !('speechSynthesis' in window)) return;
+    if (!this.voice || settings.volume.voice <= 0 || !('speechSynthesis' in window)) return;
     const own = e.team === v.team;
     if (!own && !g.inVision(v.team, e.x, e.y)) return;
     const kind = e.sub || 'ack';
@@ -872,7 +910,7 @@ export class AudioDirector {
       u.lang = voice ? voice.lang : 'en-US';
       u.rate = 1.05;
       u.pitch = team === 0 ? 1.0 : 0.85;
-      u.volume = 0.9;
+      u.volume = 0.9 * settings.volume.voice;
       // over the radio: keyed on, and off again when the line ends
       this.squelch();
       u.onend = () => this.squelch();
@@ -900,14 +938,14 @@ export class AudioDirector {
   narrate(text: string) {
     this.narrating = false;
     this.narrateSpoke = false;
-    if (!this.voice || !('speechSynthesis' in window)) return;
+    if (!this.voice || settings.volume.voice <= 0 || !('speechSynthesis' in window)) return;
     try {
       const synth = window.speechSynthesis;
       synth.cancel();
       const u = new SpeechSynthesisUtterance(text);
       u.rate = 1.0;
       u.pitch = 0.95;
-      u.volume = 0.9;
+      u.volume = 0.9 * settings.volume.voice;
       u.onstart = () => {
         this.narrating = true;
         this.narrateSpoke = true;

@@ -36,3 +36,4 @@ All are run by `npm run spec:check` in `client/`.
 ## Notes
 
 - A step in the logic is one second of game time.
+- A short battle (the Quick battle, GZ-42-R3) ends after 90 seconds in place of 180, with warnings at 60 and 10.
