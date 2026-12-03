@@ -4,9 +4,10 @@ import { UPGRADES, TECH_BRANCHES, upgLabel } from '../../game/data';
 
 const props = defineProps<{ ctl: Controller; tick: number }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
+// in the Front mode only the research the side's drafted cards unlock is listed
 const nodes = (br: string) =>
   Object.entries(UPGRADES)
-    .filter(([, u]) => u.branch === br)
+    .filter(([k, u]) => u.branch === br && props.ctl.game.allowed(props.ctl.team, 'upg:' + k))
     .sort((a, b) => a[1].tier - b[1].tier);
 const state = (key: string) => {
   void props.tick;
@@ -24,7 +25,7 @@ const state = (key: string) => {
       ><button type="button" @click="emit('close')">Close (T)</button>
     </div>
     <div id="techGrid">
-      <div class="branch" v-for="br in TECH_BRANCHES" :key="br">
+      <div class="branch" v-for="br in TECH_BRANCHES.filter(b => nodes(b).length)" :key="br">
         <h4>{{ br }}</h4>
         <template v-for="([key, u], i) in nodes(br)" :key="key">
           <div v-if="i" class="link" />

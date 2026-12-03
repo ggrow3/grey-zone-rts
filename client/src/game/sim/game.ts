@@ -95,6 +95,8 @@ import { updateWeather } from './weather';
 import { computeVision, updateKillZone, updateKnown } from './vision';
 import { powerReach, updatePower, updateSupply } from './economy';
 import { updateHold, updateMissions } from './goals';
+import { initFront, updateFront, hashFront, frontAllows } from './front';
+import type { FrontState } from './front';
 import { updateFood } from './food';
 import { updateSnow } from './snow';
 import { updateMud } from './mud';
@@ -341,12 +343,17 @@ export class Game {
   poiN = 0;
   /** ids registered by a level scenario so objectives can find what it placed */
   tags: Record<string, number> = {};
+  /** the Front mode's cards, draft and supply line (sim/front.ts); null in every other game */
+  front: FrontState | null = null;
+  /** the seed the game was made with (the Front draft takes its own dice from it) */
+  seed = 0;
   private callsignN = [0, 0];
   private barkN = 0;
   private lastBark: Record<string, number> = {};
 
   constructor(opts: GameOptions) {
     this.rng = new Rng(opts.seed);
+    this.seed = opts.seed;
     this.map = mapById(opts.map);
     this.terrain = getTerrain(this.map);
     this.bridges = makeBridges(this);
@@ -374,7 +381,7 @@ export class Game {
       this.funds[RU] += 400;
       const b = this.bots[RU];
       if (b) b.attackT = 40;
-    }
+    } else if (opts.start === 'front') initFront(this);
     if (opts.scenario) {
       opts.scenario(this);
       computeVision(this);
@@ -409,7 +416,8 @@ export class Game {
     this.funds[UA] += this.income(UA) * dt;
     this.funds[RU] += this.income(RU) * dt;
     for (const T of [UA, RU]) {
-      const towns = this.depots.filter(d => d.owner === T).length;
+      // a town cut off from its headquarters (Front mode) sends no one
+      const towns = this.depots.filter(d => d.owner === T && !d.cut).length;
       this.people[T].total = Math.min(
         200,
         this.people[T].total +
@@ -465,6 +473,7 @@ export class Game {
     for (const e of this.effects) e.t += dt;
     updateAmmo(this, dt);
     updateHold(this, dt);
+    if (this.front) updateFront(this, dt);
     if (this.waveT > 0) this.waveT -= dt;
     for (const T of [UA, RU]) if (this.kabT[T] > 0) this.kabT[T] -= dt;
     if (this.missileT > 0) this.missileT -= dt;
@@ -551,6 +560,7 @@ export class Game {
     }
     mix(this.wrecks.length);
     for (const b of this.bridges) if (b.down) mix(b.id + 1);
+    hashFront(this, mix);
     return (h >>> 0).toString(16);
   }
 
@@ -820,12 +830,16 @@ export class Game {
   expectedIncome(team: number): number {
     return (
       this.income(team) +
-      this.depots.filter(d => d.owner === team).reduce((a, d) => a + this.townRate(d), 0) * this.teamMul(team)
+      this.depots.filter(d => d.owner === team && !d.cut).reduce((a, d) => a + this.townRate(d), 0) * this.teamMul(team)
     );
   }
   upgAvailable(team: number, key: string): boolean {
     const u = UPGRADES[key];
-    return !this.upgrades[team][key] && (!u.requires || !!this.upgrades[team][u.requires]);
+    return (
+      !this.upgrades[team][key] &&
+      (!u.requires || !!this.upgrades[team][u.requires]) &&
+      (!this.front || frontAllows(this, team, 'upg:' + key))
+    );
   }
   logiMul(team: number): number {
     return this.upgrades[team].logistics ? 1.5 : 1;
@@ -851,6 +865,10 @@ export class Game {
     for (const st of this.structs)
       if (st.team === team && !st.dead && st.queue) for (const q of st.queue) if (q === type) n++;
     return n;
+  }
+  /** may `team` build, research or call this? Always in a classic game; in the Front mode, what its cards allow */
+  allowed(team: number, key: string): boolean {
+    return !this.front || frontAllows(this, team, key);
   }
   hq(team: number): Struct | undefined {
     return this.structs.find(s => s.team === team && s.type === 'hq' && !s.dead);

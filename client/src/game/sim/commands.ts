@@ -4,6 +4,7 @@
 // through Game.apply, in the same order on every client, so a handler may use the RNG freely.
 // To add a command: add its shape to the `Command` union in types.ts, a handler here, and a case in
 // the switch in applyCommand.
+import { draftCard, frontAllows, lockedNotice, revealAct } from './front';
 import { sendDrones, suppliesToNato, getFighter } from './nato';
 import { canHold, canEnter, capacity, occupants, leaveBuilding } from './garrison';
 import {
@@ -50,8 +51,40 @@ import { formationOffsets, rotOff, leashPoint, formationMove, formSwarm, swarmSt
 /** the command of one kind, for the handlers' signatures */
 type Cmd<K extends Command['kind']> = Extract<Command, { kind: K }>;
 
+/** what a command asks the Front mode's cards for (sim/front.ts), or null when it needs no card */
+function gateKey(cmd: Command): string | null {
+  switch (cmd.kind) {
+    case 'enqueue':
+      return 'unit:' + cmd.type;
+    case 'place':
+      return 'struct:' + cmd.type;
+    case 'upgrade':
+    case 'buyTech':
+      return 'upg:' + cmd.key;
+    case 'kab':
+    case 'deep':
+    case 'iskander':
+    case 'wave':
+      return 'act:' + cmd.kind;
+    case 'nato':
+      return 'act:nato';
+  }
+  return null;
+}
+
 export function applyCommand(g: Game, team: number, cmd: Command) {
   if (g.gameOver) return;
+  if (!g.front) return runCommand(g, team, cmd);
+  if (cmd.kind === 'draft') return draftCard(g, team, cmd.card);
+  const key = gateKey(cmd);
+  if (key && !frontAllows(g, team, key)) return g.notify(team, lockedNotice(team, key));
+  const before = g.funds[team];
+  runCommand(g, team, cmd);
+  // a strike or call that went out gives away the card behind it
+  if (key && key.startsWith('act:') && g.funds[team] < before) revealAct(g, team, key.slice(4));
+}
+
+function runCommand(g: Game, team: number, cmd: Command) {
   switch (cmd.kind) {
     case 'move':
       return moveUnits(g, team, cmd);
@@ -141,6 +174,8 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return clearPoi(g, team, cmd.id);
     case 'poiTake':
       return takePoi(g, team, cmd);
+    case 'draft':
+      return;
   }
 }
 

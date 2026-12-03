@@ -55,7 +55,7 @@ export function updateFood(g: Game, dt: number) {
     // else on the stores of a held town the trucks have stocked
     if (need > 0)
       for (const d of g.depots) {
-        if (d.owner !== u.team || !d.food || dist(u, d) > d.r + FOOD.townRange) continue;
+        if (d.owner !== u.team || !d.food || d.cut || dist(u, d) > d.r + FOOD.townRange) continue;
         const take = Math.min(need, d.food);
         d.food -= take;
         u.rations += take;

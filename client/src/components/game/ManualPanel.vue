@@ -524,6 +524,30 @@ const CONTROLS: [string, string][] = [
           lightning flash still shows). Adding <code>?gpu=0</code> to the address turns the card off. F9 shows which
           one is drawing and how long each frame takes.
         </p>
+        <h4>The Front mode</h4>
+        <p>
+          The Front start (the default on the home page) begins lean: a headquarters, barracks, drone works, armour
+          plant, two radars, seven rifle squads and an IFV. You can build rifles, FPVs, Mavics and IFVs and the core
+          buildings, and nothing else, until you draft.
+        </p>
+        <p>
+          <b>Doctrine draft.</b> At 0:00, 4:00, 9:00 and 15:00 a strip of three cards opens at the top. Pick one; the
+          battle never pauses, and after 30 seconds your staff picks the best for you. Each card unlocks units,
+          buildings, research or strikes (Armour fist: tanks and cages; Guns: an artillery depot, howitzers, rocket
+          launchers and smoke; Air defence; Electronic warfare; Fiber optics; Night raiders; Engineers; Heavy drones;
+          NATO aid and the Robot line for Ukraine; the Strike campaign and Storm assault for Russia). Every card is
+          strong against some cards and weak against others: the card says which. The enemy's cards stay face down
+          until you see what they give (a tank, a depot, a Geran wave), and a card that counters one you know is
+          marked green. Taking a town you have never held opens your next draft at once, though never sooner than two
+          minutes after the last.
+        </p>
+        <p>
+          <b>Supply chain.</b> A town pays and is resupplied only while a road joins it to your headquarters without
+          passing a town the enemy holds, the enemy headquarters or a bridge that is down. A town cut off is greyed
+          with CUT OFF under its name: its warehouse stops filling, no trucks go to it, squads cannot eat from its
+          stores, and it adds nothing to your people. It still counts toward holding every town. Hold Tab for the
+          strategy view: each side's ground, the glowing front line, and your supply links, dashed where they are cut.
+        </p>
         <h4>Cutscenes</h4>
         <p>
           A battle opens above the clouds: the camera sinks through them to the front, follows the briefing from point

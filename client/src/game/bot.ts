@@ -27,6 +27,7 @@ export const BOT_TRADE = {
   natoAbove: 650,
 };
 import { spawnShaheds } from './sim/strikes';
+import { cutsIfTaken } from './sim/supplyline';
 import type { Bot, BotTraits, Unit, Pt } from './types';
 
 export function makeBot(team: number, staging: Pt): Bot {
@@ -303,7 +304,8 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
     bot.shahedT -= dt;
     if (bot.shahedT <= 0) {
       bot.shahedT = g.noGerans ? 20 : Math.max(55, 125 - t / 25) * (g.isNight() ? 0.6 : 1);
-      if (!g.noGerans && g.weather.kind !== 'fog') spawnShaheds(g);
+      // in the Front mode the free waves come only with the Strike campaign card
+      if (!g.noGerans && g.weather.kind !== 'fog' && g.allowed(RU, 'act:wave')) spawnShaheds(g);
     }
   }
   if (bot.warnT > 0) {
@@ -774,7 +776,7 @@ function botSpend(g: Game, bot: Bot) {
   )
     .map(([k, w]) => [k, w * (DOCTRINE[bot.traits?.doctrine ?? 'air'][k] ?? 1)] as [string, number])
     .map(([k, w]) => [k, w * (bot.traits?.taste[k] ?? 1)] as [string, number])
-    .filter(x => x[1] > 0);
+    .filter(x => x[1] > 0 && g.allowed(T, 'unit:' + x[0]));
   if (!table.length) return;
   if (!bot.pending) bot.pending = weightedPick(g, table);
   for (let guard = 0; guard < 4 && bot.pending; guard++) {
@@ -816,7 +818,11 @@ function botLaunch(g: Game, bot: Bot, group: Unit[]) {
       (d.kind === 'wheat' || d.kind === 'gas')
         ? 0
         : 1;
-    contested.sort((a, b) => want(a) - want(b) || dist(a, bot.staging) - dist(b, bot.staging));
+    // in the Front mode a town whose capture would cut enemy towns off from their headquarters counts as nearer
+    const choke = (d: (typeof contested)[number]) => (g.front ? cutsIfTaken(g, T, d) * 500 : 0);
+    contested.sort(
+      (a, b) => want(a) - want(b) || dist(a, bot.staging) - choke(a) - (dist(b, bot.staging) - choke(b))
+    );
     // usually the nearest, sometimes one of the next two: the same commander does not always go the same way
     const tr = bot.traits!;
     const i = g.rng.next() < tr.focus ? 0 : Math.min(contested.length - 1, 1 + Math.floor(g.rng.next() * 2));

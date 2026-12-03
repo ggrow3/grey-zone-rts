@@ -415,6 +415,9 @@ uniform float u_rays;        // light shafts' strength
 uniform float u_flash;       // lightning, 0 to 1
 uniform float u_wet;
 uniform float u_rainNow;
+uniform vec4 u_terr[16];     // Front mode: held towns and headquarters, world x, y, side (0 or 1), weight
+uniform int u_nTerr;
+uniform float u_front;       // how strongly the territory and the front line show, 0 to 1
 
 vec3 rainLayer(vec2 sp, float cw, float ch, float speed, float len, float dens, float a) {
   vec2 q = vec2(sp.x + sp.y * 0.22, sp.y - u_time * speed);
@@ -515,6 +518,25 @@ void main() {
   if (u_rays > 0.001) {
     float r = texture(u_raysTex, uv).r;
     col = col * (1.0 - 0.1 * u_rays) + u_sunCol * r * u_rays * 0.2;
+  }
+
+  // the front (Front mode): each side's ground tinted by its held towns, a glowing line where they meet
+  if (u_front > 0.001 && u_nTerr > 0 && wp.y < u_world.z) {
+    float ua = 0.0, ru = 0.0;
+    for (int i = 0; i < 16; i++) {
+      if (i >= u_nTerr) break;
+      vec4 t = u_terr[i];
+      vec2 dv = wp - t.xy;
+      float inf = t.w / (dot(dv, dv) + 9.0e4);
+      if (t.z < 0.5) ua += inf; else ru += inf;
+    }
+    float side = (ua - ru) / (ua + ru + 1e-9);
+    vec3 tc = side > 0.0 ? vec3(0.23, 0.53, 1.0) : vec3(0.85, 0.12, 0.16);
+    col = mix(col, tc, abs(side) * smoothstep(0.0, 0.6, abs(side)) * 0.32 * u_front);
+    float px = max(fwidth(side), 1e-4);
+    float line = 1.0 - smoothstep(px * 1.2, px * 4.5, abs(side));
+    float pulse = 0.85 + 0.15 * sin(u_time * 2.2 + (wp.x + wp.y) * 0.01);
+    col += vec3(1.0, 0.86, 0.45) * line * pulse * (0.35 + 0.65 * u_front) * u_front;
   }
 
   // fog of war over the land: cold and grey where nobody looks, its edge drifting like haze

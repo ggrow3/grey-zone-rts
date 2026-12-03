@@ -202,10 +202,14 @@ function gasClass(r: { owner: number }) {
                 ' in the warehouse, filling at ' +
                 game.townRate(d).toFixed(1) +
                 ' a second'
-              : ': unheld')
+              : ': unheld') +
+            (d.cut ? '. Cut off: no road to its headquarters, so it pays nothing and gets no trucks' : '')
           "
-          :class="d.owner === UA ? 'ua' : d.owner === RU ? 'ru' : ''"
+          :class="[d.owner === UA ? 'ua' : d.owner === RU ? 'ru' : '', { cut: d.cut }]"
       /></span>
+      <span v-if="game.depots.some(d => d.owner === team && d.cut)" class="val small warn"
+        >({{ game.depots.filter(d => d.owner === team && d.cut).length }} cut off)</span
+      >
     </div>
     <div class="stat">
       <span class="lbl">Gas</span

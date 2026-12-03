@@ -7,3 +7,4 @@ export * from './modes';
 export * from './rules';
 export * from './barks';
 export * from './text';
+export * from './front';

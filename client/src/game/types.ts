@@ -226,6 +226,8 @@ export interface Site {
   /** seconds the present owner has held it unbroken, and seconds until its next cash truck */
   heldT: number;
   cashT: number;
+  /** Front mode: a held town with no road to its headquarters (sim/supplyline.ts); never set in a classic game */
+  cut?: boolean;
 }
 
 /** one of the map's road or rail bridges, as it stands in this game */
@@ -531,6 +533,7 @@ export type Command =
   | { kind: 'licence'; key: string }
   | { kind: 'buyTech'; key: string }
   | { kind: 'wave' }
+  | { kind: 'draft'; card: string }
   | { kind: 'ops'; ids: number[]; delta: 1 | -1 }
   | { kind: 'kab'; x: number; y: number }
   | { kind: 'deep' }
