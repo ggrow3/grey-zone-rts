@@ -57,7 +57,7 @@ import { Director, CINEMA } from '../src/game/cinema/director';
 import { descent, settle } from '../src/game/cinema/intros';
 import { Moments } from '../src/game/cinema/moments';
 import { CARDS, DRAFT, cardsFor } from '../src/game/data';
-import { scoreCard } from '../src/game/sim/front';
+import { scoreCard, lockedNotice } from '../src/game/sim/front';
 import { Calm } from '../src/game/render/calm';
 import { Life, LIFE, villages, villageQuiet, windowLit, birdsMayCross } from '../src/game/render/life';
 import type { Herd } from '../src/game/render/life';
@@ -1566,6 +1566,8 @@ check(
     g.funds[UA] = 5000;
     const gas = g.resources.find(r => r.kind === 'gas' && r.owner !== UA)!;
     const wheat = g.resources.find(r => r.kind === 'wheat')!;
+    // nobody contesting the site: the Russian squads at the start stand near it and would take it back
+    for (const u of g.units) if (u.team === RU && !u.def.air && dist(u, gas) < 500) u.dead = true;
     const why = (type: string, x: number, y: number) => g.placementError(UA, type, x, y) || 'allowed';
     const spot = [0, 1, 2, 3].map(i => ({
       x: gas.x + [0, 1, -1, 0][i] * (gas.r + 20),
@@ -5017,6 +5019,69 @@ check('GZ-47-R7, GZ-47-R8', 'the same game and clock give the same life, and the
   expect(JSON.stringify(a.l.shown()) === JSON.stringify(b.l.shown()), 'two looks at the same game differ');
   expect(g.hash() === before, 'the life changed the game');
   return a.l.shown().length + ' herds after 200 s';
+});
+
+// ================================================================== GZ-48: a bigger opening army
+console.log('GZ-48 a bigger opening army');
+
+/** what a side opened with: squads inside its headquarters and barracks, IFVs, rocket launchers, drones */
+function opening(g: Game, T: number) {
+  const hq = g.hq(T)!,
+    barracks = g.structs.find(s => s.team === T && s.type === 'barracks')!,
+    mine = g.units.filter(u => u.team === T && !u.dead);
+  return {
+    inHq: mine.filter(u => u.inside === hq).length,
+    inBarracks: mine.filter(u => u.inside === barracks).length,
+    ifvs: mine.filter(u => u.type === 'ifv').length,
+    mlrs: mine.filter(u => u.type === 'mlrs'),
+    drones: mine.filter(u => u.def.air).length,
+    squads: mine.filter(u => u.def.troop).length,
+    hq,
+  };
+}
+
+check('GZ-48-R1, GZ-48-R3', 'a skirmish opens with garrisons, two IFVs and a rocket launcher by the headquarters, and no drones', () => {
+  const out: string[] = [];
+  for (const start of ['standard', 'front']) {
+    const g = quiet({ start });
+    for (const T of [UA, RU]) {
+      const o = opening(g, T);
+      expect(o.inHq === 2 && o.inBarracks === 1, start + ': ' + o.inHq + ' squads in the headquarters, ' + o.inBarracks + ' in the barracks');
+      expect(o.ifvs === 2, start + ': ' + o.ifvs + ' IFVs');
+      expect(o.mlrs.length === 1, start + ': ' + o.mlrs.length + ' rocket launchers');
+      expect(dist(o.mlrs[0], o.hq) < 140, start + ': the rocket launcher is ' + Math.round(dist(o.mlrs[0], o.hq)) + ' from the headquarters');
+      expect(o.drones === 0, start + ': ' + o.drones + ' drones at the start');
+    }
+    out.push(start + ' ' + opening(g, UA).squads + ' Ukrainian squads');
+  }
+  return out.join(', ');
+});
+
+check('GZ-48-R2, GZ-48-R5', 'free people match the plain opening, and a teaching level keeps the plain opening', () => {
+  const big = quiet(),
+    plain = quiet({ scenario: () => {} });
+  for (const T of [UA, RU]) {
+    expect(big.freePeople(T) === plain.freePeople(T), 'free people ' + big.freePeople(T) + ' against ' + plain.freePeople(T));
+    const o = opening(plain, T);
+    expect(o.inHq === 0 && o.inBarracks === 0 && o.mlrs.length === 0 && o.ifvs === 1, 'a level opened with the bigger army');
+  }
+  return 'free ' + big.freePeople(UA) + ' and ' + big.freePeople(RU);
+});
+
+check('GZ-48-R4', 'the starting garrisons stay inside until they are ordered out', () => {
+  const g = quiet();
+  run(g, 10);
+  for (const T of [UA, RU]) {
+    const o = opening(g, T);
+    expect(o.inHq === 2 && o.inBarracks === 1, 'after ten seconds ' + o.inHq + ' and ' + o.inBarracks + ' inside');
+  }
+});
+
+check('GZ-48-R6', 'in the Front mode the starting rocket launcher stands, and more still need the Guns card', () => {
+  const g = frontGame();
+  expect(opening(g, UA).mlrs.length === 1, 'no rocket launcher at the Front start');
+  expect(!g.allowed(UA, 'unit:mlrs'), 'rocket launchers allowed without Guns');
+  expect(lockedNotice(UA, 'unit:mlrs').includes('Guns'), 'the notice: ' + lockedNotice(UA, 'unit:mlrs'));
 });
 
 // ---------------------------------------------------------------- the result

@@ -290,6 +290,13 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           guidance lets interceptors hit other drones as well as guns do. From fifteen minutes in, a jet Geran-5 leads
           each wave.
         </p>
+        <h4>The opening</h4>
+        <p>
+          Every skirmish and online match opens with an army on the ground and no drones: rifle squads out front, two
+          squads already inside the headquarters and one in the barracks (select a building and empty it to bring them
+          out), two IFVs, and a rocket launcher parked by the headquarters, where it rearms. Drones come from the drone
+          works. The teaching levels set their own forces.
+        </p>
         <h4>Scouting, smoke and what you remember</h4>
         <p>
           In a skirmish or an online match you know where the enemy headquarters is and nothing else: an enemy building
@@ -438,8 +445,9 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
         <h4>The Front mode</h4>
         <p>
           The Front start (the default on the home page) begins lean: a headquarters, barracks, drone works, armour
-          plant, two radars, seven rifle squads and an IFV. You can build rifles, FPVs, Mavics and IFVs and the core
-          buildings, and nothing else, until you draft.
+          plant, two radars, twelve rifle squads (three of them inside the headquarters and barracks), two IFVs and a
+          rocket launcher. You can build rifles, FPVs, Mavics and IFVs and the core buildings, and nothing else,
+          until you draft.
         </p>
         <p>
           <b>Doctrine draft.</b> At 0:00, 4:00, 9:00 and 15:00 a strip of three cards opens at the top. Pick one; the

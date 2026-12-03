@@ -13,9 +13,11 @@ The Front start is a new way to play a skirmish. It is simple at the start and d
 
 - **A lean start.** Each side begins with:
   - a headquarters, a barracks, a drone works, an armour plant and two radars;
-  - seven rifle squads and an infantry fighting vehicle.
+  - twelve rifle squads (three of them inside the headquarters and barracks), two infantry fighting vehicles and a
+    rocket launcher, the bigger opening every skirmish has (GZ-48).
 
-  It can build rifles, FPVs, Mavics and IFVs and the core buildings. That is all a new player has to learn.
+  It can build rifles, FPVs, Mavics and IFVs and the core buildings. That is all a new player has to learn. The
+  rocket launcher it starts with is its only one until it drafts Guns.
 - **Doctrine cards.** Four times a battle, at 0:00, 4:00, 9:00 and 15:00, a side is offered three cards and picks one.
   - A card unlocks units, buildings, research and strikes, such as "Armour fist: tanks and cages".
   - Each card is strong against some cards and weak against others, like rock, paper and scissors with twelve
@@ -36,7 +38,7 @@ the enemy has done, so that the battle is easy to begin and deep to master.
 
 ## Requirements (EARS)
 
-- **GZ-43-R1** (Optional feature) Where the battle uses the Front start, the game shall start each side with its headquarters, barracks, drone works, armour plant, two radars, rifle squads and an infantry fighting vehicle, and no artillery depot or air defence.
+- **GZ-43-R1** (Optional feature) Where the battle uses the Front start, the game shall start each side with its headquarters, barracks, drone works, armour plant, two radars, the rifle squads, infantry fighting vehicles and rocket launcher of the skirmish opening (GZ-48), and no artillery depot or air defence.
 - **GZ-43-R2** (Optional feature) Where the battle uses the Front start, the game shall let a side build, research and call only what the base list and its drafted cards unlock, and name the card that unlocks anything it refuses.
 - **GZ-43-R3** (Event-driven) When a draft opens, the game shall offer the side three cards it has not drafted, drawn from the draft's own dice so that no combat roll changes.
 - **GZ-43-R4** (Event-driven) When a side picks a card from its open offer, the game shall unlock everything the card gives and place any building the card brings beside the headquarters.
