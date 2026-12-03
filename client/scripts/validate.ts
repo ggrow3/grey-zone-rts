@@ -131,9 +131,12 @@ for (const [id, m] of Object.entries(MAPS)) {
 const here = dirname(fileURLToPath(import.meta.url));
 // ---------------------------------------------------------------- drawing never touches the game's dice
 // the drawing code (render/, terrainCanvas.ts) has its own random sources: Math.random and g.rng are not used there
-for (const f of readdirSync(join(here, '../src/game/render'))
-  .map(n => 'render/' + n)
-  .concat(['terrainCanvas.ts'])) {
+// (render/ and the folders in it, such as render/gpu/ with the graphics card's shaders)
+const drawing = (dir: string): string[] =>
+  readdirSync(join(here, '../src/game', dir), { withFileTypes: true }).flatMap(e =>
+    e.isDirectory() ? drawing(dir + '/' + e.name) : [dir + '/' + e.name]
+  );
+for (const f of drawing('render').concat(['terrainCanvas.ts'])) {
   const text = readFileSync(join(here, '../src/game', f), 'utf8');
   if (/Math\.random\(/.test(text)) bad('src/game/' + f + ' uses Math.random: drawing has its own random source');
   if (/\bg\.rng\b/.test(text)) bad('src/game/' + f + ' uses g.rng, the simulation random source');

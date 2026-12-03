@@ -13,7 +13,7 @@ import { LEVEL_ONE, ACHIEVEMENTS, earned } from '../game/achievements';
 const auth = useAuth();
 const side = ref(0),
   diff = ref(0.7),
-  start = ref('standard');
+  start = ref('front');
 const hasReplay = ref(replaySaved());
 const campaignTick = ref(0);
 const campaigns = computed(() => {

@@ -352,6 +352,11 @@ table.log th {
 .sq i.ru {
   background: var(--ru);
 }
+.sq i.cut {
+  outline: 2px solid var(--warn);
+  outline-offset: -1px;
+  opacity: 0.55;
+}
 .sq i.fire {
   background: #e0552b;
 }
@@ -388,10 +393,19 @@ table.log th {
   min-height: 0;
 }
 #game {
+  position: relative;
   display: block;
   width: 100%;
   height: 100%;
   cursor: crosshair;
+}
+/* the graphics card's canvas, under the 2D one, which keeps all the input */
+#gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 #msg {
   position: absolute;
@@ -1143,24 +1157,69 @@ table.armies td:first-child {
 }
 
 /* ---- mission briefing cutscene ---- */
+/* the cinema: letterbox bars, the typed caption and the skip hint (game/cinema) */
+#cinema {
+  position: absolute;
+  inset: 0;
+  z-index: 29;
+  pointer-events: none;
+}
+#cinema .bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: #07090a;
+}
+#cinema .bar.top {
+  top: 0;
+}
+#cinema .bar.bottom {
+  bottom: 0;
+}
+#cinema .caption {
+  position: absolute;
+  left: 4%;
+  top: 12%;
+  opacity: 0;
+  transition: opacity 0.5s;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+}
+#cinema .caption .title {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 700;
+  font-size: clamp(22px, 3.2vw, 44px);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #f4f1e6;
+  border-left: 4px solid var(--ua-accent);
+  padding-left: 12px;
+}
+#cinema .caption .sub {
+  font-family: 'Barlow Condensed', sans-serif;
+  font-weight: 500;
+  font-size: clamp(13px, 1.3vw, 18px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #cfcab8;
+  padding-left: 16px;
+  margin-top: 2px;
+  transition: opacity 0.6s;
+}
+#cinema .hint {
+  position: absolute;
+  right: 3%;
+  bottom: 2.5%;
+  font-size: 12px;
+  color: rgba(232, 228, 212, 0.7);
+  letter-spacing: 0.04em;
+}
+
 #cutscene {
   position: absolute;
   inset: 0;
   z-index: 30;
   cursor: pointer;
-}
-#cutscene .bars {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 9%;
-  background: #0a0c08;
-}
-#cutscene .bars.top {
-  top: 0;
-}
-#cutscene .bars.bottom {
-  bottom: 0;
 }
 #cutscene .card {
   position: absolute;
@@ -1173,6 +1232,18 @@ table.armies td:first-child {
   border-left: 4px solid var(--ua-accent);
   padding: 16px 22px 12px;
   cursor: default;
+  /* the card comes up once the camera is down through the clouds */
+  animation: cutcard 0.8s ease-out 5.6s both;
+}
+@keyframes cutcard {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
 }
 #cutscene.ru .card {
   border-left-color: var(--ru);
@@ -1242,7 +1313,8 @@ table.armies td:first-child {
   border-color: var(--ru);
 }
 @media (prefers-reduced-motion: reduce) {
-  #cutscene .lines p.now {
+  #cutscene .lines p.now,
+  #cutscene .card {
     animation: none;
   }
 }
@@ -1450,6 +1522,12 @@ details.about p {
 #devOverlay .head b.bad {
   color: #ff6b6b;
 }
+#devOverlay .info {
+  max-width: 240px;
+  margin-bottom: 4px;
+  opacity: 0.8;
+  overflow-wrap: anywhere;
+}
 #devOverlay canvas {
   display: block;
   width: 240px;
@@ -1467,4 +1545,163 @@ details.about p {
 #devOverlay .foot {
   margin-top: 3px;
   opacity: 0.5;
+}
+
+/* ---- the Front mode: card tray and doctrine draft (FrontHud.vue) */
+#fronthud {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 24;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  max-width: min(980px, 96%);
+}
+#fronthud .tray {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+  justify-content: center;
+  background: var(--hud);
+  border: 1px solid var(--hud-edge);
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--ink-dim);
+  pointer-events: auto;
+}
+#fronthud .lbl {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 10px;
+}
+#fronthud .card {
+  padding: 1px 7px;
+  border: 1px solid var(--hud-edge);
+  color: var(--ink);
+}
+#fronthud .card.mine {
+  border-color: var(--ua-accent);
+}
+#fronthud .card.mine i {
+  color: var(--ink-dim);
+  font-style: normal;
+}
+#fronthud .card.theirs {
+  border-color: var(--ru);
+}
+#fronthud .card.hidden {
+  color: var(--ink-dim);
+  min-width: 2em;
+  text-align: center;
+}
+#fronthud .next {
+  margin-left: 6px;
+}
+#fronthud .cut {
+  color: var(--warn);
+  font-weight: 600;
+}
+#fronthud .chip {
+  background: var(--ua-accent);
+  color: #111;
+  padding: 4px 12px;
+  font-weight: 700;
+  cursor: pointer;
+  pointer-events: auto;
+  animation: draftpulse 1.2s ease-in-out infinite;
+}
+@keyframes draftpulse {
+  50% {
+    opacity: 0.65;
+  }
+}
+#fronthud .draft {
+  background: var(--hud);
+  border: 1px solid var(--ua-accent);
+  padding: 8px 10px 6px;
+  pointer-events: auto;
+  width: min(900px, 100%);
+}
+#fronthud .draft .head {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  font-size: 12px;
+  color: var(--ink-dim);
+  margin-bottom: 6px;
+}
+#fronthud .draft .head b {
+  color: var(--ua-accent);
+  font-size: 13px;
+}
+#fronthud .draft .fold {
+  margin-left: auto;
+}
+#fronthud .cards {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+#fronthud .dcard {
+  text-align: left;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--hud-edge);
+  color: var(--ink);
+  padding: 8px;
+  cursor: pointer;
+  font: inherit;
+}
+#fronthud .dcard:hover {
+  border-color: var(--ua-accent);
+  background: rgba(255, 214, 10, 0.08);
+}
+#fronthud .dcard.good {
+  border-color: var(--ok);
+}
+#fronthud .dcard.bad {
+  border-color: var(--warn);
+}
+#fronthud .dcard .n {
+  font-weight: 700;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+#fronthud .dcard .b {
+  font-size: 12px;
+  color: var(--ink-dim);
+  margin-bottom: 5px;
+}
+#fronthud .dcard .vs {
+  font-size: 11px;
+}
+#fronthud .dcard .s {
+  color: var(--ok);
+}
+#fronthud .dcard .w {
+  color: var(--warn);
+}
+#fronthud .dcard .hint {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+#fronthud .dcard .hint.good {
+  color: var(--ok);
+}
+#fronthud .dcard .hint.bad {
+  color: var(--warn);
+}
+#fronthud .timer {
+  height: 3px;
+  background: rgba(255, 255, 255, 0.08);
+  margin-top: 6px;
+}
+#fronthud .timer div {
+  height: 100%;
+  background: var(--ua-accent);
 }

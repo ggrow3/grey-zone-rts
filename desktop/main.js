@@ -135,6 +135,11 @@ function smoke(win) {
   });
 }
 
+// The game draws through WebGL2: ask for the fast graphics card on laptops that have two, and don't let an old
+// driver blocklist drop the game back to the slower drawing path.
+app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+
 app.whenReady().then(() => {
   serveApp();
   createWindow();

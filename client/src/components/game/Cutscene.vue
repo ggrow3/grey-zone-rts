@@ -1,13 +1,11 @@
 <script setup lang="ts">
-// Mission briefing: narrated lines over slow camera pans, before the clock starts.
+// Mission briefing: narrated lines while the cinema director (game/cinema) moves the camera, before the clock starts.
 defineProps<{ title: string; side: number; lines: string[]; index: number }>();
 defineEmits<{ (e: 'next'): void; (e: 'skip'): void }>();
 </script>
 
 <template>
   <div id="cutscene" :class="{ ru: side === 1 }" @click="$emit('next')">
-    <div class="bars top" />
-    <div class="bars bottom" />
     <div class="card">
       <div class="kicker">
         {{ side === 0 ? 'Ukrainian Armed Forces, Kharkiv group' : 'Russian Armed Forces, Belgorod group' }} · briefing

@@ -30,9 +30,19 @@ const fac = computed(() => {
   const f = props.ctl.selFactories();
   return f.length === 1 ? f[0] : null;
 });
+/** may the side build or call this? In the Front mode only what its drafted cards unlock is shown */
+const ok = (key: string) => {
+  void props.tick;
+  return g().allowed(props.ctl.team, key);
+};
 const produces = computed(() =>
-  fac.value ? fac.value.def.produces!.filter(k => UNITS[k].side === undefined || UNITS[k].side === props.ctl.team) : []
+  fac.value
+    ? fac.value.def.produces!.filter(
+        k => (UNITS[k].side === undefined || UNITS[k].side === props.ctl.team) && ok('unit:' + k)
+      )
+    : []
 );
+const builds = computed(() => BUILDABLE.filter(k => ok('struct:' + k)));
 const compact = computed(() => produces.value.length > 6);
 const locked = (type: string) => {
   void props.tick;
@@ -113,7 +123,7 @@ const market = computed(() => {
     buy: buyPrice(g(), T),
     stock: Math.floor(g().food[T]),
     next: Math.ceil(g().offerT[T]),
-    offers: offersOf(g(), T).map(k => ({
+    offers: offersOf(g(), T).filter(k => ok('upg:' + k)).map(k => ({
       key: k,
       label: upgLabel(T, k),
       desc: UPGRADES[k].desc,
@@ -131,7 +141,7 @@ const market = computed(() => {
 const nato = computed(() => {
   void props.tick;
   const T = props.ctl.team;
-  if (T !== UA) return null;
+  if (T !== UA || !ok('act:nato')) return null;
   const drones = props.ctl.selUnits().filter(u => sendable(u));
   return {
     credit: Math.floor(g().natoCredit),
@@ -208,7 +218,7 @@ function setTab(t: 'build' | 'procure' | 'trade') {
       </div>
       <div id="cmdbody" v-if="ctl.cmdTab === 'build'">
         <button
-          v-for="type in BUILDABLE"
+          v-for="type in builds"
           :key="type"
           type="button"
           class="cmd"
@@ -222,7 +232,7 @@ function setTab(t: 'build' | 'procure' | 'trade') {
           </div>
         </button>
         <button
-          v-if="ctl.team === RU"
+          v-if="ctl.team === RU && ok('act:wave')"
           type="button"
           class="cmd wave"
           :disabled="g().waveT > 0"
@@ -236,6 +246,7 @@ function setTab(t: 'build' | 'procure' | 'trade') {
           </div>
         </button>
         <button
+          v-if="ok('act:kab')"
           type="button"
           class="cmd strike"
           :class="{ owned: ctl.strikeMode === 'kab' }"
@@ -258,7 +269,7 @@ function setTab(t: 'build' | 'procure' | 'trade') {
           </div>
         </button>
         <button
-          v-if="ctl.team === RU"
+          v-if="ctl.team === RU && ok('act:iskander')"
           type="button"
           class="cmd strike"
           :class="{ owned: ctl.strikeMode === 'iskander' }"
@@ -279,7 +290,7 @@ function setTab(t: 'build' | 'procure' | 'trade') {
           </div>
         </button>
         <button
-          v-if="ctl.team === UA"
+          v-if="ctl.team === UA && ok('act:deep')"
           type="button"
           class="cmd strike"
           :disabled="g().deepT > 0 || !!g().deepPending"

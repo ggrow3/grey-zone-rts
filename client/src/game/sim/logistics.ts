@@ -131,7 +131,8 @@ export function updateDepots(g: Game, dt: number) {
       d.cap = Math.max(0, d.cap - dt);
       if (d.cap === 0) d.capTeam = -1;
     }
-    if (d.owner >= 0 && (!d.isRes || d.burnT <= 0)) {
+    // a town cut off from its headquarters (Front mode) fills no warehouse and gets no trucks
+    if (d.owner >= 0 && (!d.isRes || d.burnT <= 0) && !d.cut) {
       if (!d.isRes) {
         d.heldT += dt;
         d.stock = Math.min(TOWN.cap, d.stock + g.townRate(d) * dt);
