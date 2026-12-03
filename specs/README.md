@@ -42,6 +42,11 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-36](GZ-36-real-vehicles.md) | Units that look like real vehicles and drones | 9 | 0 | 1 |
 | [GZ-37](GZ-37-woods-and-plow.md) | Woods stop vehicles; tanks can plough through | 4 | 0 | 3 |
 | [GZ-38](GZ-38-damage-soldiers-buildings-warnings.md) | Damaged vehicles, soldiers, real buildings, sharper hills, advisor warnings | 7 | 0 | 2 |
+| [GZ-39](GZ-39-bunkers-grenades-snipers-buildings.md) | Bunkers in the woods, grenades, snipers, and squads in buildings | 14 | 0 | 13 |
+| [GZ-40](GZ-40-nato-f16.md) | Drones for NATO, an F-16 for Ukraine | 9 | 0 | 8 |
+| [GZ-41](GZ-41-battle-graphics-and-sound.md) | Battle graphics and sound | 9 | 0 | 2 |
+| [GZ-42](GZ-42-gpu-graphics.md) | Graphics on the graphics card | 11 | 0 | 6 |
+| [GZ-45](GZ-45-cinema.md) | Cutscenes, god rays and lightning | 10 | 0 | 7 |
 
 ## How a requirement is written
 

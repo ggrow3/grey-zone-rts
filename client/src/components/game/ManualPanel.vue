@@ -514,12 +514,25 @@ const CONTROLS: [string, string][] = [
           </li>
           <li>wet ground and puddles in rain, snow that covers the open fields before the roads, and ruts in mud;</li>
           <li>blasts that light up the ground, glow, and on High or Ultra send a shock wave through the picture;</li>
-          <li>on Ultra, heat shimmer over fires and wrecks and denser sparks.</li>
+          <li>on Ultra, heat shimmer over fires and wrecks and denser sparks;</li>
+          <li>at dawn and dusk on High or Ultra, shafts of sunlight through the gaps in the smoke;</li>
+          <li>in rain at night, lightning that lights the whole field and throws hard shadows, then thunder;</li>
+          <li>rivers and puddles that mirror fires, lights and lightning.</li>
         </ul>
         <p>
-          Low draws none of the particles or effects. Without the graphics card, the game draws exactly as before.
-          Adding <code>?gpu=0</code> to the address turns the card off. F9 shows which one is drawing and how long each
-          frame takes.
+          Low draws none of the particles or effects. Without the graphics card, the game draws exactly as before (a
+          lightning flash still shows). Adding <code>?gpu=0</code> to the address turns the card off. F9 shows which
+          one is drawing and how long each frame takes.
+        </p>
+        <h4>Cutscenes</h4>
+        <p>
+          A battle opens above the clouds: the camera sinks through them to the front, follows the briefing from point
+          to point, and settles on your headquarters. Esc or Enter skips it. In a solo battle a few big moments get a
+          short cut of their own, in slow motion with a caption: the first town taken, a side holding every town, your
+          headquarters badly hit, an F-16 arriving (an enemy one only once seen), and a Geran wave in sight. A click or
+          any key hands the battle straight back, and the click does nothing else. At most one plays every 45 seconds.
+          "Battle cutscenes" in the menu turns them off. Online games and replays have none, and the battle itself is
+          the same with them on or off.
         </p>
         <h4>Four resources</h4>
         <p>
