@@ -52,6 +52,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-46](GZ-46-grey-zone-for-the-public.md) | Grey Zone for the public: quick battle, hints, field notes, achievements, settings | 17 | 0 | 16 |
 | [GZ-47](GZ-47-life-on-quiet-ground.md) | Life on quiet ground: deer, hares, cattle, village life, birds | 9 | 0 | 8 |
 | [GZ-48](GZ-48-bigger-opening.md) | A bigger opening army: garrisons, rocket artillery, no drones | 6 | 0 | 6 |
+| [GZ-49](GZ-49-flares-and-cloud-shadows.md) | Illumination flares at night and cloud shadows | 6 | 0 | 5 |
 
 ## How a requirement is written
 

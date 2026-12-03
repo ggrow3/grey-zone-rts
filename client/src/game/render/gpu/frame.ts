@@ -74,6 +74,10 @@ export interface GpuInput {
   /** a lightning flash, 0 to 1, and the way its light falls */
   flash: number;
   flashDir: [number, number];
+  /** the brightest illumination flare in view: the ground under it and how bright */
+  flare: [number, number, number];
+  /** how much of a fair day's sky is cloud, 0 to 1 */
+  cloudCover: number;
   /** Front mode: held towns and headquarters (x, y, side, weight per point), how many, and how strongly to show */
   terr: Float32Array;
   nTerr: number;
@@ -359,6 +363,7 @@ export class GpuFrame {
     gl.uniform1f(p.u.u_high, f.high ? 1 : 0);
     gl.uniform2f(p.u.u_wind, f.wind[0], f.wind[1]);
     gl.uniform3f(p.u.u_flash, f.flashDir[0], f.flashDir[1], f.flash);
+    gl.uniform3f(p.u.u_flare, f.flare[0], f.flare[1], f.flare[2]);
     if (!this.skip.has('ground')) this.full();
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
@@ -476,6 +481,7 @@ export class GpuFrame {
     gl.uniform1i(p.u.u_grade, f.cine.grade);
     gl.uniform1f(p.u.u_gradeAmt, f.cine.gradeAmt);
     gl.uniform1f(p.u.u_clouds, f.cine.clouds);
+    gl.uniform1f(p.u.u_cloudCover, f.cloudCover);
     gl.uniform1f(p.u.u_rays, rays ? f.rays : 0);
     gl.uniform1f(p.u.u_flash, f.flash);
     gl.uniform1f(p.u.u_wet, f.wet);

@@ -59,6 +59,15 @@ export class Calm {
     return now - this.lastIn(x - radius, y - radius, x + radius, y + radius);
   }
 
+  /** the middles of the cells fought in during the last `within` seconds, and each cell's number */
+  hotCells(now: number, within: number): { i: number; x: number; y: number }[] {
+    const out: { i: number; x: number; y: number }[] = [];
+    for (let i = 0; i < this.last.length; i++)
+      if (now - this.last[i] < within && now >= this.last[i])
+        out.push({ i, x: ((i % this.cols) + 0.5) * CALM_CELL, y: (Math.floor(i / this.cols) + 0.5) * CALM_CELL });
+    return out;
+  }
+
   /** seconds since the last fighting in a box */
   quietRect(x0: number, y0: number, x1: number, y1: number, now: number): number {
     return now - this.lastIn(x0, y0, x1, y1);

@@ -428,7 +428,13 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           <li>on Ultra, heat shimmer over fires and wrecks and denser sparks;</li>
           <li>at dawn and dusk on High or Ultra, shafts of sunlight through the gaps in the smoke;</li>
           <li>in rain at night, lightning that lights the whole field and throws hard shadows, then thunder;</li>
-          <li>rivers and puddles that mirror fires, lights and lightning.</li>
+          <li>rivers and puddles that mirror fires, lights and lightning;</li>
+          <li>on a fair day, the shadows of clouds drifting over the ground with the wind, more of them as the sky clouds over;</li>
+          <li>
+            at night, illumination flares over the fighting: each hangs under its parachute for about half a minute,
+            drifting and sinking, lights a wide circle white and throws shadows that swing as it sways. You can see them
+            from far off, so a flare over the dark is a sign of a fight there.
+          </li>
         </ul>
         <p>
           Low draws none of the particles or effects. Without the graphics card, the game draws exactly as before (a

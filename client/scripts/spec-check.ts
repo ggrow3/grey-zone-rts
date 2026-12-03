@@ -61,6 +61,7 @@ import { scoreCard, lockedNotice } from '../src/game/sim/front';
 import { Calm } from '../src/game/render/calm';
 import { Life, LIFE, villages, villageQuiet, windowLit, birdsMayCross } from '../src/game/render/life';
 import type { Herd } from '../src/game/render/life';
+import { Flares, FLARE, flareNow, cloudCover } from '../src/game/render/sky';
 import { cutsIfTaken } from '../src/game/sim/supplyline';
 import { updateHold } from '../src/game/sim/goals';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
@@ -5116,6 +5117,94 @@ check('GZ-48-R6', 'in the Front mode the starting rocket launcher stands, and mo
   expect(opening(g, UA).mlrs.length === 1, 'no rocket launcher at the Front start');
   expect(!g.allowed(UA, 'unit:mlrs'), 'rocket launchers allowed without Guns');
   expect(lockedNotice(UA, 'unit:mlrs').includes('Guns'), 'the notice: ' + lockedNotice(UA, 'unit:mlrs'));
+});
+
+// ================================================================== GZ-49: flares at night and cloud shadows
+console.log('GZ-49 illumination flares and cloud shadows');
+
+check('GZ-49-R1, GZ-49-R5', 'the cloud cover changes slowly through the battle, from nearly clear to broken cloud', () => {
+  let lo = 1,
+    hi = 0,
+    jump = 0,
+    prev = cloudCover(0);
+  for (let t = 0; t <= 7200; t += 1) {
+    const c = cloudCover(t);
+    expect(c >= 0 && c <= 1, 'cover ' + c + ' at ' + t);
+    expect(c === cloudCover(t), 'the cover flickered at ' + t);
+    lo = Math.min(lo, c);
+    hi = Math.max(hi, c);
+    jump = Math.max(jump, Math.abs(c - prev));
+    prev = c;
+  }
+  expect(lo < 0.25 && hi > 0.75, 'cover only from ' + lo.toFixed(2) + ' to ' + hi.toFixed(2));
+  expect(jump < 0.01, 'the cover jumped ' + jump.toFixed(3) + ' in a second');
+  return 'from ' + lo.toFixed(2) + ' to ' + hi.toFixed(2) + ' over two hours';
+});
+
+check('GZ-49-R2', 'flares go up over night fighting, never by day, never over quiet ground, at most six', () => {
+  const run = (night: number, fight: (c: Calm, t: number) => void, secs: number) => {
+    const c = new Calm(),
+      f = new Flares();
+    let most = 0,
+      fired = 0;
+    const seen = new Set<number>();
+    for (let t = 0; t < secs; t += 0.25) {
+      fight(c, t);
+      f.update(c, t, night);
+      most = Math.max(most, f.list.length);
+      for (const x of f.list) if (!seen.has(x.id)) (seen.add(x.id), fired++);
+    }
+    return { most, fired, f };
+  };
+  const one = run(1, (c, t) => c.stamp(2000, 1500, t), 60);
+  expect(one.fired >= 1, 'no flare in a minute of night fighting');
+  expect(run(0, (c, t) => c.stamp(2000, 1500, t), 120).fired === 0, 'a flare went up by day');
+  expect(run(1, () => {}, 120).fired === 0, 'a flare went up over quiet ground');
+  const everywhere = run(
+    1,
+    (c, t) => {
+      for (let x = 150; x < 6000; x += 300) for (let y = 150; y < 3600; y += 300) c.stamp(x, y, t);
+    },
+    120,
+  );
+  expect(everywhere.most <= FLARE.cap && everywhere.most > 0, everywhere.most + ' flares at once');
+  return one.fired + ' flares in a minute over one fight; at most ' + everywhere.most + ' with fighting everywhere';
+});
+
+check('GZ-49-R3', 'a flare climbs dark, burns as it drifts downwind and sinks, then is burnt out and gone', () => {
+  const f = { id: 3, x0: 1000, y0: 1000, t0: 100 };
+  expect(flareNow(f, 100.5).bright === 0, 'it lit while climbing');
+  const early = flareNow(f, 104),
+    late = flareNow(f, 120);
+  expect(early.bright > 0.7 && late.bright > 0.7, 'not burning: ' + early.bright.toFixed(2) + ', ' + late.bright.toFixed(2));
+  expect(early.alt > late.alt && early.alt <= FLARE.alt0 && late.alt >= FLARE.alt1, 'it did not sink: ' + early.alt + ' to ' + late.alt);
+  expect(late.x > early.x + 50, 'it did not drift with the wind');
+  expect(flareNow(f, 100 + FLARE.life).bright === 0, 'still burning at ' + FLARE.life + ' s');
+  const fl = new Flares(),
+    calm = new Calm();
+  fl.list.push(f);
+  fl.update(calm, 100 + FLARE.life + 0.5, 1);
+  expect(fl.list.length === 0, 'a burnt-out flare stayed');
+});
+
+check('GZ-49-R5, GZ-49-R6', 'the same fighting gives the same flares, and the sky never changes the game', () => {
+  const g = quiet();
+  run(g, 3);
+  const before = g.hash();
+  const look = () => {
+    const c = new Calm(),
+      f = new Flares();
+    const ids: string[] = [];
+    for (let t = 0; t < 90; t += 0.25) {
+      if (t < 40) c.stamp(1200 + (Math.floor(t) % 5) * 300, 900, t);
+      c.ingest(g);
+      f.update(c, t, 1);
+      for (const x of f.shown(t)) ids.push(x.id + ':' + Math.round(x.x) + ',' + Math.round(x.y));
+    }
+    return ids.join(' ');
+  };
+  expect(look() === look(), 'two looks differ');
+  expect(g.hash() === before, 'the sky changed the game');
 });
 
 // ---------------------------------------------------------------- the result
