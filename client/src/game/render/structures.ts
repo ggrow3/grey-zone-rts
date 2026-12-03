@@ -5,6 +5,7 @@ import { hpBar } from './shapes';
 import { softShadow } from './units';
 import { drawBuildingArt } from './buildings';
 import { Rng } from '../rng';
+import { GFX } from './quality';
 
 /** the drawing's own random source: never the simulation's */
 const drawRng = new Rng(0xd4a7);
@@ -15,6 +16,98 @@ export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
   c.translate(s.x + 5, s.y + 8);
   c.globalAlpha = 0.95;
   c.drawImage(softShadow(), -s.r * 1.5, -s.r * 1.2, s.r * 3, s.r * 2.4);
+  c.restore();
+}
+
+/**
+ * A little height: the camera leans a touch to the north, so a building shows a narrow south wall under its roof.
+ * Each volume is a box [x, y, w, h] or a drum [x, y, radius], in units of the building's r, and how tall it stands.
+ */
+type Volume = [number, number, number, number] | [number, number, number];
+const VOLUMES: Record<string, { k: number; v: Volume[] }> = {
+  hq: { k: 0.2, v: [[-0.7, -0.7, 1.4, 1.4]] },
+  barracks: { k: 0.14, v: [[-0.95, -0.62, 1.9, 0.54], [-0.95, 0.08, 1.9, 0.54]] },
+  droneWorks: { k: 0.24, v: [[-1, -0.8, 1.1, 1.6]] },
+  armorPlant: { k: 0.26, v: [[-1, -0.8, 1.4, 1.6]] },
+  radar: { k: 0.12, v: [[0, 0, 0.85]] },
+  powerPlant: { k: 0.22, v: [[-1, -0.7, 1.1, 1.4], [0.55, -0.38, 0.34], [0.55, 0.38, 0.34]] },
+  generator: { k: 0.14, v: [[-0.9, -0.45, 1.3, 0.9]] },
+  aidPost: { k: 0.12, v: [[-1, -0.7, 2, 1.4]] },
+  pump: { k: 0.16, v: [[-0.35, -0.85, 0.7, 0.55]] },
+  derrick: { k: 0.2, v: [[0.75, -0.7, 0.28], [0.75, 0.7, 0.28]] },
+  silo: { k: 0.32, v: [[-0.45, -0.35, 0.42], [0.45, -0.35, 0.42], [0, 0.45, 0.42]] },
+  apartments: { k: 0.32, v: [[-1, -0.7, 2, 1.4]] },
+  hospital: { k: 0.24, v: [[-1, -0.8, 2, 1.6]] },
+  school: { k: 0.2, v: [[-1, -0.6, 2, 1.2]] },
+  power: { k: 0.18, v: [[0, 0, 1]] },
+  market: { k: 0.12, v: [[-1, -0.7, 2, 1.4]] },
+};
+const WALL = '#3b3a33';
+/** the south walls of a building's volumes, drawn before its roof so the roof covers their tops */
+function walls(c: CanvasRenderingContext2D, type: string, r: number, high: boolean) {
+  const vol = VOLUMES[type];
+  if (!vol) return;
+  const h = Math.max(2, Math.min(9, r * vol.k));
+  c.save();
+  c.fillStyle = WALL;
+  c.strokeStyle = 'rgba(14,14,10,0.8)';
+  c.lineWidth = 1;
+  for (const p of vol.v) {
+    c.beginPath();
+    if (p.length === 4) {
+      const [x, y, w, hh] = p;
+      c.rect(x * r, (y + hh) * r - 1, w * r, h + 1);
+    } else {
+      const [x, y, rr] = p;
+      // a drum: its outline dropped by h, joined to the top by its sides
+      c.arc(x * r, y * r + h, rr * r, 0, Math.PI);
+      c.lineTo(x * r - rr * r, y * r);
+      c.arc(x * r, y * r, rr * r, Math.PI, 0, true);
+      c.closePath();
+    }
+    c.fill();
+    c.stroke();
+  }
+  if (high) {
+    // darker at the foot of the wall, where the ground shades it
+    c.globalAlpha = 0.45;
+    for (const p of vol.v) {
+      const base = (p.length === 4 ? p[1] + p[3] : p[1] + p[2]) * r + h;
+      const gr = c.createLinearGradient(0, base - h, 0, base);
+      gr.addColorStop(0, 'rgba(0,0,0,0)');
+      gr.addColorStop(1, 'rgba(0,0,0,0.9)');
+      c.fillStyle = gr;
+      if (p.length === 4) c.fillRect(p[0] * r, base - h, p[2] * r, h);
+      else {
+        c.beginPath();
+        c.arc(p[0] * r, p[1] * r + h, p[2] * r, 0, Math.PI);
+        c.lineTo(p[0] * r - p[2] * r, p[1] * r);
+        c.arc(p[0] * r, p[1] * r, p[2] * r, Math.PI, 0, true);
+        c.fill();
+      }
+    }
+  }
+  c.restore();
+}
+/** the roof edges that face the light catch it: a hairline along the north and west of each box */
+function rims(c: CanvasRenderingContext2D, type: string, r: number) {
+  const vol = VOLUMES[type];
+  if (!vol) return;
+  c.save();
+  c.strokeStyle = 'rgba(255,246,220,0.35)';
+  c.lineWidth = 1;
+  c.beginPath();
+  for (const p of vol.v)
+    if (p.length === 4) {
+      const [x, y, w, hh] = p;
+      c.moveTo(x * r + 1, (y + hh) * r - 1);
+      c.lineTo(x * r + 1, y * r + 1);
+      c.lineTo((x + w) * r - 1, y * r + 1);
+    } else {
+      c.moveTo(p[0] * r - p[2] * r * 0.92, p[1] * r);
+      c.arc(p[0] * r, p[1] * r, p[2] * r - 1, Math.PI, Math.PI * 1.5);
+    }
+  c.stroke();
   c.restore();
 }
 
@@ -112,6 +205,7 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct, now = 0) {
   drawFootprintShadow(c, s);
   c.save();
   c.translate(s.x, s.y);
+  walls(c, s.type, r, GFX.high);
   c.lineWidth = 1.5;
   c.strokeStyle = '#5d584c';
   switch (s.type) {
@@ -164,6 +258,7 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct, now = 0) {
       for (let i = 0; i < 4; i++) c.fillRect(-r + i * r * 0.5, -r * 0.7, r * 0.25, r * 0.4);
       break;
   }
+  if (GFX.high) rims(c, s.type, r);
   damage(c, s.id, r, s.hp / s.def.hp, now);
   c.fillStyle = 'rgba(232,228,212,0.85)';
   c.font = '10px Barlow, sans-serif';
@@ -217,6 +312,7 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
   c.fillStyle = s.team === UA || s.team === RU ? roof(c, s.team, r) : team.dark;
   c.strokeStyle = team.color;
   c.lineWidth = 2;
+  if (s.build >= 1) walls(c, s.type, r, GFX.high);
   if (s.build < 1) c.setLineDash([6, 5]);
   // the buildings with real art; the rest (trenches, nets, pontoons) keep their plan symbols
   if (!drawBuildingArt(c, s, now))
@@ -462,6 +558,7 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
       }
     }
   c.setLineDash([]);
+  if (s.build >= 1 && GFX.high) rims(c, s.type, r);
   if (s.build < 1) scaffold(c, r);
   else if (!s.def.trench && !s.def.pylon) damage(c, s.id, r, s.hp / s.def.hp, now);
   c.fillStyle = 'rgba(232,228,212,0.92)';

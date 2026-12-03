@@ -54,7 +54,7 @@ export const STRUCTS: Record<string, StructDef> = {
     cost: 500,
     time: 12,
     vision: 180,
-    produces: ['infantry', 'moto', 'merc', 'dprk'],
+    produces: ['infantry', 'moto', 'merc', 'dprk', 'sniper'],
     demand: 5,
   },
   droneWorks: {

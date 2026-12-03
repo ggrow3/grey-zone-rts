@@ -58,7 +58,7 @@ export function updateMines(g: Game, dt: number) {
     const E = 1 - m.team;
     let robotIn = false;
     for (const u of g.units) {
-      if (u.dead || u.team !== E || u.aboard) continue;
+      if (u.dead || u.team !== E || u.aboard || u.inside) continue;
       const d = dist(u, m);
       if (!m.known[E] && finds(g, u, d)) m.known[E] = true;
       if (u.def.air || d > m.r + u.def.r) continue;

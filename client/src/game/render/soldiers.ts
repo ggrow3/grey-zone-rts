@@ -9,7 +9,7 @@ type Ctx = CanvasRenderingContext2D;
 const TAU = Math.PI * 2;
 
 /** how many soldiers a full squad shows */
-const MEN: Record<string, number> = { infantry: 4, merc: 4, dprk: 5, defector: 3 };
+const MEN: Record<string, number> = { infantry: 4, merc: 4, dprk: 5, defector: 3, sniper: 1 };
 /** helmet colours: mercenaries in tan, North Koreans in a darker green, everyone else olive */
 const HELMET: Record<string, string> = { merc: '#9a8a62', dprk: '#3f4a30', infantry: '#56603a', defector: '#5a6040' };
 /** where each soldier stands in the squad, in units of the squad's radius, facing +x: a wedge */
@@ -25,9 +25,10 @@ export function hasSquadArt(type: string): boolean {
   return !!MEN[type];
 }
 
+type Weapon = 'rifle' | 'at' | 'aa' | 'long';
 /** one soldier, painted once per type, side, weapon and size */
 const sprites = new Map<string, HTMLCanvasElement>();
-function soldier(type: string, team: number, weapon: 'rifle' | 'at' | 'aa', size: number, scale: number) {
+function soldier(type: string, team: number, weapon: Weapon, size: number, scale: number) {
   const key = type + '|' + team + '|' + weapon + '|' + Math.round(size * 10) + '|' + scale;
   let cv = sprites.get(key);
   if (cv) return cv;
@@ -62,6 +63,16 @@ function soldier(type: string, team: number, weapon: 'rifle' | 'at' | 'aa', size
     c.stroke();
     c.fillStyle = '#1e2216';
     c.fillRect(s * 0.1, -s * 0.85, s * 0.45, s * 0.4);
+  } else if (weapon === 'long') {
+    // a long rifle with a scope, its barrel reaching well past the head
+    c.strokeStyle = '#2a2a22';
+    c.lineWidth = s * 0.3;
+    c.beginPath();
+    c.moveTo(-s * 0.2, s * 0.35);
+    c.lineTo(s * 2.9, s * 0.2);
+    c.stroke();
+    c.fillStyle = '#111210';
+    c.fillRect(s * 0.6, s * 0.02, s * 0.9, s * 0.3);
   } else {
     c.strokeStyle = '#1c1d18';
     c.lineWidth = s * 0.28;
@@ -80,6 +91,20 @@ function soldier(type: string, team: number, weapon: 'rifle' | 'at' | 'aa', size
   c.lineWidth = 0.6;
   c.strokeStyle = 'rgba(12,14,8,0.85)';
   c.stroke();
+  // a sniper's ghillie suit: ragged tufts of grass round the body
+  if (type === 'sniper') {
+    c.strokeStyle = 'rgba(92,98,58,0.95)';
+    c.lineWidth = s * 0.18;
+    for (let k = 0; k < 14; k++) {
+      const a = (k / 14) * TAU,
+        r0 = s * 0.7,
+        r1 = s * (1.15 + 0.25 * ((k * 7) % 3));
+      c.beginPath();
+      c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0 * 1.3);
+      c.lineTo(Math.cos(a + 0.2) * r1, Math.sin(a + 0.2) * r1 * 1.3);
+      c.stroke();
+    }
+  }
   // the side's tape on the shoulder: yellow for Ukraine, red for Russia
   c.fillStyle = team === 0 ? '#ffd60a' : team === 1 ? '#d0202c' : '#ddd';
   c.fillRect(-s * 0.3, -s * 1.08, s * 0.6, s * 0.34);
@@ -108,7 +133,7 @@ export function drawSquad(c: Ctx, u: Unit, r: number, now: number, zoom: number,
   if (!full) return false;
   const team = u.team,
     alive = Math.max(1, Math.ceil(full * Math.min(1, u.hp / u.def.hp))),
-    weapon: 'rifle' | 'at' | 'aa' = u.kit === 'at' ? 'at' : u.kit === 'aa' ? 'aa' : 'rifle',
+    weapon: Weapon = u.type === 'sniper' ? 'long' : u.kit === 'at' ? 'at' : u.kit === 'aa' ? 'aa' : 'rifle',
     crouch = u.cover === 'trench' ? 0.8 : 1,
     size = r * 0.3 * crouch,
     scale = Math.min(4, Math.max(0.5, Math.round(zoom * dpr * 2) / 2)),
@@ -138,7 +163,7 @@ export function drawSquad(c: Ctx, u: Unit, r: number, now: number, zoom: number,
     c.ellipse(x + size * 0.4, y + size * 0.5, size * 0.9, size * 1.1, 0, 0, TAU);
     c.fill();
     // two soldiers in a kit squad carry the kit's weapon; the rest carry rifles
-    const w = i < 2 ? weapon : 'rifle';
+    const w = i < 2 || weapon === 'long' ? weapon : 'rifle';
     c.drawImage(
       soldier(u.type, team, w, size, scale),
       x - half - 1 / scale,

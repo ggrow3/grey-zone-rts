@@ -243,7 +243,7 @@ export function moveAway(u: Unit, t: Pt, dt: number) {
 export function separate(g: Game) {
   // only ground units push each other and buildings apart: aircraft (flying, landed, or grounded) pass over everything and nothing pushes them
   const ground: Unit[] = [];
-  for (const u of g.units) if (!u.dead && !u.def.air && !u.aboard) ground.push(u);
+  for (const u of g.units) if (!u.dead && !u.def.air && !u.aboard && !u.inside) ground.push(u);
   for (let i = 0; i < ground.length; i++) {
     const a = ground[i];
     for (let j = i + 1; j < ground.length; j++) {

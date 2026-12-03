@@ -10,7 +10,7 @@
 //   * no Math.sin/cos/atan2/hypot: use dsin/dcos/datan2/hyp from dmath.ts
 //   * nothing may branch on which side the local player is; the sim does not know
 //   * cosmetics (barks, callsigns) use plain counters so they never touch the RNG
-import {
+import { GARRISON,
   WOODS,
   ACCURACY,
   HEIGHT,
@@ -220,6 +220,8 @@ export class Game {
   offerRound = [0, 0];
   offerT = [TRADE.offerPeriod, TRADE.offerPeriod];
   licences: [Record<string, boolean>, Record<string, boolean>] = [{}, {}];
+  /** what Ukraine has earned with NATO towards a fighter (sim/nato.ts) */
+  natoCredit = 0;
   captured = [0, 0];
   ammoT = 0;
 
@@ -1009,6 +1011,8 @@ export class Game {
     const m = this.modeOf(u);
     if (m === 'passive') r *= 0.6;
     else if (m === 'hullDown') r *= 1.1;
+    // a squad in a building shoots a little farther, from the windows
+    if (u.inside) r *= GARRISON.range;
     // a gun on the hill reaches farther; shells and drones do not care
     if (!u.def.air && !u.def.indirect && this.terrain.levelAt(u.x, u.y) === 2) r *= HEIGHT.rangeHigh;
     return r;

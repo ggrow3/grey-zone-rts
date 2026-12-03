@@ -53,6 +53,7 @@ export function drawEffects(c: CanvasRenderingContext2D, effects: Effect[], team
       c.fill();
       c.globalAlpha = 1;
     } else if (e.kind === 'boom') {
+      if (!e.r) continue;
       const rr = e.r! * (0.3 + 0.7 * Math.min(1, k * 1.6));
       c.globalAlpha = 1 - k;
       const g = c.createRadialGradient(e.x, e.y, 0, e.x, e.y, rr);
@@ -71,22 +72,7 @@ export function drawEffects(c: CanvasRenderingContext2D, effects: Effect[], team
       c.stroke();
       c.globalAlpha = 1;
     } else if (e.kind === 'tracer') {
-      // a glow around a bright core
-      c.save();
-      c.globalCompositeOperation = 'lighter';
-      c.globalAlpha = (1 - k) * 0.35;
-      c.strokeStyle = e.team === UA ? '#ffcf40' : '#ff6a40';
-      c.lineWidth = 4.5;
-      c.lineCap = 'round';
-      c.beginPath();
-      c.moveTo(e.x, e.y);
-      c.lineTo(e.tx!, e.ty!);
-      c.stroke();
-      c.globalAlpha = 1 - k;
-      c.strokeStyle = e.team === UA ? '#fff2b0' : '#ffc0a8';
-      c.lineWidth = 1.4;
-      c.stroke();
-      c.restore();
+      drawTracer(c, e, k);
     } else if (e.kind === 'hit') {
       c.globalAlpha = 1 - k;
       c.fillStyle = '#fff2c0';
@@ -143,6 +129,62 @@ export function drawEffects(c: CanvasRenderingContext2D, effects: Effect[], team
   }
 }
 
+/** how a weapon's shot looks: the colour of its glow and core, its width, how long the streak is, and how fast it
+ * crosses (1 = the whole way in the effect's time). Ukraine's rounds burn red-orange, Russia's green, as their
+ * tracer ammunition does; a tank's or IFV's gun throws a thick white-hot bolt, a sniper's a thin faint line */
+const TRACER: Record<string, { glow: string; core: string; w: number; len: number; speed: number }> = {
+  tank: { glow: '#ffd080', core: '#fffbe8', w: 3.2, len: 0.45, speed: 1.6 },
+  ifv: { glow: '#ffb060', core: '#fff0c8', w: 2.2, len: 0.3, speed: 1.4 },
+  sniper: { glow: '#e8ecf0', core: '#ffffff', w: 0.9, len: 0.9, speed: 2.4 },
+  aa: { glow: '#ffa040', core: '#fff0b0', w: 1.8, len: 0.28, speed: 1.3 },
+  f16: { glow: '#d8e4ff', core: '#ffffff', w: 1.6, len: 0.6, speed: 1.2 },
+};
+function drawTracer(c: CanvasRenderingContext2D, e: Effect, k: number) {
+  const st = (e.src && TRACER[e.src]) || {
+    glow: e.team === UA ? '#ff7a3a' : '#7dff6a',
+    core: e.team === UA ? '#ffe0c0' : '#e0ffd8',
+    w: 1.4,
+    len: 0.35,
+    speed: 1.5,
+  };
+  // the round travels: its head runs ahead, the streak follows
+  const head = Math.min(1, k * st.speed),
+    tail = Math.max(0, head - st.len),
+    dx = e.tx! - e.x,
+    dy = e.ty! - e.y;
+  const hx = e.x + dx * head,
+    hy = e.y + dy * head,
+    tx = e.x + dx * tail,
+    ty = e.y + dy * tail;
+  c.save();
+  c.globalCompositeOperation = 'lighter';
+  c.lineCap = 'round';
+  c.globalAlpha = (1 - k * 0.6) * 0.4;
+  c.strokeStyle = st.glow;
+  c.lineWidth = st.w * 3.2;
+  c.beginPath();
+  c.moveTo(tx, ty);
+  c.lineTo(hx, hy);
+  c.stroke();
+  c.globalAlpha = 1 - k * 0.5;
+  c.strokeStyle = st.core;
+  c.lineWidth = st.w;
+  c.stroke();
+  // a big gun's blast at the muzzle, the first instant
+  if (e.src === 'tank' && k < 0.4) {
+    const a = Math.atan2(dy, dx),
+      f = 1 - k / 0.4;
+    c.globalAlpha = f * 0.8;
+    c.fillStyle = '#ffd890';
+    c.beginPath();
+    c.moveTo(e.x, e.y);
+    c.arc(e.x, e.y, 16 * (1.2 - f * 0.4), a - 0.45, a + 0.45);
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+
 export function drawProjectiles(c: CanvasRenderingContext2D, projectiles: Projectile[]) {
   for (const p of projectiles) {
     const k = Math.min(1, p.t / p.dur),
@@ -188,10 +230,32 @@ export function drawProjectiles(c: CanvasRenderingContext2D, projectiles: Projec
       c.fill();
       continue;
     }
-    c.fillStyle = '#f5e9c8';
-    c.beginPath();
-    c.arc(p.x, p.y - h, p.rocket ? 2.2 : 3, 0, Math.PI * 2);
-    c.fill();
+    if (p.grenade) {
+      // a grenade tumbling through the air
+      c.fillStyle = '#2d3324';
+      c.beginPath();
+      c.arc(p.x, p.y - h, 1.8, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = 'rgba(210,220,190,0.8)';
+      c.fillRect(p.x - 0.5 + Math.cos(p.t * 30), p.y - h - 0.5 + Math.sin(p.t * 30), 1, 1);
+    } else {
+      // a shell: a short streak along its path, a hot core
+      if (!p.rocket && !p.smoke) {
+        const bk = Math.max(0, k - 0.04),
+          bx = p.sx + (p.tx - p.sx) * bk,
+          by = p.sy + (p.ty - p.sy) * bk - Math.sin(bk * Math.PI) * p.arc;
+        c.strokeStyle = 'rgba(255,230,190,0.45)';
+        c.lineWidth = 1.6;
+        c.beginPath();
+        c.moveTo(bx, by);
+        c.lineTo(p.x, p.y - h);
+        c.stroke();
+      }
+      c.fillStyle = '#f5e9c8';
+      c.beginPath();
+      c.arc(p.x, p.y - h, p.rocket ? 2.2 : 2.6, 0, Math.PI * 2);
+      c.fill();
+    }
     c.fillStyle = 'rgba(0,0,0,0.25)';
     c.beginPath();
     c.arc(p.x, p.y, 2, 0, Math.PI * 2);

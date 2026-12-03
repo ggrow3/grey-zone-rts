@@ -1,5 +1,7 @@
 // The computer opponent. Team-parametric; uses the game's seeded RNG so it is deterministic.
-import { UA, RU, UNITS, STRUCTS, UPGRADES, DIG_TIME, KITS, KIT_TYPES } from './data';
+import { fighterBlock, fighterOf } from './sim/nato';
+import { canEnter, capacity, occupants } from './sim/garrison';
+import { NATO, UA, RU, UNITS, STRUCTS, UPGRADES, DIG_TIME, KITS, KIT_TYPES } from './data';
 import type { Kit } from './data';
 import { dist } from './dmath';
 import type { Game } from './sim';
@@ -21,6 +23,8 @@ export const BOT_TRADE = {
   rich: 800,
   bomberStock: 200,
   bomberCap: 6,
+  /** Ukraine sends a lot of supplies to NATO each round while its stock is above this and it has no F-16 */
+  natoAbove: 500,
 };
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';
@@ -422,14 +426,23 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   if (bot.tradeT <= 0) {
     bot.tradeT = BOT_TRADE.period;
     const stock = g.food[T];
-    if (stock > BOT_TRADE.sellAbove) g.apply(T, { kind: 'trade', act: 'sell' });
+    // Ukraine: an F-16 once the credit is there; until then spare supplies go to NATO
+    if (T === UA && !fighterBlock(g, T)) g.apply(T, { kind: 'nato', act: 'f16' });
+    if (T === UA && stock > BOT_TRADE.natoAbove && !fighterOf(g, T)) g.apply(T, { kind: 'nato', act: 'supplies' });
+    if (g.food[T] > BOT_TRADE.sellAbove) g.apply(T, { kind: 'trade', act: 'sell' });
     else if (stock < BOT_TRADE.buyBelow) {
       // short of supplies with money in hand: buy a lot, two when rich
       const lots = g.funds[T] > BOT_TRADE.rich ? 2 : 1;
       for (let i = 0; i < lots && g.funds[T] >= buyPrice(g, T) + BOT_TRADE.keep; i++)
         g.apply(T, { kind: 'trade', act: 'buy' });
     }
-    if (g.funds[T] < 150) {
+    // a drone licence earns NATO credit as well as funds: Ukraine sells those first, and sooner
+    const droneLic =
+      T === UA && !fighterOf(g, T)
+        ? NATO.droneTech.find(k => g.upgrades[T][k] && !g.licences[T][k])
+        : undefined;
+    if (droneLic && g.funds[T] < 600) g.apply(T, { kind: 'licence', key: droneLic });
+    else if (g.funds[T] < 150) {
       const lic = Object.keys(g.upgrades[T]).find(k => g.upgrades[T][k] && !g.licences[T][k] && UPGRADES[k]);
       if (lic) g.apply(T, { kind: 'licence', key: lic });
     }
@@ -544,6 +557,35 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
       if (contact) unload.push(v.id);
     }
     if (unload.length) g.apply(T, { kind: 'unload', ids: unload });
+  }
+  // squads defending a town it holds go into an empty house there when the enemy comes near
+  bot.garrisonT = (bot.garrisonT === undefined ? 20 : bot.garrisonT) - dt;
+  if (bot.garrisonT <= 0) {
+    bot.garrisonT = 12;
+    for (const d of g.depots) {
+      if (d.owner !== T) continue;
+      const threat = g.units.some(e => e.team === E && !e.dead && e.seenBy[T] && !e.def.air && dist(e, d) < 600);
+      if (!threat) continue;
+      const sq = g.units.find(
+        u =>
+          u.team === T &&
+          !u.dead &&
+          u.def.troop &&
+          !u.inside &&
+          !u.entering &&
+          !u.aboard &&
+          u.order.kind === 'idle' &&
+          dist(u, d) < d.r + 260
+      );
+      if (!sq) continue;
+      const house = g.structs.find(
+        s => s.civ && canEnter(g, sq, s) && occupants(g, s, true).length < capacity(s) && dist(s, sq) < 220
+      );
+      if (house) {
+        g.apply(T, { kind: 'garrison', ids: [sq.id], targetId: house.id });
+        break;
+      }
+    }
   }
   // squads take on extra operators when people are spare, so more drones can fly
   bot.opsT = (bot.opsT === undefined ? 40 : bot.opsT) - dt;
@@ -689,10 +731,18 @@ function botSpend(g: Game, bot: Bot) {
       ],
       ['moto', t > 45 ? 3 : 0],
       ['infantry', slots < 2 ? 6 : 2],
+      // a sniper or two against an enemy that fields a lot of infantry
+      ['sniper', t > 120 && eInf >= 5 && g.typeCount(T, 'sniper') < 3 ? 0.9 : 0],
       ['mavic', ((recon < 3 ? 1 : 0) + spotter) * hasOp],
       // interceptors and air defense scale with the enemy's air
       ['interceptor', ((t > 120 ? 1 : 0) + Math.min(3, eAir / 3) - (myInt > eAir ? 1 : 0)) * hasOp],
-      ['aa', (t > 90 ? 1.2 : 0.7) + (eAir >= 6 && myAA < 4 ? 1.5 : 0) + (eHeavyAir >= 1 ? 1 : 0)],
+      [
+        'aa',
+        (t > 90 ? 1.2 : 0.7) +
+          (eAir >= 6 && myAA < 4 ? 1.5 : 0) +
+          (eHeavyAir >= 1 ? 1 : 0) +
+          (seen.some(u => u.def.fighter) && myAA < 5 ? 1.5 : 0),
+      ],
       // bombers and rockets crack dug-in infantry and nets
       // every bomb is paid from the stock: no bombers it cannot arm, and no more than a handful
       [

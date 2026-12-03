@@ -16,9 +16,11 @@ import {
   RU,
   UA,
   TRADE,
+  NATO,
 } from '../../game/data';
 import { clamp } from '../../game/dmath';
 import { sellPrice, buyPrice, offersOf, techPrice, licenceValue } from '../../game/sim/trade';
+import { fighterBlock, fighterOf, sendable, droneCredit } from '../../game/sim/nato';
 
 const props = defineProps<{ ctl: Controller; tick: number }>();
 const emit = defineEmits<{ (e: 'tech'): void }>();
@@ -123,6 +125,20 @@ const market = computed(() => {
       .filter(k => g().upgrades[T][k] && !g().licences[T][k])
       .map(k => ({ key: k, label: upgLabel(T, k), pay: licenceValue(k) })),
     blocked: T === UA && g().support < TRADE.supportMin,
+  };
+});
+/** Ukraine's NATO deal: credit, what stands in the way of the F-16, and the drones selected that could be sent */
+const nato = computed(() => {
+  void props.tick;
+  const T = props.ctl.team;
+  if (T !== UA) return null;
+  const drones = props.ctl.selUnits().filter(u => sendable(u));
+  return {
+    credit: Math.floor(g().natoCredit),
+    block: fighterBlock(g(), T),
+    flying: !!fighterOf(g(), T),
+    drones: drones.length,
+    droneCredit: drones.reduce((a, u) => a + droneCredit(u), 0),
   };
 });
 function setTab(t: 'build' | 'procure' | 'trade') {
@@ -290,6 +306,57 @@ function setTab(t: 'build' | 'procure' | 'trade') {
         </button>
       </div>
       <div id="cmdbody" v-else-if="ctl.cmdTab === 'trade'">
+        <template v-if="nato">
+          <div class="natoBar">
+            NATO credit <b>{{ nato.credit }}</b> / {{ NATO.f16Credit }} for an F-16
+          </div>
+          <button
+            type="button"
+            class="cmd trade"
+            :disabled="!!nato.block"
+            :title="
+              'NATO sends an F-16 fighter for ' +
+              NATO.f16Credit +
+              ' credit. It patrols where you send it and hunts drones, rearms over the border, and can be shot down by air defence (losing it costs support). ' +
+              (nato.block || '')
+            "
+            @click="ctl.nato('f16')"
+          >
+            <div class="name">NATO: F-16 fighter</div>
+            <div class="meta">
+              <span>{{ nato.flying ? 'flying' : NATO.f16Credit + ' credit' }}</span><span>anti-drone</span>
+            </div>
+          </button>
+          <button
+            type="button"
+            class="cmd trade"
+            :disabled="!nato.drones"
+            title="The selected drones fly to the western border and are handed to NATO; each earns credit towards an F-16 when it gets there. Select drones from the drone works first."
+            @click="ctl.nato('drones')"
+          >
+            <div class="name">Send selected drones to NATO</div>
+            <div class="meta">
+              <span>{{ nato.drones ? '+' + nato.droneCredit + ' credit' : 'select drones' }}</span
+              ><span>{{ nato.drones }} drones</span>
+            </div>
+          </button>
+          <button
+            type="button"
+            class="cmd trade"
+            :disabled="market.stock < TRADE.lot"
+            :title="
+              'A truck takes ' +
+              TRADE.lot +
+              ' supplies to NATO: credit towards an F-16 when it arrives, no funds.'
+            "
+            @click="ctl.nato('supplies')"
+          >
+            <div class="name">{{ TRADE.lot }} supplies to NATO</div>
+            <div class="meta">
+              <span>+{{ NATO.supplyCredit }} credit</span><span>by truck</span>
+            </div>
+          </button>
+        </template>
         <button
           type="button"
           class="cmd trade"
@@ -364,7 +431,8 @@ function setTab(t: 'build' | 'procure' | 'trade') {
         >
           <div class="name">Licence: {{ l.label }}</div>
           <div class="meta">
-            <span>+{{ l.pay }} funds</span><span>once</span>
+            <span>+{{ l.pay }} funds{{ nato && NATO.droneTech.includes(l.key) ? ', +' + l.pay + ' NATO credit' : '' }}</span
+            ><span>once</span>
           </div>
         </button>
       </div>

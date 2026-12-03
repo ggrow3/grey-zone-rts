@@ -549,6 +549,14 @@ table.log th {
   border-color: var(--ok);
   border-left-color: var(--ok);
 }
+.natoBar {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--dim, #9aa0a6);
+}
+.natoBar b {
+  color: #ffd60a;
+}
 .cmd.barracks {
   border-left-color: var(--c-barracks);
 }
@@ -1316,4 +1324,53 @@ details.about p {
   text-align: left;
   font-size: 14px;
   line-height: 1.5;
+}
+
+/* developer mode: the frame-time overlay (F3) */
+#devOverlay {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  z-index: 40;
+  width: 252px;
+  padding: 6px;
+  background: rgba(10, 12, 9, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  font: 11px/1.35 ui-monospace, Consolas, monospace;
+  color: #d8d4c4;
+  pointer-events: none;
+}
+#devOverlay .head {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+#devOverlay .head b {
+  font-size: 16px;
+  color: #7fd17f;
+}
+#devOverlay .head b.warn {
+  color: #e0a030;
+}
+#devOverlay .head b.bad {
+  color: #ff6b6b;
+}
+#devOverlay canvas {
+  display: block;
+  width: 240px;
+  height: 50px;
+  background: rgba(255, 255, 255, 0.04);
+}
+#devOverlay table {
+  width: 100%;
+  margin-top: 4px;
+  border-collapse: collapse;
+}
+#devOverlay td.n {
+  text-align: right;
+}
+#devOverlay .foot {
+  margin-top: 3px;
+  opacity: 0.5;
 }

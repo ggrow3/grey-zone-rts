@@ -4,7 +4,7 @@
 // The technology exchange: Ukraine deals with NATO, Russia with its partners. A side sells a licence for an item it
 // has researched (paid once, and it keeps the item), or buys an item outright from a short list that changes every
 // few minutes, at a premium. Ukraine's purchases need public support.
-import { UA, UNITS, UPGRADES, TRADE, TEAMS, upgLabel } from '../data';
+import { UA, UNITS, UPGRADES, TRADE, TEAMS, NATO, upgLabel } from '../data';
 import type { Game } from './game';
 import { MOVE } from './orders';
 import { planRoute } from './movement';
@@ -117,6 +117,11 @@ export function sellLicence(g: Game, team: number, key: string) {
   g.licences[team][key] = true;
   g.funds[team] += pay;
   if (team === UA) g.support = Math.min(100, g.support + TRADE.licenceSupport);
+  // drone technology is what NATO wants most: it counts towards a fighter as well
+  if (team === UA && NATO.droneTech.includes(key)) {
+    g.natoCredit += pay;
+    g.notify(team, 'NATO credits the drone licence: +' + pay + ' towards an F-16');
+  }
   g.notify(team, 'Licence for ' + upgLabel(team, key) + ' sold: +' + pay + ' funds');
   g.addLog(team, 'research', TEAMS[team].name + ' licensed ' + upgLabel(team, key));
 }

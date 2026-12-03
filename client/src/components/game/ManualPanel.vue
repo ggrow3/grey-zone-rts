@@ -347,10 +347,11 @@ const CONTROLS: [string, string][] = [
         <h4>Cover against drones</h4>
         <p>
           A squad in an open field takes 45% extra from every drone strike; in a town 55% less, in a wood 65% less (and
-          it cannot be seen beyond 140), in a trench 75% less, and in a trench dug inside a wood 85% less. Drones are
+          it cannot be seen beyond 140), in a trench 75% less, and in a trench dug inside a wood 97% less. Drones are
           hard for other drones to hit: a Stingray or Yelka misses a quarter more of its shots than a gun on the ground, so
           interceptors need numbers and machine guns and air defense do the real shooting. Move squads from cover to
-          cover and dig in the moment they stop. Artillery follows the same rule: a gun in a wood is hidden beyond 140,
+          cover and dig in the moment they stop. A trench in a wood is a bunker: drones do almost nothing to it (97%
+          less), but a tank round or a grenade hits it in full. Artillery follows the same rule: a gun in a wood is hidden beyond 140,
           shows on radar for only two seconds after a shot, and takes 65% less from drones; in the open it is exposed
           for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the recon quad is out of reach of
           machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of that, so expect them
@@ -415,6 +416,27 @@ const CONTROLS: [string, string][] = [
           gun or robot steers round a wood, and a road through one stays open. A tank can be switched to Plow (R): a
           dozer blade goes on, it drives straight through the trees, and it moves at 55% speed everywhere until it is
           switched back to Mobile.
+        </p>
+        <h4>Grenades, snipers and buildings</h4>
+        <p>
+          Rifle, mercenary, North Korean and defector squads carry two hand grenades. A squad throws one on its own at an
+          enemy vehicle, a dug-in or sheltered squad, or a building within 55, at most one every 4 seconds. A grenade
+          ignores cover and is hard on armour and walls. Squads get them back one at a time, every 20 seconds, for 5
+          supplies, near the headquarters or a town of yours with supplies.
+        </p>
+        <p>
+          The barracks trains a sniper (150 funds): one marksman with a long rifle that reaches 190 and kills a squad
+          in a few shots. The enemy sees it only within 90, or from a drone overhead. It is alone and lightly
+          protected: a squad that gets within reach kills it in seconds.
+        </p>
+        <p>
+          Squads can go into buildings. Select them and right-click a civilian building or one of your own: they walk
+          over and go in. A small building holds 2 squads and a big one 3, and a building the enemy holds is closed to
+          you. Inside, a squad stays put, shoots 15% farther from the windows, and takes 35% of the harm it would take
+          outside: 10% from drones, 60% from a tank's gun or a blast. A badge over the roof shows who is inside, with
+          each squad's health. Select the building to see the list. Give a squad inside a move order, or select the
+          building and press U (or Leave in the panel), to bring them out. A building destroyed with squads inside
+          comes down on them.
         </p>
         <h4>High and low ground</h4>
         <p>
@@ -493,6 +515,29 @@ const CONTROLS: [string, string][] = [
           Ukraine and with its partners for Russia: sell a licence for anything you have researched (half its cost,
           once, and you keep it; Ukraine gains 3 support), or buy one of three offered items outright for half again its
           cost. The offer list changes every three minutes, and Ukraine buys only while support is 50% or more.
+        </p>
+        <h4>NATO and the F-16 (Ukraine)</h4>
+        <p>
+          Ukraine can earn NATO credit towards an F-16 fighter, shown at the top of the Trade tab, in three ways:
+        </p>
+        <ul>
+          <li>
+            Select drones from the drone works and press "Send selected drones to NATO". They fly to the western border,
+            and each earns 1.5 times its cost when it gets there.
+          </li>
+          <li>
+            Sell a licence for drone technology (Signal relay, Drone swarm control, Full autonomy, Frequency hopping,
+            Launch rails or Thermal cameras). It pays funds as usual and the same again in credit.
+          </li>
+          <li>Send 50 supplies to NATO by truck: 90 credit when the truck arrives, and no funds.</li>
+        </ul>
+        <p>
+          With 600 credit, and support at 50% or more, NATO sends one F-16. It flies in from the west and circles in
+          front of your headquarters; right-click to send it where it should hunt. It fires missiles at drones,
+          deadly to Gerans, Lancets and heavy bombers and less so to small quads. Its panel shows fuel and missiles
+          left. When either runs out it flies back over the border, out of sight and reach, rearms for 50 seconds, and
+          returns to the same spot. Russian air defence can shoot it down, which costs 8 support, and you can then earn
+          another. Russia has no such deal.
         </p>
         <h4>The grid</h4>
         <p>

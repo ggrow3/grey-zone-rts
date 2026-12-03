@@ -3,7 +3,7 @@
 // from what is near it: the stock within reach of the headquarters, a town's stores at the front, nothing in between.
 // A squad eats; a vehicle burns its supplies as it drives. A squad out of supplies fights and walks worse, a vehicle
 // out of them crawls. Shells and bombs are paid from the stock too (logistics.ts, units.ts).
-import { UA, RU, FOOD, SUPPLY, SITE_BOOST, FUEL_USERS, UNITS } from '../data';
+import { UA, RU, FOOD, SUPPLY, SITE_BOOST, FUEL_USERS, UNITS, GRENADE } from '../data';
 import { dist } from '../dmath';
 import type { Game } from './game';
 
@@ -30,8 +30,22 @@ export function updateFood(g: Game, dt: number) {
     // squads eat; vehicles burn a little standing still (driving burns more, in movement.ts)
     u.rations = Math.max(0, u.rations - (troop ? FOOD.eat : SUPPLY.idleUse) * dt);
     let need = Math.min(max - u.rations, FOOD.resupply * dt);
-    // draw on the stock when close to the headquarters
+    // grenades come back, one at a time, near the headquarters or a stocked town
     const hq = hqs[u.team];
+    const gmax = u.def.grenades || 0;
+    if (troop && gmax && (u.grenades ?? gmax) < gmax) {
+      const home = hq && dist(u, hq) <= FOOD.hqRange;
+      const town = !home && g.depots.some(d0 => d0.owner === u.team && (d0.food || 0) > 0 && dist(u, d0) <= FOOD.townRange + d0.r);
+      if ((home || town) && g.food[u.team] >= GRENADE.cost) {
+        u.grenadeT = (u.grenadeT || 0) + dt;
+        if (u.grenadeT >= GRENADE.refill) {
+          u.grenadeT = 0;
+          u.grenades = (u.grenades ?? gmax) + 1;
+          g.food[u.team] -= GRENADE.cost;
+        }
+      }
+    }
+    // draw on the stock when close to the headquarters
     if (need > 0 && hq && dist(u, hq) <= FOOD.hqRange) {
       const take = Math.min(need, g.food[u.team]);
       g.food[u.team] -= take;

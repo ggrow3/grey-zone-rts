@@ -21,6 +21,7 @@ import {
 } from '../../game/data';
 import type { ModeDef } from '../../game/data';
 import { rankOf } from '../../game/sim';
+import { canHold, capacity, occupants } from '../../game/sim/garrison';
 import { dist, clamp } from '../../game/dmath';
 
 const props = defineProps<{ ctl: Controller; tick: number }>();
@@ -76,7 +77,7 @@ const modeDesc = (grp: { defs: ModeDef[]; units: Unit[] }) => {
 };
 const canPilot = computed(() => {
   const u = one.value;
-  return !!u && u.isUnit && !!u.def.air && !u.def.auto && !u.grounded && !u.landed;
+  return !!u && u.isUnit && !!u.def.air && !u.def.auto && !u.def.fighter && !u.grounded && !u.landed;
 });
 const piloting = computed(() => {
   void props.tick;
@@ -220,6 +221,14 @@ function unitRows(e: Unit): [string, string][] {
     ]);
   if (d.fuelDrone) rows.push(['Power', 'gasoline engine: needs no charging']);
   if (d.jet) rows.push(['Power', 'turbojet']);
+  if (d.fighter) {
+    if (e.away) rows.push(['Rearming', 'over the border, back in ' + Math.ceil(e.away) + ' s']);
+    else {
+      rows.push(['Fuel', Math.max(0, Math.ceil(e.jetFuel ?? d.sortie!)) + ' s of ' + d.sortie]);
+      rows.push(['Missiles', (e.missiles ?? d.missiles!) + ' of ' + d.missiles]);
+      rows.push(['Patrol', e.homing ? 'flying home to rearm' : 'right-click to send it where it should hunt']);
+    }
+  }
   if (d.troop)
     rows.push([
       'Supplies',
@@ -314,6 +323,12 @@ function unitRows(e: Unit): [string, string][] {
   if (d.minRange) rows.push(['Minimum range', String(d.minRange)]);
   return rows;
 }
+/** the squads this player can see inside a building, and how many it holds; null for buildings nobody can enter */
+function shelter(s: Struct): { inside: Unit[]; room: number } | null {
+  if (!canHold(s) || !(s.civ || s.team === props.ctl.team)) return null;
+  const PL = props.ctl.team;
+  return { inside: occupants(g(), s).filter(u => u.team === PL || u.seenBy[PL]), room: capacity(s) };
+}
 function structRows(e: Struct): [string, string][] {
   const d = e.def,
     rows: [string, string][] = [];
@@ -369,6 +384,27 @@ function structRows(e: Struct): [string, string][] {
           <span>{{ r[0] }}</span
           ><b>{{ r[1] }}</b>
         </div>
+        <template v-if="shelter(one as Struct)">
+          <div class="row">
+            <span>Inside</span><b>{{ shelter(one as Struct)!.inside.length }} / {{ shelter(one as Struct)!.room }} squads</b>
+          </div>
+          <div class="row dim" v-for="u in shelter(one as Struct)!.inside" :key="u.id">
+            <span>{{ u.def.label[u.team] }}{{ u.callsign ? ' ' + u.callsign : '' }}</span
+            ><b>{{ Math.ceil(u.hp) }} / {{ u.def.hp }}</b>
+          </div>
+          <button
+            v-if="shelter(one as Struct)!.inside.some(u => u.team === ctl.team)"
+            type="button"
+            class="strike"
+            title="Bring your squads out of this building"
+            @click="ctl.leaveSelected()"
+          >
+            Leave the building (U)
+          </button>
+          <div v-else-if="!shelter(one as Struct)!.inside.length" class="row dim">
+            Right-click it with squads selected to put them inside
+          </div>
+        </template>
         <button
           v-if="UPGRADES_TO[one.type] && one.team === ctl.team && (one as Struct).build >= 1"
           type="button"
