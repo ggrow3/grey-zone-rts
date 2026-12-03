@@ -91,7 +91,11 @@ export class Particles {
 
   private add(k: K, x: number, y: number, o: Partial<P> = {}) {
     // the small stuff gives way first when the frame rate drops
-    if (this.budget < 1 && (k === K.Ember || k === K.Spark || k === K.Dirt || k === K.SmokeLight) && this.R.next() > this.budget)
+    if (
+      this.budget < 1 &&
+      (k === K.Ember || k === K.Spark || k === K.Dirt || k === K.SmokeLight) &&
+      this.R.next() > this.budget
+    )
       return;
     if (this.ps.length >= this.cap) {
       // full: smoke gives way first, the oldest of it
@@ -227,7 +231,14 @@ export class Particles {
             fy = y + R.rnd(-r, r) * 0.4,
             d = i * 0.35;
           this.add(K.Fire, fx, fy, { delay: d, vy: -8, s: r * R.rnd(0.25, 0.4), grow: 2, life: R.rnd(0.5, 0.9) });
-          this.add(K.SmokeDark, fx, fy, { delay: d + 0.2, vx: WIND.x, vy: WIND.y - 14, s: r * 0.25, grow: r * 0.4, life: 3 });
+          this.add(K.SmokeDark, fx, fy, {
+            delay: d + 0.2,
+            vx: WIND.x,
+            vy: WIND.y - 14,
+            s: r * 0.25,
+            grow: r * 0.4,
+            life: 3,
+          });
         }
         break;
       case 'air': {
@@ -252,7 +263,12 @@ export class Particles {
         const a = R.rnd(0, Math.PI * 2),
           v = R.rnd(50, 80);
         this.add(K.Debris, x, y, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 150, life: 1.6, s: 6 });
-        this.add(K.SmokeDark, x + Math.cos(a) * v * 1.1, y + Math.sin(a) * v * 1.1, { delay: 1.15, s: 6, grow: 16, life: 1.6 });
+        this.add(K.SmokeDark, x + Math.cos(a) * v * 1.1, y + Math.sin(a) * v * 1.1, {
+          delay: 1.15,
+          s: 6,
+          grow: 16,
+          life: 1.6,
+        });
         // the hull burns on under a black column
         for (let i = 0; i < 10; i++)
           this.add(K.SmokeDark, x + R.rnd(-3, 3), y, {
@@ -315,7 +331,14 @@ export class Particles {
       this.add(K.Fire, px, py, { delay: d, s: r * 0.25, grow: r * 0.3, life: 0.3 });
       for (let j = 0; j < 3; j++) {
         const a = R.rnd(0, Math.PI * 2);
-        this.add(K.Spark, px, py, { delay: d, vx: Math.cos(a) * 110, vy: Math.sin(a) * 110, vz: 40, life: 0.35, s: 1.2 });
+        this.add(K.Spark, px, py, {
+          delay: d,
+          vx: Math.cos(a) * 110,
+          vy: Math.sin(a) * 110,
+          vz: 40,
+          life: 0.35,
+          s: 1.2,
+        });
       }
     }
   }
@@ -405,8 +428,9 @@ export class Particles {
     }
   }
 
-  /** a building burning: a column of smoke from one badly hit, flames from one nearly gone */
-  buildings(structs: Struct[], PL: number, dt: number) {
+  /** a building burning: a column of smoke from one badly hit, flames from one nearly gone (in dry weather only:
+   * rain and snow leave it smouldering) */
+  buildings(structs: Struct[], PL: number, dt: number, flames = true) {
     if (!this.enabled) return;
     this.buildT -= dt;
     if (this.buildT > 0) return;
@@ -431,7 +455,7 @@ export class Particles {
         grow: s.r * 0.3,
         life: this.rnd(4, 6),
       });
-      if (f < 0.3)
+      if (f < 0.3 && flames)
         this.add(K.Fire, s.x + this.rnd(-s.r, s.r) * 0.4, s.y + this.rnd(-s.r, s.r) * 0.3, {
           vy: -this.rnd(6, 14),
           s: this.rnd(5, 10),
@@ -471,15 +495,15 @@ export class Particles {
     }
   }
 
-  /** wrecks burn for a while, then smoulder */
-  wrecks(ws: Wreck[], dt: number) {
+  /** wrecks burn for a while (`burnFor` seconds: less in rain or snow), then smoulder */
+  wrecks(ws: Wreck[], dt: number, burnFor = 20) {
     if (!this.enabled) return;
     this.wreckT -= dt;
     if (this.wreckT > 0) return;
     this.wreckT = 0.25;
     for (const w of ws) {
       if (w.t > 40) continue;
-      const burning = w.t < 20;
+      const burning = w.t < burnFor;
       this.add(burning ? K.SmokeDark : K.SmokeLight, w.x + this.rnd(-4, 4), w.y + this.rnd(-4, 4), {
         vx: WIND.x + this.rnd(-3, 3),
         vy: WIND.y - this.rnd(8, 14),

@@ -1,4 +1,5 @@
 // Player input: camera, selection, hotkeys, and turning clicks into simulation commands.
+import { fieldTroops } from './troops';
 import { canHold, occupants } from './sim/garrison';
 import { sendable } from './sim/nato';
 import {
@@ -575,6 +576,19 @@ export class Controller {
     this.selection = all;
     this.onMessage('Whole army selected: ' + all.length + ' units');
   }
+  /**
+   * the top bar's "All troops" button: every soldier and vehicle of yours on the ground, wherever it is. Drones and
+   * aircraft stay out (` takes them too), and so do squads sheltering in buildings, which an order would pull out.
+   */
+  selectTroops() {
+    if (this.view.pilot) return;
+    const { all: field, housed } = fieldTroops(this.game.units, this.team);
+    const all = field.filter(u => !holderOf(this.view, u));
+    if (!all.length) return this.onMessage(housed ? 'Every squad is in a building' : 'No troops to select');
+    this.selection = all;
+    this.view.drag = null;
+    this.onMessage('All troops selected: ' + all.length + (housed ? ' (' + housed + ' left in buildings)' : ''));
+  }
   /** a digit: recall the group; the same digit again within a moment moves the camera to it */
   private recallGroup(k: string) {
     const list = (this.groups[k] || []).filter(u => !u.dead);
@@ -812,8 +826,7 @@ export class Controller {
   findShelterAt(x: number, y: number): Struct | null {
     const g = this.game,
       PL = this.team;
-    for (const s of g.structs)
-      if (canHold(s) && (s.civ || s.team === PL) && dist(s, { x, y }) <= s.r) return s;
+    for (const s of g.structs) if (canHold(s) && (s.civ || s.team === PL) && dist(s, { x, y }) <= s.r) return s;
     return null;
   }
   /** one of the player's own units (trucks too) or buildings under a map point, other than the units given */

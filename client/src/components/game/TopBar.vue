@@ -19,9 +19,14 @@ const props = defineProps<{
   advisor: boolean;
   cinema?: boolean;
   opponent?: string;
+  /** show the "All troops" button (not when watching the bots or a replay) */
+  troops?: boolean;
 }>();
 const emit = defineEmits<{
-  (e: 'toggle', panel: 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor' | 'cinema'): void;
+  (
+    e: 'toggle',
+    panel: 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor' | 'cinema' | 'troops'
+  ): void;
   (e: 'basemap'): void;
   (e: 'gfx'): void;
   (e: 'leave'): void;
@@ -301,6 +306,15 @@ function gasClass(r: { owner: number }) {
     <div class="stat">
       <span class="val">{{ fmtTime(game.gameTime) }}</span>
     </div>
+    <button
+      type="button"
+      v-if="troops"
+      class="troops"
+      title="Select every soldier and vehicle you have on the ground, wherever it is. Drones stay out (the ` key takes them too), and so do squads in buildings"
+      @click="emit('toggle', 'troops')"
+    >
+      All troops
+    </button>
     <button type="button" v-if="canPause" @click="emit('toggle', 'pause')">{{ paused ? 'Resume' : 'Pause' }}</button>
     <button type="button" v-if="canPause" title="Simulation speed for solo games (])" @click="emit('toggle', 'speed')">
       {{ speed }}x

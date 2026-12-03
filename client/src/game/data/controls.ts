@@ -84,6 +84,10 @@ export const CONTROLS: [string, string][] = [
     'on a unit: select every unit of that type on screen (tanks, squads, drones alike); on empty ground: every drone on screen. With Ctrl held: every unit of that type on the whole map',
   ],
   ['`', 'select your whole army, wherever it is'],
+  [
+    'All troops',
+    'the top bar button: every soldier and vehicle you have on the ground, wherever it is; drones and squads in buildings stay out',
+  ],
   ['G', 'form the selected drones into a swarm, or disband one'],
   [
     'Shift+1 to 0',

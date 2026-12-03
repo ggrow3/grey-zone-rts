@@ -68,7 +68,7 @@ const props = defineProps<{
   map?: string;
 }>();
 
-type Panel = 'tech' | 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor' | 'cinema';
+type Panel = 'tech' | 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor' | 'cinema' | 'troops';
 interface Result {
   won: boolean;
   title: string;
@@ -696,7 +696,8 @@ function onToggle(p: Panel) {
     msg('Speed ' + speed.value + 'x');
     return;
   }
-  if (p === 'tech') showTech.value = !showTech.value;
+  if (p === 'troops') ctl.value?.selectTroops();
+  else if (p === 'tech') showTech.value = !showTech.value;
   else if (p === 'manual') showManual.value = !showManual.value;
   else if (p === 'legend') showLegend.value = !showLegend.value;
   else if (p === 'pause') togglePause();
@@ -1182,6 +1183,7 @@ function continuePlaying() {
         :tick="hudTick"
         :paused="paused"
         :can-pause="!isNet"
+        :troops="!$props.watch && !$props.replay"
         :speed="speed"
         :basemap="basemap"
         :audio="audioMode"

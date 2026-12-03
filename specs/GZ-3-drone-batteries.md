@@ -28,7 +28,7 @@ keeps my drones in the fight.
 - **GZ-3-R7** (Event-driven) When a drone lands at a headquarters or a drone works, the game shall swap its battery in the full swap time.
 - **GZ-3-R8** (Event-driven) When a drone lands beside an infantry squad, the game shall swap its battery in half the swap time.
 - **GZ-3-R9** (Event-driven) When a battery swap ends, the game shall fill the battery.
-- **GZ-3-R10** (State-driven) While it rains, the game shall drain batteries one and a half times as fast, and while it snows twice as fast.
+- **GZ-3-R10** (State-driven) While it rains, the game shall drain batteries faster by how each drone is built (1.6 times for a small radio quad, less for fiber FPVs, bombers and the Lancet, not at all for the long-range fixed wings; GZ-51), and while it snows twice as fast.
 - **GZ-3-R11** (Unwanted behaviour) If a drone's battery is flat and it has nowhere to land, then the game shall destroy the drone.
 - **GZ-3-R12** (Event-driven) When a player presses Home, the game shall send every airborne battery drone of that side to land.
 

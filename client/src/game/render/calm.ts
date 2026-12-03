@@ -4,6 +4,7 @@
 // never changes it, and it keeps the game's clock, so a paused game stays paused and a replay matches.
 import type { Game } from '../sim';
 import { W, H } from '../map';
+import { wreckBurning } from '../sim/wet';
 
 /** the side of a cell, in world units */
 export const CALM_CELL = 300;
@@ -39,8 +40,9 @@ export class Calm {
     }
     if (t - this.slowT < 0.5) return;
     this.slowT = t;
-    for (const w of g.wrecks) if (w.t < 20) this.stamp(w.x, w.y, t);
-    for (const s of g.structs) if (!s.dead && s.build >= 1 && s.hp < s.def.hp * 0.3 && !s.def.trench && !s.def.mine) this.stamp(s.x, s.y, t);
+    for (const w of g.wrecks) if (wreckBurning(g, w)) this.stamp(w.x, w.y, t);
+    for (const s of g.structs)
+      if (!s.dead && s.build >= 1 && s.hp < s.def.hp * 0.3 && !s.def.trench && !s.def.mine) this.stamp(s.x, s.y, t);
   }
 
   /** the game time of the last fighting in the cells a box touches */

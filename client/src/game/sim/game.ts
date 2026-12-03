@@ -102,6 +102,7 @@ import type { FrontState } from './front';
 import { updateFood } from './food';
 import { updateSnow } from './snow';
 import { updateMud } from './mud';
+import { rainOn } from './wet';
 import { updateAmmo, updateDepots, updateTrade, updateRepairs } from './logistics';
 import { updatePrices } from './trade';
 import { updateStruct, updateHealing, updateNets, updateJamming } from './structures';
@@ -1120,15 +1121,21 @@ export class Game {
     return this.isNight() ? DAY_CYCLE - p : NIGHT_FROM - p;
   }
   /** how far anything sees right now: fog, snow, and night all shorten it */
-  visionMul(u: { def: UnitDef; team: number } | null): number {
+  visionMul(u: { def: UnitDef; team: number; type?: string } | null): number {
     const k = this.weather.kind;
-    let m = k === 'fog' ? 0.45 : k === 'snow' ? 0.7 : k === 'rain' ? 0.85 : 1;
+    // rain blurs a drone's camera by how it is built (sim/wet.ts); the ground just sees a little less far
+    const wetAir = u && u.type ? rainOn(this, u.type, u.def) : null;
+    let m = k === 'fog' ? 0.45 : k === 'snow' ? 0.7 : wetAir ? wetAir.sight : k === 'rain' ? 0.85 : 1;
     if (this.isNight()) m *= u && u.def.air ? (this.upgrades[u.team].thermal ? 1 : 0.85) : 0.6;
     return m;
   }
-  /** drones hunt a shorter way in fog and at night */
-  huntMul(): number {
-    return (this.weather.kind === 'fog' ? 0.5 : this.weather.kind === 'snow' ? 0.75 : 1) * (this.isNight() ? 0.85 : 1);
+  /** drones hunt a shorter way in fog, snow and at night, and in rain by how they are built (sim/wet.ts) */
+  huntMul(u?: { type: string; def: UnitDef }): number {
+    const wetAir = u ? rainOn(this, u.type, u.def) : null;
+    return (
+      (this.weather.kind === 'fog' ? 0.5 : this.weather.kind === 'snow' ? 0.75 : wetAir ? wetAir.hunt : 1) *
+      (this.isNight() ? 0.85 : 1)
+    );
   }
   /** quads stay down in snow */
   quadsGrounded(): boolean {
@@ -1136,7 +1143,7 @@ export class Game {
   }
   /** ground speed off the roads in the mud */
   moveMul(u: Unit): number {
-    if (u.def.air) return 1;
+    if (u.def.air) return rainOn(this, u.type, u.def)?.speed ?? 1;
     return (
       (!u.onRoad && this.weather.kind === 'rain' ? 0.8 : 1) *
       this.snowMul(u) *
