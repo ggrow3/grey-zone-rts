@@ -314,15 +314,12 @@ export const NATO = {
   droneRate: 1.5,
   supplyCredit: 90,
   droneTech: ['relay', 'auto2', 'auto3', 'freqHop', 'launchRail', 'thermal'],
-  f16Credit: 600,
-  stationAhead: 450,
+  f16Credit: 450,
+  stationAhead: 300,
   orbitR: 140,
   lossSupport: 8,
 };
 
-/** hand grenades: two a squad, thrown at a vehicle, a dug-in or sheltered enemy squad, or a building within `range`;
- * a blast that ignores cover and does well against armour and walls; one comes back every `refill` seconds near the
- * headquarters or a stocked town, for `cost` supplies */
 /** what a unit's death leaves: a fireball of this radius, and what follows it. Drawing and sound only */
 export type BlastExtra = 'dust' | 'pop' | 'fuel' | 'cookoff' | 'missiles' | 'shells' | 'tank' | 'rockets' | 'air' | 'plain';
 export const BLAST: Record<string, { r: number; extra: BlastExtra }> = {
@@ -361,6 +358,9 @@ export function blastOf(type: string, r: number, air: boolean): { r: number; ext
   return BLAST[type] || (air ? { r: 10, extra: 'pop' } : { r: r + 8, extra: 'plain' });
 }
 
+/** hand grenades: two a squad, thrown at a vehicle, a dug-in or sheltered enemy squad, or a building within `range`;
+ * a blast that ignores cover and does well against armour and walls; one comes back every `refill` seconds near the
+ * headquarters or a stocked town, for `cost` supplies */
 export const GRENADE = {
   carry: 2,
   range: 55,

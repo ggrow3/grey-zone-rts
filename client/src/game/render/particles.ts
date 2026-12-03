@@ -356,6 +356,7 @@ export class Particles {
   }
 
   private trailT = 0;
+  private exhaustT = 0;
   private buildT = 0;
   /** smoke behind rockets and guided bombs in flight, and a thin contrail behind the jets */
   trails(projectiles: Projectile[], units: Unit[], PL: number, dt: number) {
@@ -376,6 +377,23 @@ export class Particles {
       });
       this.add(K.Fire, p.x, p.y - h, { s: 3, grow: -10, life: 0.1 });
     }
+    // exhaust from vehicles on the move, puffed out behind them every few frames
+    this.exhaustT -= 0.04;
+    const puff = this.exhaustT <= 0;
+    if (puff) this.exhaustT = 0.16;
+    for (const u of units) {
+      if (!puff || u.dead || u.def.air || u.def.troop || u.team < 0 || u.order.kind !== 'move') continue;
+      if (!u.seenBy[PL] && u.team !== PL) continue;
+      const bx = u.x - Math.cos(u.angle) * u.def.r * 0.9,
+        by = u.y - Math.sin(u.angle) * u.def.r * 0.9;
+      this.add(K.SmokeDark, bx, by, {
+        vx: -Math.cos(u.angle) * 6 + WIND.x * 0.5,
+        vy: -Math.sin(u.angle) * 6 + WIND.y - 4,
+        s: 1.6,
+        grow: 5,
+        life: 0.9,
+      });
+    }
     for (const u of units) {
       if (u.dead || !(u.def.fighter || u.def.jet) || !u.seenBy[PL] || u.away) continue;
       const bx = u.x - Math.cos(u.angle) * u.def.r,
@@ -393,6 +411,14 @@ export class Particles {
     for (const s of structs) {
       if (s.dead || s.build < 1 || s.def.trench || s.def.mine || s.def.netR || s.def.pylon) continue;
       if (!(s.team === PL || s.civ || s.known[PL])) continue;
+      // a working chimney: the power plant while it has power, a factory while it builds
+      const working =
+        (s.type === 'powerPlant' && (s.pow ?? 1) > 0) || (s.type === 'armorPlant' && s.queue && s.queue.length > 0);
+      if (working) {
+        const cx = s.x + (s.type === 'powerPlant' ? -0.7 : -0.85) * s.r,
+          cy = s.y + (s.type === 'powerPlant' ? -0.45 : -0.65) * s.r;
+        this.add(K.SmokeLight, cx, cy, { vx: WIND.x, vy: WIND.y - 12, s: 2.5, grow: 7, life: 2.2 });
+      }
       const f = s.hp / s.def.hp;
       if (f >= 0.5) continue;
       this.add(K.SmokeDark, s.x + this.rnd(-s.r, s.r) * 0.4, s.y + this.rnd(-s.r, s.r) * 0.4, {

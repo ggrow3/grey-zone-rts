@@ -3940,7 +3940,7 @@ check('GZ-40-R3', 'a lot of supplies sent to NATO leaves the stock and earns 90 
   expect(g.tradeTotal[UA] === 0, 'it was paid as a sale');
 });
 
-check('GZ-40-R4, GZ-40-R5', 'an F-16 needs 600 credit and 50% support, one at a time, and only for Ukraine', () => {
+check('GZ-40-R4, GZ-40-R5', 'an F-16 needs 450 credit and 50% support, one at a time, and only for Ukraine', () => {
   const g = quiet();
   const f16s = () => g.units.filter(u => !u.dead && u.type === 'f16').length;
   g.natoCredit = NATO.f16Credit - 1;

@@ -24,7 +24,7 @@ export const BOT_TRADE = {
   bomberStock: 200,
   bomberCap: 6,
   /** Ukraine sends a lot of supplies to NATO each round while its stock is above this and it has no F-16 */
-  natoAbove: 500,
+  natoAbove: 650,
 };
 import { spawnShaheds } from './sim/strikes';
 import type { Bot, BotTraits, Unit, Pt } from './types';

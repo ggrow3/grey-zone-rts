@@ -9,6 +9,7 @@ import { GFX } from './quality';
 import { DAY_CYCLE, NIGHT_FROM } from '../sim/constants';
 import { Particles } from './particles';
 import { drawOccupants } from './occupants';
+import { drawBirds, drawDrift } from './ambient';
 import { VEH } from './vehicles';
 import { Rng } from '../rng';
 import { mark, end, count, PERF } from '../perf';
@@ -354,6 +355,9 @@ export class Renderer {
     this.fx.trails(g.projectiles, g.units, PL, dt);
     this.fx.buildings(g.structs, PL, dt);
     this.fx.draw(ctx);
+    // birds over the field on a fair day
+    if (GFX.high && !g.isNight() && (g.weather.kind === 'clear' || g.weather.kind === 'fog'))
+      drawBirds(ctx, this.vx0, this.vy0, this.vx1 - this.vx0, this.vy1 - this.vy0, now, g.effects);
     count('particles', this.fx.size);
     end('particles');
   }
@@ -794,8 +798,11 @@ export class Renderer {
         ctx.fillRect(0, 0, vw, vh);
         ctx.restore();
       }
-      // cloud shadows sliding over the ground on a clear day
-      if (k === 'clear' && high) this.drawBlots(ctx, v, now, 'cloud', 0.16, 0.004);
+      // cloud shadows sliding over the ground on a clear day, and dust drifting in the wind
+      if (k === 'clear' && high) {
+        this.drawBlots(ctx, v, now, 'cloud', 0.16, 0.004);
+        drawDrift(ctx, vw, vh, now);
+      }
     }
     if (k === 'fog') {
       ctx.fillStyle = 'rgba(214,218,205,0.34)';

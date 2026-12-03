@@ -532,7 +532,7 @@ const CONTROLS: [string, string][] = [
           <li>Send 50 supplies to NATO by truck: 90 credit when the truck arrives, and no funds.</li>
         </ul>
         <p>
-          With 600 credit, and support at 50% or more, NATO sends one F-16. It flies in from the west and circles in
+          With 450 credit, and support at 50% or more, NATO sends one F-16. It flies in from the west and circles in
           front of your headquarters; right-click to send it where it should hunt. It fires missiles at drones,
           deadly to Gerans, Lancets and heavy bombers and less so to small quads. Its panel shows fuel and missiles
           left. When either runs out it flies back over the border, out of sight and reach, rearms for 50 seconds, and

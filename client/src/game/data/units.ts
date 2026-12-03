@@ -855,7 +855,7 @@ export const UNITS: Record<string, UnitDef> = {
     cost: 0,
     crew: 0,
     time: 0,
-    hp: 220,
+    hp: 300,
     speed: 400,
     evade: 0.45,
     air: true,

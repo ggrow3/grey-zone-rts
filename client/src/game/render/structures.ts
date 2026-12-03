@@ -111,6 +111,49 @@ function rims(c: CanvasRenderingContext2D, type: string, r: number) {
   c.restore();
 }
 
+/** the side's flag on a pole at a building's corner, its cloth rippling in the wind */
+const FLAGS: Record<number, string[]> = { 0: ['#0057b7', '#ffd700'], 1: ['#ffffff', '#0039a6', '#d52b1e'] };
+function flag(c: CanvasRenderingContext2D, team: number, x: number, y: number, now: number, id: number) {
+  const bands = FLAGS[team];
+  if (!bands) return;
+  const w = 9,
+    h = 6,
+    n = 6;
+  c.save();
+  c.translate(x, y);
+  // the pole's shadow, then the pole
+  c.strokeStyle = 'rgba(0,0,0,0.35)';
+  c.lineWidth = 1;
+  c.beginPath();
+  c.moveTo(0, 0);
+  c.lineTo(4, 7);
+  c.stroke();
+  c.fillStyle = '#d8d4c4';
+  c.beginPath();
+  c.arc(0, 0, 1.3, 0, Math.PI * 2);
+  c.fill();
+  // the cloth, in strips that ripple out from the pole
+  const bh = h / bands.length;
+  for (let b = 0; b < bands.length; b++) {
+    c.fillStyle = bands[b];
+    c.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const fx = (i / n) * w,
+        off = Math.sin(now / 160 - i * 0.9 + id) * (i / n) * 1.6;
+      if (i === 0) c.moveTo(fx, -h + b * bh + off);
+      else c.lineTo(fx, -h + b * bh + off);
+    }
+    for (let i = n; i >= 0; i--) {
+      const fx = (i / n) * w,
+        off = Math.sin(now / 160 - i * 0.9 + id) * (i / n) * 1.6;
+      c.lineTo(fx, -h + (b + 1) * bh + off);
+    }
+    c.closePath();
+    c.fill();
+  }
+  c.restore();
+}
+
 /** a fixed fraction from a building's id: where its cracks and fires are, the same every frame */
 function hash01(n: number): number {
   const x = Math.sin(n * 12.9898) * 43758.5453;
@@ -559,6 +602,7 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
     }
   c.setLineDash([]);
   if (s.build >= 1 && GFX.high) rims(c, s.type, r);
+  if (s.build >= 1 && (s.type === 'hq' || s.type === 'barracks')) flag(c, s.team, r * 0.78, -r * 0.82, now, s.id);
   if (s.build < 1) scaffold(c, r);
   else if (!s.def.trench && !s.def.pylon) damage(c, s.id, r, s.hp / s.def.hp, now);
   c.fillStyle = 'rgba(232,228,212,0.92)';

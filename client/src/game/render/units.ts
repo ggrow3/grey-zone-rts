@@ -107,6 +107,21 @@ export function drawDigging(c: CanvasRenderingContext2D, u: Unit, now: number) {
   c.restore();
 }
 
+/** each unit's health when last drawn and when it last dropped: 1 just hit, fading to 0 over 180 ms */
+const lastHp = new Map<number, { hp: number; at: number }>();
+function hitOf(u: Unit, now: number): number {
+  const k = lastHp.get(u.id);
+  if (!k) {
+    if (lastHp.size > 3000) lastHp.clear();
+    lastHp.set(u.id, { hp: u.hp, at: -1e9 });
+    return 0;
+  }
+  if (u.hp < k.hp - 0.5) k.at = now;
+  k.hp = u.hp;
+  const f = 1 - (now - k.at) / 180;
+  return f > 0 ? f : 0;
+}
+
 export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View) {
   const d = u.def,
     alt = altOf(u),
@@ -155,8 +170,10 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
   }
   const p = v ? parallaxOf(u, v) : { x: u.x, y: u.y };
   const bob = alt === 1 ? Math.sin(now / 420 + u.id) * 1.2 : alt === 2 ? Math.sin(now / 900 + u.id) * 2 : 0;
+  // hit: a jolt and a pale flash for a moment after it loses health (spotted by the drawing, not the game)
+  const hitK = hitOf(u, now);
   c.save();
-  c.translate(p.x, p.y + bob);
+  c.translate(p.x + (hitK ? Math.sin(now / 18 + u.id) * hitK * 1.6 : 0), p.y + bob);
   if (u.landed || u.ambushed) {
     c.scale(0.7, 0.7);
     c.globalAlpha = 0.6;
@@ -224,6 +241,16 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
       c.arc(r * 0.45, 0, Math.max(1.6, r * 0.22), 0, Math.PI * 2);
       c.fill();
     }
+  }
+  if (hitK > 0) {
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.globalAlpha = hitK * 0.35;
+    c.fillStyle = '#ffe0b0';
+    c.beginPath();
+    c.arc(0, 0, r * 0.95, 0, Math.PI * 2);
+    c.fill();
+    c.restore();
   }
   if (u.grounded) {
     c.globalAlpha = 1;
