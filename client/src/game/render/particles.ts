@@ -83,6 +83,8 @@ export class Particles {
 
   /** how much of the small stuff to make, 0.3 to 1: lowered while frames run long (perf.ts) */
   budget = 1;
+  /** sparks and embers a blast throws, times: more when the graphics card draws them (render/gpu) */
+  more = 1;
   get size() {
     return this.ps.length;
   }
@@ -123,7 +125,7 @@ export class Particles {
       });
     }
     // glowing embers that drift and fade
-    for (let i = 0; i < 6; i++)
+    for (let i = 0; i < Math.round(6 * this.more); i++)
       this.add(K.Ember, x + R.rnd(-r, r) * 0.3, y + R.rnd(-r, r) * 0.3, {
         vx: WIND.x + R.rnd(-12, 12),
         vy: WIND.y - R.rnd(8, 26),
@@ -152,9 +154,9 @@ export class Particles {
         life: R.rnd(0.3, 0.6),
       });
     }
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < Math.round(10 * this.more); i++) {
       const a = R.rnd(0, Math.PI * 2),
-        v = R.rnd(60, 170);
+        v = R.rnd(60, 170) * (i >= 10 ? R.rnd(0.6, 1.5) : 1);
       this.add(K.Spark, x, y, {
         vx: Math.cos(a) * v,
         vy: Math.sin(a) * v,
@@ -574,11 +576,54 @@ export class Particles {
 
   /** the glowing particles, as lights for the night: where, how far the light reaches, how bright */
   lights(out: { x: number; y: number; r: number; a: number }[]) {
+    this.forLights((x, y, r, a) => out.push({ x, y, r, a }));
+  }
+  forLights(fn: (x: number, y: number, r: number, a: number) => void) {
     for (const p of this.ps) {
       if (p.delay > 0 || (p.k !== K.Fire && p.k !== K.Flash)) continue;
       const f = 1 - p.t / p.life;
-      out.push({ x: p.x, y: p.y, r: p.s * (p.k === K.Flash ? 3 : 4), a: f * (p.k === K.Flash ? 1 : 0.8) });
+      fn(p.x, p.y, p.s * (p.k === K.Flash ? 3 : 4), f * (p.k === K.Flash ? 1 : 0.8));
     }
+  }
+
+  /**
+   * For the graphics card: write the particles in view into `buf` from slot `at`, 8 floats each (x, y, size,
+   * opacity, kind, vx, vy, age), either those laid over the scene (smoke, debris, rings) or those added as light
+   * (fire, flashes, sparks, embers). Returns how many it wrote.
+   */
+  pack(buf: Float32Array, at: number, glow: boolean, x0: number, y0: number, x1: number, y1: number): number {
+    let n = 0;
+    for (const p of this.ps) {
+      if (p.delay > 0) continue;
+      const k = p.k,
+        lit = k === K.Fire || k === K.Flash || k === K.Spark || k === K.Ember;
+      if (lit !== glow) continue;
+      const lift = k === K.Debris || k === K.Dirt || k === K.Spark ? p.z : 0,
+        x = p.x,
+        y = p.y - lift,
+        s = p.s;
+      if (x + s < x0 || x - s > x1 || y + s < y0 || y - s > y1) continue;
+      const f = p.t / p.life;
+      let a: number;
+      if (k === K.SmokeDark || k === K.SmokeLight) a = Math.min(1, f * 6) * (1 - f);
+      else if (k === K.Debris || k === K.Dirt) a = 1 - f * f;
+      else if (k === K.Ring) a = 1 - f;
+      else if (k === K.Ember) a = (1 - f) * (0.6 + 0.4 * Math.sin(p.t * 25 + p.x));
+      else if (k === K.Fire) a = (1 - f) * 0.9;
+      else a = 1 - f;
+      const o = (at + n) * 8;
+      if (o + 8 > buf.length) break;
+      buf[o] = x;
+      buf[o + 1] = y;
+      buf[o + 2] = s;
+      buf[o + 3] = a;
+      buf[o + 4] = k;
+      buf[o + 5] = p.vx;
+      buf[o + 6] = p.vy - p.vz;
+      buf[o + 7] = f;
+      n++;
+    }
+    return n;
   }
 
   get count() {

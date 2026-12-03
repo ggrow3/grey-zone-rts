@@ -71,7 +71,8 @@ export function drawIncoming(c: CanvasRenderingContext2D, g: Game, v: View, now:
 }
 
 /** the pilot's view: line to the stick input, reticle, target ring, link leash, vignette, and a status line */
-export function drawPilotHud(c: CanvasRenderingContext2D, g: Game, v: View, now: number) {
+/** `camera`: the drone camera's picture when the graphics card draws it (daylight, thermal, night vision), else null */
+export function drawPilotHud(c: CanvasRenderingContext2D, g: Game, v: View, now: number, camera: string | null = null) {
   const u = v.pilot;
   if (!u || u.dead) return;
   const { cam, vw, vh, dpr } = v,
@@ -161,7 +162,8 @@ export function drawPilotHud(c: CanvasRenderingContext2D, g: Game, v: View, now:
     '  ·  +' +
     Math.round(PILOT.evade * 100) +
     '% evasion' +
-    (u.def.kamikaze ? ', +' + Math.round((PILOT.dmg - 1) * 100) + '% warhead' : '');
+    (u.def.kamikaze ? ', +' + Math.round((PILOT.dmg - 1) * 100) + '% warhead' : '') +
+    (camera ? '  ·  camera: ' + camera + ' (C)' : '');
   const line2 =
     what +
     '   ·   left-click: ' +

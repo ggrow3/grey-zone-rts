@@ -11,7 +11,8 @@ const fps = ref(0),
   budget = ref(1);
 const parts = ref<[string, number][]>([]);
 const counts = ref<[string, number][]>([]);
-const ORDER = ['work', 'sim', 'audio', 'render', 'ground', 'buildings', 'units', 'particles', 'fog', 'weather', 'over', 'minimap'];
+const info = ref<[string, string][]>([]);
+const ORDER = ['work', 'sim', 'audio', 'render', 'ground', 'buildings', 'units', 'particles', 'gpu', 'fog', 'weather', 'over', 'minimap'];
 let timer = 0;
 
 function refresh() {
@@ -22,6 +23,7 @@ function refresh() {
   budget.value = PERF.budget;
   parts.value = ORDER.filter(k => PERF.avg[k] !== undefined).map(k => [k, PERF.avg[k]] as [string, number]);
   counts.value = Object.entries(PERF.counts);
+  info.value = Object.entries(PERF.info);
   const cv = graph.value;
   if (!cv) return;
   const c = cv.getContext('2d')!,
@@ -62,6 +64,7 @@ onUnmounted(() => clearInterval(timer));
       <b :class="{ bad: fps < 30, warn: fps >= 30 && fps < 55 }">{{ fps }} FPS</b>
       <span>{{ avg.toFixed(1) }} ms avg · worst {{ worst.toFixed(0) }} ms</span>
     </div>
+    <div v-for="[k, v] in info" :key="'i' + k" class="info">{{ k }}: {{ v }}</div>
     <canvas ref="graph" width="240" height="50" />
     <table>
       <tr v-for="[k, v] in parts" :key="k">

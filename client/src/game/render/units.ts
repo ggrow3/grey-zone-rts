@@ -9,6 +9,7 @@ import { shapePath, shapeDetail } from './shapes';
 import { GFX } from './quality';
 import { hasArt, drawVehicle } from './vehicles';
 import { drawSquad } from './soldiers';
+import { SUN } from './sun';
 // the drones and Gerans register their airframes
 import './aircraft';
 
@@ -128,22 +129,31 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
     r = drawR(d) * (alt === 2 ? 1.15 : 1);
   if (u.order.kind === 'dig') drawDigging(c, u, now);
   const team = u.team < 0 ? { color: '#efeadf', stroke: '#5d584c' } : TEAMS[u.team];
-  // shadow on the ground at the true position; aircraft cast it farther away the higher they fly
-  const so = SHADOW_OFF[alt];
+  // shadow on the ground at the true position, thrown away from the sun (render/sun.ts); aircraft cast it farther
+  // away the higher they fly
+  const so = SHADOW_OFF[alt],
+    sk = SUN.alpha / 0.58;
   c.save();
-  c.translate(u.x + so[0], u.y + so[1]);
+  if (alt) c.translate(u.x + SUN.dx * Math.hypot(so[0], so[1]), u.y + SUN.dy * Math.hypot(so[0], so[1]));
+  else {
+    const lift = (d.troop ? 2.5 : r * 0.5) * SUN.len;
+    c.translate(u.x + SUN.dx * lift * 0.6, u.y + SUN.dy * lift * 0.6);
+  }
   if (alt) {
     // a blurred blot under the drone's own outline: the higher it flies, the softer and fainter
-    c.globalAlpha = alt === 2 ? 0.35 : 0.5;
+    c.globalAlpha = (alt === 2 ? 0.35 : 0.5) * sk;
     c.drawImage(softShadow(), -r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
     c.rotate(u.angle);
-    c.globalAlpha = alt === 2 ? 0.12 : 0.2;
+    c.globalAlpha = (alt === 2 ? 0.12 : 0.2) * sk;
     c.fillStyle = '#000';
     shapePath(c, d.shape, r * (alt === 2 ? 0.85 : 1));
     c.fill();
   } else {
-    c.globalAlpha = 0.95;
-    c.drawImage(softShadow(), -r * 1.45, -r * 1.05, r * 2.9, r * 2.1);
+    // stretched along the sun's line: long at dawn and dusk, short at noon
+    c.rotate(Math.atan2(SUN.dy, SUN.dx));
+    c.globalAlpha = Math.min(1, 0.95 * sk);
+    const len = (d.troop ? 2 : r * 0.6) * SUN.len;
+    c.drawImage(softShadow(), -r * 1.45, -r * 1.05, r * 2.9 + len, r * 2.1);
   }
   c.restore();
   // a vehicle driving off the road kicks up dust behind it

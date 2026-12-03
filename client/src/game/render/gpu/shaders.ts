@@ -1,0 +1,510 @@
+// The GLSL for the graphics card path (WebGL2, GLSL ES 3.00). Screen positions are in CSS pixels with y down, as on
+// the 2D canvas; world positions are in map units. Canvases uploaded as textures keep their top row at v = 0.
+
+const HEAD = `#version 300 es
+precision highp float;
+`;
+
+/** shared noise: a hash, value noise and a few octaves of it */
+const NOISE = `
+float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+float fbm(vec2 p) {
+  float s = 0.0, a = 0.5;
+  for (int i = 0; i < 4; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; }
+  return s;
+}
+`;
+
+/** one triangle over the whole target; v_uv runs 0 to 1, y up as GL has it */
+export const FULL_VS =
+  HEAD +
+  `
+out vec2 v_uv;
+void main() {
+  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
+  v_uv = p;
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}
+`;
+
+// ------------------------------------------------------------------ the ground
+/**
+ * The painted map, lit by the sun: hill slopes from the height mask, shadows of hills and woods thrown along the
+ * sun, wet ground and puddles in rain, snow lying in drifts, water that glints, and a fine grain close in.
+ */
+export const GROUND_FS =
+  HEAD +
+  NOISE +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_ground;   // the painted map, W x H world units
+uniform sampler2D u_mask;     // r hill height, g canopy, b water, a road
+uniform vec3 u_cam;           // x, y, zoom
+uniform vec2 u_view;          // CSS pixels
+uniform vec3 u_world;         // W, H, H_LAND
+uniform float u_time;
+uniform vec4 u_sun;           // shadow dir x, y, length per height, shadow strength
+uniform vec3 u_sunCol;
+uniform float u_elev;
+uniform float u_wet;          // 0 dry to 1 soaked
+uniform float u_rain;         // raining now
+uniform float u_snow;         // 0 to 1 cover
+uniform float u_high;         // High or Ultra
+uniform vec2 u_wind;
+
+float heightAt(vec2 wp) {
+  vec4 m = texture(u_mask, wp / u_world.xy);
+  return m.r * 46.0 + m.g * 15.0;
+}
+
+void main() {
+  vec2 sp = vec2(v_uv.x, 1.0 - v_uv.y) * u_view;
+  vec2 wp = u_cam.xy + sp / u_cam.z;
+  if (wp.x < 0.0 || wp.y < 0.0 || wp.x > u_world.x || wp.y > u_world.y) { o = vec4(0.118, 0.141, 0.098, 1.0); return; }
+  vec4 m = texture(u_mask, wp / u_world.xy);
+  // the crowns of the woods stir in the wind
+  vec2 sway = u_high > 0.5 ? m.g * u_wind * 0.08 * vec2(sin(u_time * 1.3 + wp.y * 0.05), cos(u_time * 1.1 + wp.x * 0.05)) : vec2(0.0);
+  vec2 guv = (wp + sway) / u_world.xy;
+  vec3 c = texture(u_ground, guv).rgb;
+  // far out, four taps a screen pixel apart stand in for the mipmaps the map does not have
+  if (u_cam.z < 0.85) {
+    vec2 px = 0.35 / (u_cam.z * u_world.xy);
+    c = (c + texture(u_ground, guv + px).rgb + texture(u_ground, guv - px).rgb + texture(u_ground, guv + vec2(px.x, -px.y)).rgb) * 0.25;
+  }
+  // close in, the baked map is stretched: a fine grain fixed to the ground keeps it sharp
+  float closeK = clamp((u_cam.z - 1.2) / 0.9, 0.0, 1.0);
+  if (closeK > 0.0) c *= 1.0 + (fbm(wp * 0.45) - 0.5) * 0.22 * closeK;
+  if (u_high > 0.5) {
+    // slope light: the hill height's gradient against the sun
+    float e = 5.0;
+    float hx = heightAt(wp + vec2(e, 0.0)) - heightAt(wp - vec2(e, 0.0));
+    float hy = heightAt(wp + vec2(0.0, e)) - heightAt(wp - vec2(0.0, e));
+    vec3 n = normalize(vec3(-hx * 0.35, -hy * 0.35, 1.0));
+    vec3 L = normalize(vec3(-u_sun.x, -u_sun.y, 0.25 + u_elev * 2.2));
+    float lit = max(dot(n, L), 0.0) / max(L.z, 0.15);
+    c *= mix(1.0, clamp(lit, 0.45, 1.6), 0.55);
+    // shadows of hills and woods along the sun: something tall toward the sun hides this ground
+    float h0 = heightAt(wp), occ = 0.0;
+    float steps[7] = float[](4.0, 9.0, 15.0, 23.0, 33.0, 46.0, 64.0);
+    for (int i = 0; i < 7; i++) {
+      float d = steps[i];
+      float hq = heightAt(wp - u_sun.xy * d);
+      occ = max(occ, smoothstep(0.0, 8.0, (hq - h0) * u_sun.z - d));
+    }
+    c *= 1.0 - occ * u_sun.w * 0.8;
+  }
+  // water: a slow glint and a sheen of the sky
+  if (m.b > 0.35) {
+    float w = smoothstep(0.35, 0.8, m.b);
+    float ripple = fbm(wp * 0.025 + vec2(u_time * 0.05, u_time * 0.02)) - fbm(wp * 0.04 - vec2(u_time * 0.035, 0.0));
+    float glint = pow(clamp(ripple * 1.3 + 0.5, 0.0, 1.0), 6.0);
+    c += w * (u_sunCol * glint * 0.18 + vec3(0.03, 0.04, 0.06) * ripple);
+  }
+  // rain: the ground darkens and takes a sheen; puddles stand in the low spots and on the roads
+  if (u_wet > 0.01) {
+    float lum = dot(c, vec3(0.3, 0.59, 0.11));
+    c = mix(c, mix(vec3(lum), c, 1.2) * 0.72, u_wet * 0.8);
+    float pn = fbm(wp * 0.018 + 3.0) + m.a * 0.18 + (1.0 - m.r) * 0.06;
+    float pud = smoothstep(0.66, 0.7, pn) * smoothstep(0.25, 0.9, u_wet) * (1.0 - m.g) * (1.0 - step(0.5, m.b));
+    if (pud > 0.0) {
+      vec3 sky = mix(vec3(0.32, 0.36, 0.4), u_sunCol * 0.6, 0.3);
+      float ring = 0.0;
+      if (u_rain > 0.5) {
+        vec2 cell = floor(wp / 7.0);
+        float ph = fract(u_time * 0.9 + hash(cell) * 7.0);
+        vec2 ctr = (cell + 0.25 + 0.5 * vec2(hash(cell + 3.1), hash(cell + 7.7))) * 7.0;
+        float dd = length(wp - ctr);
+        ring = smoothstep(0.5, 0.0, abs(dd - ph * 3.2)) * (1.0 - ph);
+      }
+      c = mix(c, sky + ring * 0.25, pud * 0.62);
+    }
+    c += m.a * u_wet * 0.05 * u_sunCol;
+  }
+  // snow: drifts first, then it lies everywhere; the roads stay grey longest and the water stays open
+  if (u_snow > 0.01) {
+    float n = fbm(wp * 0.03) * 0.65 + fbm(wp * 0.17) * 0.35;
+    float edge = 1.0 - u_snow * (1.0 - m.a * 0.45);
+    float cover = smoothstep(edge - 0.08, edge + 0.08, n) * (1.0 - smoothstep(0.4, 0.7, m.b));
+    float lum = dot(c, vec3(0.3, 0.59, 0.11));
+    vec3 snow = vec3(0.9, 0.93, 0.96) * (0.82 + 0.3 * lum);
+    c = mix(c, snow, cover * 0.88);
+  }
+  c *= mix(vec3(1.0), u_sunCol, 0.3);
+  o = vec4(c, 1.0);
+}
+`;
+
+// ------------------------------------------------------------------ the 2D layer, laid over the ground
+export const WORLD_FS =
+  HEAD +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_tex;
+uniform vec3 u_sunCol;
+void main() {
+  vec4 c = texture(u_tex, vec2(v_uv.x, 1.0 - v_uv.y));
+  c.rgb *= mix(vec3(1.0), u_sunCol, 0.3);
+  o = c;
+}
+`;
+
+// ------------------------------------------------------------------ instanced soft discs: lights, vision, heat
+/** a disc per instance: world x, y, radius and strength, and a colour */
+export const DISC_VS =
+  HEAD +
+  `
+layout(location = 0) in vec4 a_d;   // x, y, r, a (world)
+layout(location = 1) in vec3 a_c;
+uniform vec3 u_cam;
+uniform vec2 u_view;
+out vec2 v_p;
+out float v_a;
+out vec3 v_c;
+void main() {
+  vec2 q = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+  vec2 wp = a_d.xy + q * a_d.z;
+  vec2 sp = (wp - u_cam.xy) * u_cam.z;
+  v_p = q;
+  v_a = a_d.w;
+  v_c = a_c;
+  gl_Position = vec4(sp.x / u_view.x * 2.0 - 1.0, 1.0 - sp.y / u_view.y * 2.0, 0.0, 1.0);
+}
+`;
+
+/** a light: bright in the middle, falling off smoothly to nothing at the edge */
+export const LIGHT_FS =
+  HEAD +
+  `
+in vec2 v_p;
+in float v_a;
+in vec3 v_c;
+out vec4 o;
+void main() {
+  float d = dot(v_p, v_p);
+  if (d >= 1.0) discard;
+  float f = (1.0 - d);
+  f *= f;
+  o = vec4(v_c * f * v_a, f * v_a);
+}
+`;
+
+/** what one side can see: full inside the circle, fading over its outer quarter */
+export const VISION_FS =
+  HEAD +
+  `
+in vec2 v_p;
+in float v_a;
+in vec3 v_c;
+out vec4 o;
+void main() {
+  float d = length(v_p);
+  float f = smoothstep(1.0, 0.72, d);
+  o = vec4(f, f, f, f);
+}
+`;
+
+// ------------------------------------------------------------------ particles
+/**
+ * a particle per instance: position (world, already lifted by its height), size, opacity, kind, a velocity for
+ * streaks, and its age as a share of its life. Kinds: 0 dark smoke, 1 light smoke, 2 fire, 3 spark, 4 debris,
+ * 5 dirt, 6 flash, 7 ring, 8 ember, 9 fireball, 10 smoke screen.
+ */
+export const PART_VS =
+  HEAD +
+  `
+layout(location = 0) in vec4 a_p;   // x, y, size, alpha
+layout(location = 1) in vec4 a_k;   // kind, vx, vy, age
+uniform vec3 u_cam;
+uniform vec2 u_view;
+out vec2 v_q;
+out float v_a;
+flat out int v_k;
+out float v_f;
+flat out float v_s;
+void main() {
+  int k = int(a_k.x + 0.5);
+  v_s = fract(a_p.x * 0.131 + a_p.y * 0.0713) * 50.0;
+  vec2 q = vec2(float(gl_VertexID & 1), float((gl_VertexID >> 1) & 1)) * 2.0 - 1.0;
+  vec2 wp;
+  if (k == 3) {
+    // a spark: a short streak along its flight
+    vec2 v = a_k.yz * 0.035;
+    float len = max(length(v), 1.0);
+    vec2 dir = v / len, nrm = vec2(-dir.y, dir.x);
+    wp = a_p.xy - v * (q.x * 0.5 + 0.5) + nrm * q.y * max(a_p.z, 0.6);
+  } else {
+    float s = a_p.z * (k == 4 || k == 5 || k == 8 ? 0.5 : 1.0) * (k == 7 ? 1.08 : 1.0);
+    wp = a_p.xy + q * s;
+  }
+  vec2 sp = (wp - u_cam.xy) * u_cam.z;
+  v_q = q;
+  v_a = a_p.w;
+  v_k = k;
+  v_f = a_k.w;
+  gl_Position = vec4(sp.x / u_view.x * 2.0 - 1.0, 1.0 - sp.y / u_view.y * 2.0, 0.0, 1.0);
+}
+`;
+
+export const PART_FS =
+  HEAD +
+  NOISE +
+  `
+in vec2 v_q;
+in float v_a;
+flat in int v_k;
+in float v_f;
+flat in float v_s;
+out vec4 o;
+uniform sampler2D u_light;  // the light buffer: smoke glows from the fire under it
+uniform vec2 u_lightSize;
+uniform float u_night;
+void main() {
+  float d = length(v_q);
+  vec4 c = vec4(0.0);
+  if (v_k == 0 || v_k == 1 || v_k == 10) {
+    if (d >= 1.0) discard;
+    // a ragged puff: soft, with a little noise in its edge
+    float n = vnoise(v_q * 2.3 + v_s);
+    float f = smoothstep(1.0, 0.0, d + (n - 0.5) * 0.35);
+    vec3 col = v_k == 0 ? vec3(0.15, 0.14, 0.13) : v_k == 1 ? vec3(0.65, 0.63, 0.58) : vec3(0.84, 0.84, 0.81);
+    float al = (v_k == 0 ? 0.78 : v_k == 1 ? 0.6 : 0.5) * f;
+    vec3 L = texture(u_light, gl_FragCoord.xy / u_lightSize).rgb;
+    col += L * (0.35 + 0.5 * u_night) * (v_k == 0 ? 1.4 : 0.8);
+    c = vec4(col * al, al) * v_a;
+  } else if (v_k == 4 || v_k == 5) {
+    if (max(abs(v_q.x), abs(v_q.y)) > 1.0) discard;
+    vec3 col = v_k == 4 ? vec3(0.15, 0.13, 0.11) : vec3(0.36, 0.29, 0.2);
+    c = vec4(col, 1.0) * v_a;
+  } else if (v_k == 7) {
+    float w = 0.08 + 0.16 * (1.0 - v_f);
+    float f = smoothstep(w, 0.0, abs(d - 0.92));
+    c = vec4(vec3(0.96, 0.94, 0.89), 1.0) * f * v_a * 0.55;
+  } else if (v_k == 2) {
+    if (d >= 1.0) discard;
+    float f = 1.0 - d;
+    vec3 col = mix(vec3(0.47, 0.08, 0.0), mix(vec3(1.0, 0.6, 0.22), vec3(1.0, 0.97, 0.82), smoothstep(0.55, 0.95, f)), smoothstep(0.0, 0.5, f));
+    c = vec4(col * f * f * 1.4, 0.0) * v_a * 0.9;
+  } else if (v_k == 6) {
+    if (d >= 1.0) discard;
+    float f = 1.0 - d;
+    c = vec4(vec3(1.0, 0.92, 0.7) * f * f * 1.5, 0.0) * v_a;
+  } else if (v_k == 9) {
+    // a fireball: a hot white core inside a swirl of orange going to smoke at the rim
+    if (d >= 1.0) discard;
+    float n = fbm(v_q * 2.5 + v_f * 3.0);
+    float f = clamp(1.0 - d + (n - 0.5) * 0.5, 0.0, 1.0);
+    vec3 col = mix(vec3(0.35, 0.08, 0.02), vec3(1.0, 0.55, 0.15), smoothstep(0.1, 0.55, f));
+    col = mix(col, vec3(1.0, 0.95, 0.8), smoothstep(0.6, 0.95, f) * (1.0 - v_f));
+    c = vec4(col * f * 1.6, 0.0) * v_a;
+  } else if (v_k == 3) {
+    c = vec4(vec3(1.0, 0.85, 0.56) * (1.0 - abs(v_q.y)), 0.0) * v_a;
+  } else if (v_k == 8) {
+    if (max(abs(v_q.x), abs(v_q.y)) > 1.0) discard;
+    c = vec4(vec3(1.0, 0.69, 0.28), 0.0) * v_a;
+  }
+  o = c;
+}
+`;
+
+// ------------------------------------------------------------------ blur for the bloom
+export const BLUR_FS =
+  HEAD +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_tex;
+uniform vec2 u_dir;   // one texel along the blur
+void main() {
+  vec4 s = texture(u_tex, v_uv) * 0.227;
+  s += (texture(u_tex, v_uv + u_dir * 1.385) + texture(u_tex, v_uv - u_dir * 1.385)) * 0.316;
+  s += (texture(u_tex, v_uv + u_dir * 3.231) + texture(u_tex, v_uv - u_dir * 3.231)) * 0.070;
+  o = s;
+}
+`;
+
+// ------------------------------------------------------------------ the last pass: light, fog, weather, the lens
+export const FINAL_FS =
+  HEAD +
+  NOISE +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_scene;
+uniform sampler2D u_light;
+uniform sampler2D u_fog;
+uniform sampler2D u_bloom;
+uniform sampler2D u_hills;   // ground hills hide from every eye, in world cells
+uniform sampler2D u_heat;
+uniform vec3 u_cam;
+uniform vec2 u_view;
+uniform vec3 u_world;        // W, H, H_LAND
+uniform vec2 u_hillsSize;    // the hill-shadow grid's size in world units
+uniform float u_time;
+uniform float u_night;
+uniform vec3 u_sunCol;
+uniform int u_weather;       // 0 clear, 1 rain, 2 snow, 3 fog
+uniform float u_high;
+uniform float u_ultra;
+uniform float u_fogOn;
+uniform vec4 u_shock[16];    // screen x, y, radius (px), strength
+uniform int u_nShock;
+uniform vec4 u_haze[16];     // screen x, y, radius (px), strength
+uniform int u_nHaze;
+uniform float u_shake;
+uniform int u_mode;          // 0 plain, 1 thermal, 2 night vision
+uniform float u_static;      // analogue video noise, 0 to 1
+uniform float u_dive;        // an FPV committed to its dive
+uniform float u_pilot;       // flying a drone by hand
+uniform vec2 u_windDrift;
+
+vec3 rainLayer(vec2 sp, float cw, float ch, float speed, float len, float dens, float a) {
+  vec2 q = vec2(sp.x + sp.y * 0.22, sp.y - u_time * speed);
+  vec2 cell = floor(q / vec2(cw, ch));
+  float r = hash(cell);
+  if (r > dens) return vec3(0.0);
+  vec2 f = fract(q / vec2(cw, ch));
+  float x0 = 0.2 + 0.6 * hash(cell + 5.3);
+  float y0 = hash(cell + 9.1) * (1.0 - len / ch);
+  float w = smoothstep(1.4 / cw, 0.0, abs(f.x - x0));
+  float s = step(y0, f.y) * step(f.y, y0 + len / ch);
+  return vec3(0.78, 0.86, 0.94) * w * s * a;
+}
+
+float snowLayer(vec2 sp, float cell, float speed, float size, float sway) {
+  vec2 q = vec2(sp.x + sin(u_time * 0.7 + sp.y * 0.01) * sway, sp.y - u_time * speed);
+  vec2 c = floor(q / cell);
+  vec2 f = fract(q / cell) * cell;
+  vec2 p = vec2(hash(c), hash(c + 4.4)) * (cell - size * 2.0) + size;
+  if (hash(c + 8.8) > 0.55) return 0.0;
+  return smoothstep(size, size * 0.3, length(f - p));
+}
+
+void main() {
+  vec2 sp = vec2(v_uv.x, 1.0 - v_uv.y) * u_view;
+  vec2 off = vec2(0.0);
+  // the shock wave of a big blast bends the picture as it runs out
+  for (int i = 0; i < 16; i++) {
+    if (i >= u_nShock) break;
+    vec4 s = u_shock[i];
+    vec2 dv = sp - s.xy;
+    float d = length(dv);
+    float w = max(6.0, s.z * 0.18);
+    float ring = exp(-pow((d - s.z) / w, 2.0));
+    off += (d > 0.001 ? dv / d : vec2(0.0)) * ring * s.w * 7.0;
+  }
+  // hot air shimmers over fires
+  for (int i = 0; i < 16; i++) {
+    if (i >= u_nHaze) break;
+    vec4 h = u_haze[i];
+    float d = length(sp - h.xy);
+    if (d > h.z) continue;
+    float k = (1.0 - d / h.z) * h.w;
+    off += vec2(sin(sp.y * 0.32 + u_time * 11.0 + h.x), cos(sp.x * 0.27 + u_time * 9.0 + h.y)) * 1.3 * k;
+  }
+  // a weak link tears the picture: whole lines slide sideways
+  if (u_static > 0.0) {
+    float line = floor(sp.y / 3.0);
+    float tear = (hash(vec2(line, floor(u_time * 24.0))) - 0.5) * 2.0;
+    off.x += tear * u_static * u_static * 22.0 * step(0.86 - u_static * 0.3, hash(vec2(line * 0.37, floor(u_time * 9.0))));
+  }
+  // the FPV's wide lens: a slight fisheye that tightens in the dive
+  if (u_pilot > 0.5) {
+    vec2 cc = sp / u_view - 0.5;
+    float r2 = dot(cc, cc);
+    off += cc * u_view * r2 * (0.08 + 0.22 * u_dive);
+  }
+  vec2 uv = v_uv + vec2(off.x, -off.y) / u_view;
+  vec3 col;
+  float ca = u_shake * 0.0025 + u_static * 0.004;
+  if (ca > 0.0) {
+    vec2 dir = (uv - 0.5) * ca;
+    col = vec3(texture(u_scene, uv + dir).r, texture(u_scene, uv).g, texture(u_scene, uv - dir).b);
+  } else col = texture(u_scene, uv).rgb;
+  vec2 wp = u_cam.xy + vec2(uv.x, 1.0 - uv.y) * u_view / u_cam.z;
+
+  // light: the darkness of the night, with the fires, guns, buildings and headlights lighting it
+  vec3 L = texture(u_light, uv).rgb;
+  vec3 amb = mix(vec3(1.0), vec3(0.34, 0.4, 0.6), u_night);
+  col = col * (amb + L * (0.25 + 1.9 * u_night)) + L * 0.06 * (1.0 - u_night);
+
+  // fog of war over the land: cold and grey where nobody looks, its edge drifting like haze
+  if (u_fogOn > 0.5 && wp.y < u_world.z) {
+    float v = texture(u_fog, uv).r;
+    if (u_high > 0.5) {
+      float n = fbm(wp * 0.012 + vec2(u_time * 0.02, u_time * 0.012));
+      v = clamp(v + (n - 0.5) * 0.6 * v * (1.0 - v) * 4.0, 0.0, 1.0);
+    }
+    vec4 hs = texture(u_hills, wp / u_hillsSize);
+    float fogA = max(0.6 * (1.0 - v), hs.a);
+    vec3 fogC = vec3(0.063, 0.086, 0.118) + (u_high > 0.5 ? vec3(0.03) * fbm(wp * 0.004 + u_time * 0.01) : vec3(0.0));
+    col = mix(col, fogC, fogA);
+  }
+
+  // the weather in the air
+  if (u_weather == 1) {
+    col = mix(col, vec3(0.157, 0.204, 0.251), 0.18);
+    col += rainLayer(sp, 9.0, 120.0, 520.0, 14.0, 0.55, 0.22);
+    if (u_high > 0.5) {
+      col += rainLayer(sp + 31.0, 13.0, 150.0, 760.0, 22.0, 0.5, 0.3);
+      col += rainLayer(sp + 77.0, 21.0, 190.0, 1050.0, 34.0, 0.45, 0.4);
+    }
+  } else if (u_weather == 2) {
+    col = mix(col, vec3(0.9, 0.925, 0.94), 0.16);
+    float s = snowLayer(sp, 26.0, 28.0, 1.0, 8.0);
+    if (u_high > 0.5) s += snowLayer(sp + 13.0, 38.0, 46.0, 1.6, 14.0) + snowLayer(sp + 41.0, 60.0, 74.0, 2.5, 22.0);
+    col = mix(col, vec3(1.0), clamp(s, 0.0, 1.0) * 0.85);
+  } else if (u_weather == 3) {
+    float banks = u_high > 0.5 ? fbm(wp * 0.004 + u_windDrift * 0.6) : 0.5;
+    col = mix(col, vec3(0.84, 0.855, 0.8), 0.3 + 0.3 * smoothstep(0.35, 0.8, banks));
+  } else if (u_high > 0.5 && u_night < 0.5) {
+    // a fair day: cloud shadows slide over the ground
+    float cl = fbm(wp * 0.0016 + u_windDrift);
+    col *= 1.0 - 0.2 * smoothstep(0.52, 0.75, cl);
+  }
+
+  // glow: fire, flashes and tracers bloom into the air around them
+  if (u_high > 0.5) col += texture(u_bloom, uv).rgb * (u_ultra > 0.5 ? 0.9 : 0.6);
+
+  // the grade: the sun's colour, a touch more contrast and colour, cool in rain, grey in snow
+  col *= mix(vec3(1.0), u_sunCol, 0.22);
+  float lum = dot(col, vec3(0.3, 0.59, 0.11));
+  col = mix(vec3(lum), col, u_weather == 2 ? 0.85 : u_weather == 1 ? 0.92 : 1.06);
+  if (u_weather == 1) col *= vec3(0.94, 0.98, 1.05);
+  col = clamp(col, 0.0, 1.0);
+  col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
+
+  // the drone camera
+  if (u_mode == 1) {
+    float heat = texture(u_heat, uv).r;
+    // a thermal camera does not care about daylight: undo the night's darkness, so the ground reads in mid greys
+    float l = dot(col, vec3(0.3, 0.59, 0.11)) / max(0.3, dot(amb, vec3(0.3, 0.59, 0.11)));
+    float t = clamp(l * 0.5 + 0.1 + heat * 1.1, 0.0, 1.0);
+    col = vec3(t);
+  } else if (u_mode == 2) {
+    float l = dot(col, vec3(0.3, 0.59, 0.11));
+    l = clamp(l * 2.2 + 0.05, 0.0, 1.0);
+    l += (hash(sp + fract(u_time) * 91.0) - 0.5) * 0.14;
+    col = vec3(0.12, 1.0, 0.3) * l;
+  }
+  if (u_static > 0.0) {
+    float nz = hash(sp * 0.7 + fract(u_time * 13.0) * 113.0);
+    float bar = smoothstep(0.0, 0.08, abs(fract(sp.y / u_view.y * 0.7 - u_time * 0.35) - 0.5) - 0.42);
+    col = mix(col, vec3(nz), u_static * 0.55);
+    col *= 1.0 - (1.0 - bar) * u_static * 0.35;
+    col.r += u_static * 0.06 * sin(sp.y * 0.9 + u_time * 40.0);
+  }
+  // the lens: a vignette, deeper at night and through a drone's camera, and a fine grain
+  vec2 cc = sp / u_view - 0.5;
+  float vig = smoothstep(0.35, 0.85, length(cc * vec2(1.0, u_view.y / u_view.x) * 1.25));
+  col *= 1.0 - vig * (0.16 + 0.3 * u_night + 0.35 * u_pilot);
+  if (u_high > 0.5) col += (hash(sp + fract(u_time * 7.0) * 57.0) - 0.5) * 0.025;
+  o = vec4(col, 1.0);
+}
+`;

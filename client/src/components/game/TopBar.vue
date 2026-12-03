@@ -337,9 +337,9 @@ function gasClass(r: { owner: number }) {
         <button
           type="button"
           @click="emit('gfx')"
-          title="High draws smoke, fire and sparks, lights at night, rain and snow in layers, fog banks, cloud shadows and close-up grain. Low leaves them out for slower machines."
+          title="Low, High, Ultra. High draws smoke, fire and sparks, sunlight and shadows, lights at night, wet ground, snow, fog banks and cloud shadows. Ultra adds bloom, heat haze, shock waves and denser fire, on the graphics card. Low leaves the extras out for slower machines."
         >
-          Graphics: {{ gfx === 'low' ? 'low' : 'high' }}
+          Graphics: {{ gfx }}
         </button>
         <button type="button" class="danger" @click="emit('leave')">Leave the game</button>
       </div>

@@ -322,6 +322,13 @@ const CONTROLS: [string, string][] = [
           applies: the leash is drawn while you fly. Right-click lets go of a target; Y or Esc hands the drone back to
           its squad.
         </p>
+        <p>
+          The picture is the drone's own camera. By day it is ordinary video. After dark it switches to thermal, where
+          engines, soldiers and fires glow white, if your side has Thermal cameras, and to green night vision if it has
+          not. C cycles auto, daylight, thermal and night vision. The analogue video breaks up near an enemy jammer and
+          at the edge of the squad's reach: snow and torn lines are the warning that the link is about to drop. The
+          camera is the look only. It changes nothing the drone can see or do, and it needs the graphics card (below).
+        </p>
         <h4>Postures (R)</h4>
         <p>
           Many units have two or three postures; the selection panel shows the buttons and R steps through them. The
@@ -494,6 +501,25 @@ const CONTROLS: [string, string][] = [
           minimap and at the screen edge. Spotted enemy squads that are flying drones wear a link mark. Ground units
           move in the chosen formation: wedge, line, column, or a block. Your last solo game is saved: Watch last replay
           on the home page runs it again from the same seed. The end screen graphs both scores over time.
+        </p>
+        <h4>Graphics</h4>
+        <p>
+          The Graphics button in the top bar cycles Low, High and Ultra, and the choice is kept. Where the browser can
+          use the graphics card (WebGL2: nearly all can), the card draws the frame:
+        </p>
+        <ul>
+          <li>
+            a sun that crosses the sky, with shadows that swing and stretch through the day, and hills lit by their
+            slope;
+          </li>
+          <li>wet ground and puddles in rain, snow that covers the open fields before the roads, and ruts in mud;</li>
+          <li>blasts that light up the ground, glow, and on High or Ultra send a shock wave through the picture;</li>
+          <li>on Ultra, heat shimmer over fires and wrecks and denser sparks.</li>
+        </ul>
+        <p>
+          Low draws none of the particles or effects. Without the graphics card, the game draws exactly as before.
+          Adding <code>?gpu=0</code> to the address turns the card off. F9 shows which one is drawing and how long each
+          frame takes.
         </p>
         <h4>Four resources</h4>
         <p>
