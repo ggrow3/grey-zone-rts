@@ -119,7 +119,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Air defense',
-    'Drones dodge bullets, so guns need volume and research. Jammers do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs over a spot, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stingrays hunt on their own. Layer them.',
+    'Drones dodge bullets, so guns need volume and research. Jammers do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs and most Lancets over a spot, blunt the few that get through, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stingrays hunt on their own. Layer them.',
   ],
   [
     'Ground and cover',

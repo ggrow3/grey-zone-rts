@@ -33,6 +33,7 @@ import {
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
 import { applyDamage, killUnit, damageArea, destroyStruct, fireAt, acquireFor } from '../src/game/sim/combat';
+import { updateNets } from '../src/game/sim/structures';
 import { climbMul } from '../src/game/sim/movement';
 import { canHold, capacity } from '../src/game/sim/garrison';
 import { powerLinked } from '../src/game/sim/economy';
@@ -561,6 +562,53 @@ check('GZ-6-R4, GZ-6-R5', 'a gun fires in the open and holds its fire under a ne
   expect(open >= 1, 'in the open it fired ' + open);
   expect(under === 0, 'under an enemy net it fired ' + under);
   return open + ' shells in the open, none under a net';
+});
+
+check('GZ-6-R1, GZ-6-R8', 'a net catches about 95 FPVs in 100 and 60 Lancets in 100, and no heavy bomber', () => {
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  const net = g.build('net', RU, hq.x - 300, hq.y - 300);
+  const lancetNet = g.build('net', UA, hq.x + 600, hq.y - 600);
+  const caught = (type: string, team: number, at: { x: number; y: number }) => {
+    let n = 0;
+    for (let i = 0; i < 400; i++) {
+      const d = g.spawn(type, team, at.x + 20, at.y + 20);
+      updateNets(g, DT);
+      if (d.dead) n++;
+      else d.dead = true;
+    }
+    g.units = g.units.filter(u => !u.dead);
+    return n / 400;
+  };
+  const fpv = caught('fpv', UA, net),
+    fiber = caught('fiberFpv', UA, net),
+    lancet = caught('lancet', RU, lancetNet),
+    bomber = caught('bomber', UA, net);
+  expect(fpv > 0.91 && fpv < 0.99, 'FPVs caught ' + fpv);
+  expect(fiber > 0.91 && fiber < 0.99, 'fiber FPVs caught ' + fiber);
+  expect(lancet > 0.5 && lancet < 0.7, 'Lancets caught ' + lancet);
+  expect(bomber === 0, 'heavy bombers caught ' + bomber);
+  return 'FPV ' + fpv + ', fiber ' + fiber + ', Lancet ' + lancet + ', bomber ' + bomber;
+});
+
+check('GZ-6-R9', "a warhead that gets through hits at half strength under its target's own net, full under an enemy net", () => {
+  const hit = (net: number) => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    const sq = g.spawn('infantry', UA, hq.x - 400, hq.y - 400);
+    if (net >= 0) g.build('net', net, sq.x + 10, sq.y);
+    const fpv = g.spawn('fpv', RU, sq.x, sq.y - 30);
+    const before = sq.hp;
+    applyDamage(g, sq, 40, RU, true, fpv);
+    return before - sq.hp;
+  };
+  const open = hit(-1),
+    own = hit(UA),
+    enemy = hit(RU);
+  expect(open > 0 && Math.abs(own - open * 0.5) < 1e-6, 'under its own net ' + own + ' of ' + open);
+  expect(Math.abs(enemy - open) < 1e-6, 'under an enemy net ' + enemy + ' of ' + open);
+  return open.toFixed(1) + ' in the open, ' + own.toFixed(1) + ' under its own net';
 });
 
 // ================================================================== GZ-7 repair crews

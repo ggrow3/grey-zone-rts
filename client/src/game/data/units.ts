@@ -136,6 +136,8 @@ export interface UnitDef {
   jammable?: boolean;
   /** anti-drone nets catch it */
   netted?: boolean;
+  /** how often a net catches it, when not NET.catch */
+  netCatch?: number;
 
   // ---- roles
   /** infantry: eats, uses cover, can dig in, walks into towns */
@@ -534,8 +536,10 @@ export const UNITS: Record<string, UnitDef> = {
     electric: true,
     fixedWing: true,
     jammable: true,
+    netted: true,
+    netCatch: 0.6,
     blurb:
-      "Russia's counter-battery and air-defense killer: it loiters until a howitzer, jammer, or launcher shows itself, then dives. Nets do not catch it.",
+      "Russia's counter-battery and air-defense killer: it loiters until a howitzer, jammer, or launcher shows itself, then dives. A net catches it six times in ten, and one that gets through hits what is under the net at half strength.",
   },
 
   // ------------------------------------------------------------ Vehicles: built at the armor plant, run on supplies

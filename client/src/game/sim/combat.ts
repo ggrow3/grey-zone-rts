@@ -17,6 +17,7 @@ import {
   structPoints,
   SCORE,
   NET_LINE,
+  NET,
   TRANSPORT,
   blastOf,
 } from '../data';
@@ -471,6 +472,16 @@ export function applyDamage(g: Game, t: Entity, amt: number, team: number, drone
   if (drone && t.isUnit && t.def.robot) amt *= 0.6;
   // nets are cable and poles: a warhead or a dropped bomb does little; guns and armor cut them
   if (drone && t.isStruct && t.def.netR) amt *= NET_LINE.droneDamage;
+  // a warhead that got through a net goes off on the cable above whatever stands under it
+  else if (
+    src &&
+    src.def.kamikaze &&
+    src.def.netted &&
+    t.team >= 0 &&
+    !(t.isStruct && t.def.netR) &&
+    g.underOwnNet(t, t.team)
+  )
+    amt *= NET.warheadUnder;
   if (t.isUnit) amt *= 1 - 0.06 * rankOf(t);
   if (t.isUnit) {
     const m = g.modeOf(t);

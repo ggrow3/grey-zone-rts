@@ -289,10 +289,10 @@
 - id: GZ-6-R1
   pattern: event
   status: draft
-  text: "When a drone that nets can catch flies within 95 of an enemy net, the game shall catch and destroy it 85 times in 100."
+  text: "When a drone that nets can catch flies within 95 of an enemy net, the game shall catch and destroy it 95 times in 100, and a Lancet 60 times in 100."
   when: {command: DroneEntersNet}
-  response: "catchChancePercent == 85"
-  not_formalised: "which drones nets can catch, and the radius of 95"
+  response: "catchChancePercent == 95"
+  not_formalised: "which drones nets can catch, the radius of 95, and the Lancet's 60 in 100"
 
 - id: GZ-6-R2
   pattern: event

@@ -1,6 +1,6 @@
 // Buildings each tick: construction, production queues, repair near workshops, hospitals,
 // anti-drone nets, and jamming.
-import { UA, UNITS } from '../data';
+import { UA, UNITS, NET } from '../data';
 import { dist } from '../dmath';
 import type { Unit, Struct } from '../types';
 import type { Game } from './game';
@@ -131,7 +131,7 @@ export function updateNets(g: Game, _dt: number) {
       if (n.team === u.team || u.netsSeen.includes(n.id)) continue;
       if (dist(u, n) <= n.def.netR!) {
         u.netsSeen.push(n.id);
-        if (g.rng.next() < 0.85) {
+        if (g.rng.next() < (u.def.netCatch ?? NET.catch)) {
           g.effects.push({ kind: 'caught', x: u.x, y: u.y, t: 0, dur: 0.5 });
           killUnit(g, u, true, n.team);
           break;

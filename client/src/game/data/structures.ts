@@ -300,7 +300,7 @@ export const BUILDING_NOTES: Record<string, string> = {
     'Tanks, IFVs, mobile air defense, jammers, and for Ukraine assault robots and relay carriers. Each vehicle leaves with 100 supplies from the stock and burns them as it drives.',
   artyDepot: 'Howitzers and rocket launchers; guns within 140 rearm here, each shell paid from the supply stock.',
   radar: 'Sees far and shoots nothing. Put your shooters under it.',
-  net: 'Catches 85% of the FPVs that fly into it. Bombers and Gerans go over. Steel cable on poles: drone warheads and dropped bombs do a quarter damage to it; a howitzer, rockets, a tank, or a glide bomb bring it down. The cable works both ways: a gun parked under a net cannot fire. A damaged net is mended only by a repair crew from the headquarters.',
+  net: 'Catches 95% of the FPVs and 60% of the Lancets that fly into it, and one that gets through goes off on the cable at half strength against whatever stands under the net. Bombers, Gerans and recon quads go over. Steel cable on poles: drone warheads and dropped bombs do a quarter damage to it; a howitzer, rockets, a tank, or a glide bomb bring it down. The cable works both ways: a gun parked under a net cannot fire. A damaged net is mended only by a repair crew from the headquarters.',
   netLine:
     'Five nets strung along the nearest road in one order: a safe corridor for trucks through the kill zone, as both armies now build by the kilometer.',
   aidPost: 'Heals troops within its radius. Place it in a wood behind the line.',

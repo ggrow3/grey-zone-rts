@@ -9,7 +9,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-3](GZ-3-drone-batteries.md) | Drone batteries and charging | 12 | 7 | 9 |
 | [GZ-4](GZ-4-squads-carry-drones.md) | Squads carry drones | 12 | 9 | 9 |
 | [GZ-5](GZ-5-drone-operators.md) | Drone operators on both sides | 7 | 4 | 5 |
-| [GZ-6](GZ-6-anti-drone-nets.md) | Anti-drone nets | 8 | 5 | 4 |
+| [GZ-6](GZ-6-anti-drone-nets.md) | Anti-drone nets | 9 | 5 | 7 |
 | [GZ-7](GZ-7-repair-crews.md) | Repair crews | 7 | 2 | 7 |
 | [GZ-8](GZ-8-building-durability.md) | How much a building can take | 3 | 1 | 3 |
 | [GZ-9](GZ-9-winning.md) | Winning | 6 | 4 | 5 |
