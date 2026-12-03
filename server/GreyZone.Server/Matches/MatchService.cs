@@ -28,7 +28,7 @@ public sealed partial class MatchService
     public static readonly TimeSpan JoinTimeout = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan Retention = TimeSpan.FromMinutes(10);
 
-    private sealed record QueueEntry(string ConnectionId, string UserId, string Username, int SidePref, string Mode, double Difficulty);
+    private sealed record QueueEntry(string ConnectionId, string UserId, string Username, int SidePref, string Mode, double Difficulty, string Start);
     private sealed record Outgoing(string ConnectionId, string Event, object Payload);
 
     private readonly object _lock = new();

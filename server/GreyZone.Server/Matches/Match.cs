@@ -28,6 +28,16 @@ public static class MatchModes
     public static int PlayersNeeded(string mode) => mode == Teams ? 4 : 2;
 }
 
+/// <summary>How a match begins: the classic start, or the Front mode (a lean start, doctrine drafts, supply lines).</summary>
+public static class MatchStarts
+{
+    public const string Standard = "standard";
+    public const string Front = "front";
+
+    /// <summary>A start the client may ask for; anything else is the classic start.</summary>
+    public static string Normalize(string? start) => start == Front ? Front : Standard;
+}
+
 public sealed class MatchPlayer(string userId, string username, int team)
 {
     public string UserId { get; } = userId;
@@ -70,6 +80,9 @@ public sealed class Match
 
     /// <summary>The strength of the computer side (0.5 easy, 0.7 normal, 1 hard).</summary>
     public double Difficulty { get; init; } = 1;
+
+    /// <summary>How the match begins: <see cref="MatchStarts.Standard"/> or <see cref="MatchStarts.Front"/>.</summary>
+    public string Start { get; init; } = MatchStarts.Standard;
 
     public MatchState State { get; set; } = MatchState.WaitingForPlayers;
     public int Turn { get; set; }
@@ -118,5 +131,6 @@ public sealed class Match
         State == MatchState.Running,
         Mode,
         BotTeam,
-        Difficulty);
+        Difficulty,
+        Start);
 }

@@ -4,7 +4,7 @@
 |---|---|
 | Type | Story |
 | Status | Done |
-| Component | `client/src/game/data/front.ts` (the cards, the base list, the draft schedule), `sim/front.ts` (the lean start, the gate, the draft, the reveal), `sim/commands.ts` (the gate on every order), `sim/game.ts` (`allowed`, `upgAvailable`), `bot.ts`, `components/game/FrontHud.vue`, `CommandPanel.vue`, `TechPanel.vue` |
+| Component | `server/.../Matches` (the start in the queue and the match), `client/src/views/LobbyView.vue`, `client/src/game/data/front.ts` (the cards, the base list, the draft schedule), `sim/front.ts` (the lean start, the gate, the draft, the reveal), `sim/commands.ts` (the gate on every order), `sim/game.ts` (`allowed`, `upgAvailable`), `bot.ts`, `components/game/FrontHud.vue`, `CommandPanel.vue`, `TechPanel.vue` |
 | Numbers | `CARDS`, `BASE_ALLOW` and `DRAFT` in `data/front.ts`; `MIN_GAP` (120 s) and `scoreCard` in `sim/front.ts` |
 
 ## Summary
@@ -26,7 +26,8 @@ The Front start is a new way to play a skirmish. It is simple at the start and d
 - **Tempo.** Taking a town you have never held pulls your next draft forward, though never sooner than two minutes
   after the last one.
 
-Classic skirmishes, the levels and online matches keep today's rules.
+Classic skirmishes and the levels keep today's rules. Online, players choose Front or Classic in the lobby and are
+matched with players who chose the same.
 
 ## User story
 
@@ -46,6 +47,7 @@ the enemy has done, so that the battle is easy to begin and deep to master.
 - **GZ-43-R9** (State-driven) While a computer side has a draft open, it shall pick within two seconds, preferring cards that beat the enemy's revealed cards, avoiding cards they beat, and answering what it has seen of the enemy's army.
 - **GZ-43-R10** (Ubiquitous) The cards shall form a counter web: each card strong against at least two cards and weak against at least two, no two cards strong against each other, and every unlock naming a real unit, building, research item or strike.
 - **GZ-43-R11** (Ubiquitous) A battle without the Front start shall play exactly as it did before the Front mode.
+- **GZ-43-R12** (Optional feature) Where players queue for an online match with the Front start, the server shall match them only with players who chose the same start, and every player's game shall begin in the Front mode.
 
 ## Acceptance criteria
 
@@ -71,3 +73,5 @@ Seen in the browser:
 
 - the draft strip, picking a card, the staff picking when time runs out, and the card tray (GZ-43-R3 to R5);
 - the build lists and research showing only what is unlocked (GZ-43-R2).
+- the lobby's Start choice (Front or Classic); the server pairs only the same start and sends it with the match
+  (GZ-43-R12).
