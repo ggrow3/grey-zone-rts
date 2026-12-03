@@ -10,5 +10,7 @@ import '@fontsource/barlow/700.css';
 import '@fontsource/barlow-condensed/500.css';
 import '@fontsource/barlow-condensed/600.css';
 import './style.css';
+// the player's settings (side colours, graphics) apply before anything is drawn
+import './game/settings';
 
 createApp(App).use(createPinia()).use(router).mount('#app');

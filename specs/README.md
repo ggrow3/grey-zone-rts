@@ -49,6 +49,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-43](GZ-43-doctrine-draft.md) | The Front mode: doctrine draft | 12 | 0 | 11 |
 | [GZ-44](GZ-44-supply-chain.md) | The Front mode: supply chain | 10 | 0 | 9 |
 | [GZ-45](GZ-45-cinema.md) | Cutscenes, god rays and lightning | 10 | 0 | 7 |
+| [GZ-46](GZ-46-grey-zone-for-the-public.md) | Grey Zone for the public: quick battle, hints, field notes, achievements, settings | 17 | 0 | 16 |
 
 ## How a requirement is written
 

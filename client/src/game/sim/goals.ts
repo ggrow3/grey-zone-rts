@@ -1,21 +1,26 @@
 // Winning by holding every town, and the optional skirmish goals each side works on.
 import { UA, RU, TEAMS, MISSIONS, MISSION_SCORE } from '../data';
 import type { Game } from './game';
-import { HOLD_TO_WIN } from './constants';
 
-/** holding every town for HOLD_TO_WIN seconds wins outright */
+/** holding every town for `g.holdToWin` seconds (HOLD_TO_WIN, shorter in a short battle) wins outright */
 export function updateHold(g: Game, dt: number) {
   for (const T of [UA, RU]) {
     if (g.depots.every(d => d.owner === T)) {
       g.holdT[T] += dt;
-      const left = HOLD_TO_WIN - g.holdT[T];
+      const left = g.holdToWin - g.holdT[T];
       for (const mark of [120, 60, 10])
-        if (left <= mark && g.holdWarned[T] < mark) {
+        if (mark < g.holdToWin && left <= mark && g.holdWarned[T] < mark) {
           g.holdWarned[T] = mark;
           g.notify(-1, TEAMS[T].name + ' holds every town: victory in ' + mark + ' s unless one is taken back');
         }
-      if (g.holdT[T] >= HOLD_TO_WIN) {
-        g.addLog(-1, 'info', TEAMS[T].name + ' held every town for three minutes');
+      if (g.holdT[T] >= g.holdToWin) {
+        g.addLog(
+          -1,
+          'info',
+          TEAMS[T].name +
+            ' held every town for ' +
+            (g.holdToWin % 60 === 0 ? g.holdToWin / 60 + ' minutes' : g.holdToWin + ' seconds')
+        );
         g.endGame(T);
       }
     } else {

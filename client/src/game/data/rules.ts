@@ -321,7 +321,8 @@ export const NATO = {
 };
 
 /** what a unit's death leaves: a fireball of this radius, and what follows it. Drawing and sound only */
-export type BlastExtra = 'dust' | 'pop' | 'fuel' | 'cookoff' | 'missiles' | 'shells' | 'tank' | 'rockets' | 'air' | 'plain';
+export type BlastExtra =
+  'dust' | 'pop' | 'fuel' | 'cookoff' | 'missiles' | 'shells' | 'tank' | 'rockets' | 'air' | 'plain';
 export const BLAST: Record<string, { r: number; extra: BlastExtra }> = {
   infantry: { r: 0, extra: 'dust' },
   sniper: { r: 0, extra: 'dust' },
@@ -505,6 +506,16 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
     label: 'Russia attacks first',
     desc: 'The Belgorod group is already moving: an assault in the first minute and a fatter Russian purse',
   },
+  quick: {
+    label: 'Short battle',
+    desc: 'Both sides start with 500 more funds, and holding every town wins after 90 seconds instead of three minutes',
+  },
+};
+
+/** the short battle start (Quick battle on the home page): extra funds for both sides and a shorter hold to win */
+export const QUICK = {
+  funds: 500,
+  holdToWin: 90,
 };
 
 // ---- bridges

@@ -65,6 +65,12 @@ import { endReport, endScreenStats } from '../src/game/summary';
 import { parseDifficulty, parseSide, DIFFICULTY } from '../src/game/difficulty';
 import { advise } from '../src/game/advisor';
 import { recordCampaign, loadCampaign, applyCampaign, LOSS_PENALTY } from '../src/game/campaign';
+import { STARTS, QUICK, FIELD_NOTES, ABOUT_SOURCES, TEAMS, setPalette } from '../src/game/data';
+import { throwGrenade } from '../src/game/sim/combat';
+import { Coach, HINTS, unknownNoteUnits } from '../src/game/coach';
+import type { CoachCard, CoachView } from '../src/game/coach';
+import { ACHIEVEMENTS, BUILDING_HELD_KILLS, LEVEL_ONE, checkDuring, checkEnd, earned } from '../src/game/achievements';
+import { highlights } from '../src/game/summary';
 
 // ---------------------------------------------------------------- the harness
 const only = process.argv[2];
@@ -3655,30 +3661,34 @@ check('GZ-38-R7', 'squads sent far into unseen ground get told to scout ahead', 
 // ================================================================== GZ-39: bunkers, grenades, snipers, buildings
 console.log('GZ-39 bunkers in the woods, grenades, snipers, squads in buildings');
 
-check('GZ-39-R1, GZ-39-R2', 'a drone hit on a trench in a wood does 0.12 of one in the open; a tank round the same', () => {
-  const { g, f, a } = acrossWood();
-  expect(g.terrain.coverOf(f.x, f.y) === 'forest', 'the middle of the wood is ' + g.terrain.coverOf(f.x, f.y));
-  expect(g.terrain.coverOf(a.x, a.y) !== 'forest', 'the open spot is in a wood');
-  const woods = g.spawn('infantry', UA, f.x, f.y),
-    open = g.spawn('infantry', UA, a.x, a.y);
-  const tank = g.spawn('tank', RU, a.x, a.y - 300);
-  woods.cover = open.cover = 'trench';
-  const hit = (u: Unit, drone: boolean, heavy: boolean) => {
-    const hp = u.hp;
-    applyDamage(g, u, 10, RU, drone, drone ? undefined : tank, heavy);
-    const lost = hp - u.hp;
-    u.hp = hp;
-    return lost;
-  };
-  const dw = hit(woods, true, false),
-    dop = hit(open, true, false);
-  expect(near(dw / dop, TRENCH_IN_FOREST, 1e-9), 'woods ' + dw + ' against open ' + dop);
-  expect(TRENCH_IN_FOREST <= 0.15, 'TRENCH_IN_FOREST is ' + TRENCH_IN_FOREST);
-  const tw = hit(woods, false, true),
-    to = hit(open, false, true);
-  expect(near(tw, to, 1e-9) && tw === 10, 'a tank round did ' + tw + ' in the wood and ' + to + ' in the open');
-  return 'drone ' + dw.toFixed(2) + ' against ' + dop.toFixed(2);
-});
+check(
+  'GZ-39-R1, GZ-39-R2',
+  'a drone hit on a trench in a wood does 0.12 of one in the open; a tank round the same',
+  () => {
+    const { g, f, a } = acrossWood();
+    expect(g.terrain.coverOf(f.x, f.y) === 'forest', 'the middle of the wood is ' + g.terrain.coverOf(f.x, f.y));
+    expect(g.terrain.coverOf(a.x, a.y) !== 'forest', 'the open spot is in a wood');
+    const woods = g.spawn('infantry', UA, f.x, f.y),
+      open = g.spawn('infantry', UA, a.x, a.y);
+    const tank = g.spawn('tank', RU, a.x, a.y - 300);
+    woods.cover = open.cover = 'trench';
+    const hit = (u: Unit, drone: boolean, heavy: boolean) => {
+      const hp = u.hp;
+      applyDamage(g, u, 10, RU, drone, drone ? undefined : tank, heavy);
+      const lost = hp - u.hp;
+      u.hp = hp;
+      return lost;
+    };
+    const dw = hit(woods, true, false),
+      dop = hit(open, true, false);
+    expect(near(dw / dop, TRENCH_IN_FOREST, 1e-9), 'woods ' + dw + ' against open ' + dop);
+    expect(TRENCH_IN_FOREST <= 0.15, 'TRENCH_IN_FOREST is ' + TRENCH_IN_FOREST);
+    const tw = hit(woods, false, true),
+      to = hit(open, false, true);
+    expect(near(tw, to, 1e-9) && tw === 10, 'a tank round did ' + tw + ' in the wood and ' + to + ' in the open');
+    return 'drone ' + dw.toFixed(2) + ' against ' + dop.toFixed(2);
+  }
+);
 
 check('GZ-39-R3, GZ-39-R4', 'squads carry 2 grenades; one 40 from an enemy IFV throws one', () => {
   for (const k of ['infantry', 'merc', 'dprk', 'defector'])
@@ -3867,7 +3877,10 @@ check(
     run(g, 6);
     const inside = squads.filter(u => u.inside === s);
     expect(inside.length === GARRISON.small, inside.length + ' squads inside');
-    expect(inside.every(u => u.cover === 'urban'), 'cover inside is ' + inside.map(u => u.cover).join(', '));
+    expect(
+      inside.every(u => u.cover === 'urban'),
+      'cover inside is ' + inside.map(u => u.cover).join(', ')
+    );
     const out = squads.find(u => !u.inside)!;
     expect(!out.entering, 'the third squad still tries to get in');
     const foe = g.spawn('infantry', RU, s.x, s.y - s.r - 140);
@@ -4058,9 +4071,15 @@ check('GZ-40-R7', 'an F-16 with no missiles flies home, rearms out of sight, and
   run(g, 1);
   const hp = jet.hp;
   applyDamage(g, jet, 50, RU);
-  expect(!jet.seenBy[RU] && jet.hp === hp, 'rearming it is seen (' + jet.seenBy[RU] + ') or hurt (' + (hp - jet.hp) + ')');
+  expect(
+    !jet.seenBy[RU] && jet.hp === hp,
+    'rearming it is seen (' + jet.seenBy[RU] + ') or hurt (' + (hp - jet.hp) + ')'
+  );
   run(g, UNITS.f16.rearm!);
-  expect(!jet.away && jet.missiles === UNITS.f16.missiles, 'after rearming: away ' + jet.away + ', missiles ' + jet.missiles);
+  expect(
+    !jet.away && jet.missiles === UNITS.f16.missiles,
+    'after rearming: away ' + jet.away + ', missiles ' + jet.missiles
+  );
   expect(
     jet.order.kind === 'move' && near(jet.order.x, station.x, 1) && near(jet.order.y, station.y, 1),
     'it is not heading back to its patrol'
@@ -4096,21 +4115,309 @@ check('GZ-41-R1', "a rifle squad's and a tank's shots leave tracers labelled wit
   void tank;
 });
 
-check('GZ-41-R9', 'a tank dies in a bigger blast than an IFV, a truck, an FPV and a squad, and a squad leaves no crater', () => {
-  const { g, a } = range(60);
-  const sizes: Record<string, number> = {};
-  let craters = 0;
-  ['tank', 'ifv', 'truck', 'fpv', 'infantry'].forEach((type, i) => {
-    const u = g.spawn(type, RU, a.x + 200 + i * 120, a.y + 300);
-    g.effects = [];
-    g.scorches = [];
-    killUnit(g, u, false, UA);
-    const b = g.effects.find(e => e.kind === 'boom' && e.src === type && e.death);
-    sizes[type] = b ? b.r ?? -1 : -1;
-    if (type === 'infantry') craters = g.scorches.length;
-  });
-  const order = sizes.tank > sizes.ifv && sizes.ifv > sizes.truck && sizes.truck > sizes.fpv && sizes.fpv > sizes.infantry;
-  expect(order && sizes.infantry === 0 && craters === 0, 'death blasts ' + JSON.stringify(sizes) + ', squad craters ' + craters);
+check(
+  'GZ-41-R9',
+  'a tank dies in a bigger blast than an IFV, a truck, an FPV and a squad, and a squad leaves no crater',
+  () => {
+    const { g, a } = range(60);
+    const sizes: Record<string, number> = {};
+    let craters = 0;
+    ['tank', 'ifv', 'truck', 'fpv', 'infantry'].forEach((type, i) => {
+      const u = g.spawn(type, RU, a.x + 200 + i * 120, a.y + 300);
+      g.effects = [];
+      g.scorches = [];
+      killUnit(g, u, false, UA);
+      const b = g.effects.find(e => e.kind === 'boom' && e.src === type && e.death);
+      sizes[type] = b ? (b.r ?? -1) : -1;
+      if (type === 'infantry') craters = g.scorches.length;
+    });
+    const order =
+      sizes.tank > sizes.ifv && sizes.ifv > sizes.truck && sizes.truck > sizes.fpv && sizes.fpv > sizes.infantry;
+    expect(
+      order && sizes.infantry === 0 && craters === 0,
+      'death blasts ' + JSON.stringify(sizes) + ', squad craters ' + craters
+    );
+  }
+);
+
+// ================================================================== GZ-46: Grey Zone for the public
+console.log('GZ-46 Grey Zone for the public');
+
+const clientDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+const source = (rel: string) => readFileSync(join(clientDir, rel), 'utf8');
+
+/** a stand-in for the browser's localStorage, so the coach and the achievements can keep their counts here */
+const memStore = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  writable: true,
+  value: {
+    getItem: (k: string) => (memStore.has(k) ? memStore.get(k)! : null),
+    setItem: (k: string, v: string) => void memStore.set(k, String(v)),
+    removeItem: (k: string) => void memStore.delete(k),
+    clear: () => memStore.clear(),
+  },
+});
+
+check(
+  'GZ-46-R1',
+  'the pages, the tab and the desktop app say Grey Zone, Drone war in Ukraine; the old name is gone',
+  () => {
+    const pages = ['index.html', 'src/App.vue', 'src/views/HomeView.vue', 'src/views/LoginView.vue'];
+    for (const p of pages) {
+      const s = source(p);
+      expect(/Grey (<span>)?Zone/.test(s), p + ' does not say Grey Zone');
+      expect(/Drone war in Ukraine/.test(s), p + ' does not say Drone war in Ukraine');
+      expect(!/Slava <span>Ukraine|Drone Wars|Slava Ukraine:/.test(s), p + ' still has the old name');
+    }
+    const desk = JSON.parse(source('../desktop/package.json'));
+    expect(desk.productName === 'Grey Zone' && desk.build.productName === 'Grey Zone', 'desktop: ' + desk.productName);
+  }
+);
+
+check('GZ-46-R2', 'Quick battle asks for Ukraine, Normal and the short battle start', () => {
+  const s = source('src/views/HomeView.vue');
+  expect(
+    /QUICK_BATTLE = \{ side: 0, diff: 0\.7, start: 'quick'/.test(s),
+    'the Quick battle query is not Ukraine, Normal, short'
+  );
+  expect(/query: QUICK_BATTLE[\s\S]{0,400}Quick battle/.test(s), 'no Quick battle button uses it');
+  expect(!!STARTS.quick, 'no short battle start');
+});
+
+check(
+  'GZ-46-R3',
+  'a short battle gives 500 more funds and ends after 90 s of every town held; a standard one does not',
+  () => {
+    const std = quiet(),
+      q = quiet({ start: 'quick' });
+    expect(QUICK.funds === 500 && QUICK.holdToWin === 90, 'QUICK is ' + JSON.stringify(QUICK));
+    for (const T of [UA, RU])
+      expect(near(q.funds[T] - std.funds[T], 500, 1e-9), 'side ' + T + ' got ' + (q.funds[T] - std.funds[T]) + ' more');
+    for (const g of [std, q]) {
+      clearSquads(g, UA);
+      clearSquads(g, RU);
+      for (const d of g.depots) {
+        d.owner = UA;
+        d.cap = 0;
+        d.capTeam = -1;
+      }
+    }
+    run(q, 89);
+    expect(!q.gameOver, 'the short battle ended before 90 s');
+    run(q, 1.5);
+    expect(q.gameOver && q.winner === UA, 'short battle over: ' + q.gameOver + ', winner ' + q.winner);
+    run(std, 91);
+    expect(!std.gameOver, 'a standard game ended after 91 s');
+  }
+);
+
+check('GZ-46-R4', 'a new player is sent to the first level, a Ukrainian level, from both pages', () => {
+  expect(LEVEL_ONE === LEVELS[0].id && LEVELS[0].side === UA, 'the first level is ' + LEVEL_ONE);
+  expect(/isNewPlayer\(\)/.test(source('src/views/HomeView.vue')), 'the home page does not ask');
+  expect(/LEVEL_ONE/.test(source('src/views/LoginView.vue')), 'the sign-in page does not send them there');
+});
+
+const allNotesSeen = () =>
+  localStorage.setItem('greyzone.notes', JSON.stringify(Object.fromEntries(FIELD_NOTES.map(n => [n.id, 1]))));
+/** call the coach every half second up to `seconds`, returning the first card */
+function coachRun(c: Coach, g: Game, v: CoachView, seconds: number): CoachCard | null {
+  for (let t = 0; t < seconds; t += 0.5) {
+    const card = c.check(g, v, 0.5);
+    if (card) return card;
+  }
+  return null;
+}
+
+check(
+  'GZ-46-R5',
+  'the selecting hint after 10 s with nothing selected, then orders; selecting in 3 battles only',
+  () => {
+    memStore.clear();
+    allNotesSeen();
+    const g = quiet();
+    const v: CoachView = { team: UA, selection: [] };
+    const c = new Coach(() => true);
+    const first = coachRun(c, g, v, 9.5);
+    expect(!first, 'a card before 10 s: ' + first?.id);
+    const sel = coachRun(c, g, v, 2);
+    expect(sel?.id === 'select', 'after 10 s: ' + sel?.id);
+    expect(!c.check(g, v, 0.5), 'a second card while one is shown');
+    c.dismiss();
+    v.selection = [g.units.find(u => u.team === UA && u.def.troop)!];
+    const order = coachRun(c, g, v, 20);
+    expect(order?.id === 'order', 'with a squad selected: ' + order?.id);
+    for (let battle = 2; battle <= 4; battle++) {
+      const cc = new Coach(() => true);
+      const card = coachRun(cc, quiet(), { team: UA, selection: [] }, 15);
+      if (battle <= 3) expect(card?.id === 'select', 'battle ' + battle + ': ' + card?.id);
+      else expect(!card, 'battle 4 still showed ' + card?.id);
+    }
+    expect(
+      JSON.parse(localStorage.getItem('greyzone.hints')!).select === 3,
+      'count ' + localStorage.getItem('greyzone.hints')
+    );
+    expect(HINTS.find(h => h.id === 'spotting')!.max === 2, 'spotting is not limited to 2');
+    expect(!coachRun(new Coach(() => false), quiet(), { team: UA, selection: [] }, 15), 'a card with hints off');
+  }
+);
+
+check('GZ-46-R6', 'a field note for a fielded FPV comes once and never again', () => {
+  memStore.clear();
+  localStorage.setItem('greyzone.hints', JSON.stringify(Object.fromEntries(HINTS.map(h => [h.id, h.max]))));
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  g.spawn('fpv', UA, hq.x, hq.y - 120);
+  const card = coachRun(new Coach(() => true), g, { team: UA, selection: [] }, 6);
+  expect(card?.kind === 'note' && card.id === 'fpv', 'the first card was ' + card?.kind + ' ' + card?.id);
+  const again = new Coach(() => true);
+  let fpv = false;
+  for (let t = 0; t < 120; t += 0.5) {
+    const cd = again.check(g, { team: UA, selection: [] }, 0.5);
+    if (cd?.id === 'fpv') fpv = true;
+    if (cd) again.dismiss();
+  }
+  expect(!fpv, 'the FPV note came again in the next battle');
+});
+
+check(
+  'GZ-46-R7, GZ-46-R8',
+  'the manual and About list every note, About its sources and civilians; notes are short and real',
+  () => {
+    expect(/FIELD_NOTES/.test(source('src/components/game/ManualPanel.vue')), 'the manual does not list the notes');
+    const about = source('src/views/AboutView.vue');
+    expect(/FIELD_NOTES/.test(about) && /ABOUT_SOURCES/.test(about), 'About does not list the notes and sources');
+    expect(/<h2>Civilians<\/h2>/.test(about), 'About has no note on civilians');
+    expect(ABOUT_SOURCES.length >= 5 && ABOUT_SOURCES.every(s => s.url.startsWith('https://')), 'sources');
+    for (const n of FIELD_NOTES) {
+      const sentences = (n.text.match(/[.!?]["”]?(\s|$)/g) || []).length;
+      expect(sentences >= 1 && sentences <= 2, n.id + ' has ' + sentences + ' sentences');
+      for (const s of n.structs || []) expect(!!STRUCTS[s], n.id + ' names a building that does not exist: ' + s);
+    }
+    expect(unknownNoteUnits().length === 0, 'unknown units: ' + unknownNoteUnits().join(', '));
+    return FIELD_NOTES.length + ' notes, ' + ABOUT_SOURCES.length + ' sources';
+  }
+);
+
+check('GZ-46-R9', 'a tank killed by a grenade counts for the thrower; one killed by rifle fire does not', () => {
+  const { g, a, t } = range(150);
+  killUnit(g, t, true);
+  const tank = g.spawn('tank', RU, a.x, a.y - 40);
+  tank.mode = 'passive';
+  tank.hp = GRENADE.dmg * GRENADE.vsVehicle * 0.6;
+  throwGrenade(g, a, tank);
+  // the squad steps out of rifle range while the grenade flies, so only the grenade can kill the tank
+  a.y += 600;
+  run(g, 2);
+  expect(tank.dead, 'the tank survived the grenade');
+  expect(g.stats.grenadeTanks[UA] === 1 && !g.grenadeBlast, 'counted ' + g.stats.grenadeTanks[UA]);
+  const other = g.spawn('tank', RU, a.x + 60, a.y - 60);
+  other.hp = 1;
+  applyDamage(g, other, 50, UA, false, a);
+  expect(other.dead && g.stats.grenadeTanks[UA] === 1, 'rifle fire counted: ' + g.stats.grenadeTanks[UA]);
+});
+
+check('GZ-46-R10', 'a kill by a squad inside a building counts for its side; one outside does not', () => {
+  const { g, a, t } = range(150);
+  a.inside = g.structs.find(s => s.team === UA && canHold(s))!;
+  killUnit(g, t, false, UA, a);
+  expect(g.stats.garrisonKills[UA] === 1, 'counted ' + g.stats.garrisonKills[UA]);
+  a.inside = null;
+  killUnit(g, g.spawn('infantry', RU, a.x, a.y - 200), false, UA, a);
+  expect(is(g.stats.garrisonKills[UA], 1), 'a kill from outside counted: ' + g.stats.garrisonKills[UA]);
+});
+
+check('GZ-46-R11', 'an F-16 sent by NATO is counted', () => {
+  const g = quiet();
+  g.natoCredit = NATO.f16Credit;
+  g.support = 80;
+  expect(g.stats.f16s[UA] === 0, 'counted before');
+  g.apply(UA, { kind: 'nato', act: 'f16' });
+  expect(is(g.stats.f16s[UA], 1), 'counted ' + g.stats.f16s[UA]);
+});
+
+check(
+  'GZ-46-R12, GZ-46-R13, GZ-46-R15',
+  'achievements are stored once and passed to Steam by name; none is about civilians',
+  () => {
+    memStore.clear();
+    const told: string[] = [];
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      writable: true,
+      value: { steam: { isRunning: () => true, activate: (n: string) => told.push(n) > 0 } },
+    });
+    try {
+      expect(
+        ACHIEVEMENTS.map(x => x.id).join() === 'firstWin,firstLevel,f16,grenadeTank,buildingHeld,bothSides',
+        'achievements: ' + ACHIEVEMENTS.map(x => x.id).join()
+      );
+      expect(
+        ACHIEVEMENTS.every(x => !/civil/i.test(x.title + x.text)),
+        'an achievement is about civilians'
+      );
+      const g = quiet();
+      g.stats.f16s[UA] = 1;
+      g.stats.garrisonKills[UA] = BUILDING_HELD_KILLS - 1;
+      expect(checkDuring(g, UA).join() === 'f16', 'first look');
+      expect(told.join() === 'ACH_F16', 'Steam was told ' + told.join());
+      expect(checkDuring(g, UA).length === 0 && told.length === 1, 'earned twice');
+      g.stats.garrisonKills[UA] = BUILDING_HELD_KILLS;
+      expect(checkDuring(g, UA).join() === 'buildingHeld', 'five kills from buildings');
+      const end = checkEnd(g, UA, true, LEVEL_ONE);
+      expect(end.includes('firstWin') && end.includes('firstLevel') && !end.includes('bothSides'), 'won: ' + end);
+      expect(checkEnd(quiet(), RU, false).join() === 'bothSides', 'both sides');
+      expect(Object.keys(earned()).length === 5, 'stored ' + Object.keys(earned()).join());
+    } finally {
+      delete (globalThis as { window?: unknown }).window;
+    }
+  }
+);
+
+check(
+  'GZ-46-R14, GZ-46-R15',
+  'the highlights end with the cost for either side, and only the cost names civilians',
+  () => {
+    const g = quiet();
+    g.stats.f16s[UA] = 1;
+    g.stats.grenadeTanks[UA] = 2;
+    g.civ.lost[0] = 3;
+    for (const T of [UA, RU]) {
+      const h = highlights(g, T);
+      expect(h.length >= 1 && h[h.length - 1].startsWith('The cost: '), 'side ' + T + ' ends with ' + h[h.length - 1]);
+      expect(/3 Ukrainian civilian sites/.test(h[h.length - 1]), 'the cost line: ' + h[h.length - 1]);
+      expect(
+        h.slice(0, -1).every(l => !/civil/i.test(l)),
+        'a highlight about civilians'
+      );
+    }
+    const ua = highlights(g, UA);
+    expect(
+      ua.some(l => /F-16/.test(l)) && ua.some(l => /2 enemy tanks stopped by hand grenades/.test(l)),
+      ua.join(' | ')
+    );
+  }
+);
+
+check('GZ-46-R17', 'the colourblind colours are sky blue and orange, and the same game plays out the same', () => {
+  const play = () => {
+    const g = new Game({ seed: 4242, bots: [true, true], difficulty: 0.7, map: 'kharkiv' });
+    run(g, 60);
+    return JSON.stringify([g.stats, g.funds, g.units.map(u => [u.type, Math.round(u.x), Math.round(u.y), u.hp])]);
+  };
+  const before = play();
+  setPalette('colourblind');
+  try {
+    expect(
+      TEAMS[UA].color === '#56b4e9' && TEAMS[RU].color === '#e69f00',
+      'colours ' + TEAMS[UA].color + ' ' + TEAMS[RU].color
+    );
+    expect(play() === before, 'the game played out differently with the colourblind colours');
+  } finally {
+    setPalette('standard');
+  }
+  const back: string[] = [TEAMS[UA].color, TEAMS[RU].color];
+  expect(back.join() === '#3a86ff,#c1121f', 'the standard colours did not come back: ' + back.join());
 });
 
 // ================================================================== GZ-42: graphics on the graphics card

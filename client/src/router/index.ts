@@ -10,6 +10,12 @@ const router = createRouter({
     { path: '/lobby', name: 'lobby', component: () => import('../views/LobbyView.vue') },
     { path: '/history', name: 'history', component: () => import('../views/HistoryView.vue') },
     {
+      path: '/about',
+      name: 'about',
+      component: () => import('../views/AboutView.vue'),
+      meta: { public: true },
+    },
+    {
       path: '/play/level/:id',
       name: 'level',
       component: () => import('../views/GameView.vue'),

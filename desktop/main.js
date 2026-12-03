@@ -45,6 +45,16 @@ function steamAppId() {
   }
 })();
 ipcMain.on('steam:running', e => (e.returnValue = !!steam));
+// an achievement earned in the game (client/src/game/achievements.ts), by its Steamworks API name
+ipcMain.on('steam:activate', (e, name) => {
+  try {
+    e.returnValue = steam && typeof name === 'string' && /^[A-Z0-9_]{1,64}$/.test(name)
+      ? !!steam.achievement.activate(name)
+      : false;
+  } catch {
+    e.returnValue = false;
+  }
+});
 ipcMain.on('steam:name', e => {
   try {
     e.returnValue = steam ? steam.localplayer.getName() : null;

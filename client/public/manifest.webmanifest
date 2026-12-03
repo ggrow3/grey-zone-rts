@@ -1,0 +1,11 @@
+{
+  "name": "Grey Zone: Drone war in Ukraine",
+  "short_name": "Grey Zone",
+  "description": "A real-time strategy game of the drone war in Ukraine.",
+  "start_url": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#1e2419",
+  "theme_color": "#1e2419",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

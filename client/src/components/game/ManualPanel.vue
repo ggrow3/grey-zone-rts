@@ -15,14 +15,14 @@ import {
   SCORE,
 } from '../../game/data';
 import type { UnitDef } from '../../game/data';
-import { BARK_GLOSS, COUNTERS } from '../../game/data';
+import { BARK_GLOSS, COUNTERS, CONTROLS, FIELD_NOTES } from '../../game/data';
 import { factionFacts } from '../../game/factions';
 import type { WorldMap } from '../../game/map';
 
 const props = defineProps<{ map: WorldMap }>();
 defineEmits<{ (e: 'close'): void }>();
 const facts = factionFacts(props.map);
-const tab = ref<'units' | 'buildings' | 'armies' | 'strategy' | 'controls'>('units');
+const tab = ref<'units' | 'buildings' | 'armies' | 'strategy' | 'notes' | 'controls'>('units');
 const groups: [string, (k: string) => boolean][] = [
   ['Drones', k => !!UNITS[k].air],
   ['Troops', k => !!UNITS[k].troop],
@@ -76,103 +76,6 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
     .join(', '),
   defs,
 }));
-const CONTROLS: [string, string][] = [
-  ['Left-drag', 'select units'],
-  ['Right-click', 'move, attack, or set a factory rally point'],
-  ['Shift+right-click', 'queue a waypoint: units go there after finishing their current move, as many as you like'],
-  [
-    'Z X C V B H J U I',
-    'with one factory selected: produce the first to ninth thing on its list. With units selected the same letters are orders (X patrol, B fire, H mines, J smoke, U dismount, I stow or launch)',
-  ],
-  [
-    'Y',
-    'take the sticks of the selected drone: it flies to your cursor, left-click attacks a target (or dives a kamikaze drone onto a point), right-click lets go, Y or Esc hands the drone back',
-  ],
-  [
-    'R',
-    'cycle the posture of the selected units: hunt, hold, or ambush for FPVs; patrol or guard for interceptors; high or low for recon quads; shoot and scoot for guns; hull down for armor; creep for infantry; silent jammers, passive air defense',
-  ],
-  [
-    'Q, then click',
-    'attack-move: units stop to fight anything they meet on the way, then carry on (Shift-click queues it)',
-  ],
-  [
-    'X, then click',
-    'patrol: units walk between where they stand and the point you click, fighting what they meet, round and round until given another order. Shift-click adds points to the round',
-  ],
-  [
-    'H',
-    'minefield (needs Combat engineers): a selected infantry squad lays one where it stands in 8 seconds; with a heavy bomber drone selected, the next click is where it flies to lay one. 150 funds, four charges, twelve fields at most. The enemy cannot see it. An enemy vehicle that drives in loses much of its health and is stopped for a few seconds, a squad loses less; your own side crosses freely',
-  ],
-  [
-    'Kit buttons (squads)',
-    'a squad within 300 of the headquarters or a barracks changes its weapons: rifles (against troops), anti-tank missiles (against vehicles and buildings) or air defence (against low drones). Anti-tank and air-defence kits are researched first (Infantry branch) and cost 120 and 100 a squad',
-  ],
-  [
-    'V',
-    'with a squad on a river bank (needs Combat engineers): it puts a pontoon bridge across in 8 seconds of work (300 funds), which both sides can use',
-  ],
-  ['Ctrl-click (placing a net)', 'lays the road net tunnel: five nets along the nearest road in one order'],
-  [
-    'J, then click',
-    'smoke (needs Smoke rounds): each selected howitzer puts one smoke round on the point, no damage. The cloud lasts half a minute. Anything on the ground inside it is seen only from 60 away and sees little itself, drones cannot pick targets in it, and artillery fires on it blind. It hides the enemy as well as you',
-  ],
-  [
-    'Right-click an IFV with infantry selected',
-    'a squad walks over and gets in. It rides at the speed of the vehicle, unseen and out of reach of fire. U with the vehicle selected puts it out. If the IFV is destroyed the squad gets out with 40% of its health gone',
-  ],
-  [
-    'Right-click one of your own',
-    'follow it and fight what comes near: air defence escorting a column, squads guarding a building. If it is lost they stop where they are',
-  ],
-  ['. and ,', 'cycle through idle squads (.) or idle drones (,), camera and selection jumping to each'],
-  [
-    'Backspace',
-    'jump to the latest thing that happened to your side: a unit lost, a building under attack, a town taken. The minimap pings them in red',
-  ],
-  [
-    'Alt + click',
-    'with a teammate on your side: leave them a marker on the map, the minimap, an enemy or a building, and pick the order (Attack, Defend, Go here, Build here, Watch). Alt+click a marker to clear it',
-  ],
-  [
-    '/',
-    "jump to your teammate's newest marker; press again for the one before. Right-click a marker with units selected to send them to carry it out",
-  ],
-  [']', 'solo games: simulation speed 1x, 2x, 3x'],
-  ['Home', 'recall every battery drone for fresh batteries: do it before the snow'],
-  [
-    'I',
-    'stow the selected drones on their squads (they ride along, batteries full, out of reach), or launch the drones a selected squad carries',
-  ],
-  ['Shift-click a product', 'queue five'],
-  ['Click a type in a mixed selection', 'keep only that type'],
-  ['F', 'selected kamikaze drones dive at the nearest target they can see; a swarm spreads its dives'],
-  ['Ctrl+right-click, or B then click', 'artillery fires on a map point, seen or unseen'],
-  ['E', 'selected troops dig a trench where they stand'],
-  ['O / Shift+O', 'add a person to the selected squad as a drone operator, or send one back'],
-  ['M', 'this manual'],
-  ['T', 'research tree'],
-  ['L', 'unit shape legend'],
-  ['K', 'battle log'],
-  ['N', 'sound: effects and voice, effects only, off'],
-  [
-    'Double-click',
-    'on a unit: select every unit of that type on screen (tanks, squads, drones alike); on empty ground: every drone on screen. With Ctrl held: every unit of that type on the whole map',
-  ],
-  ['`', 'select your whole army, wherever it is'],
-  ['G', 'form the selected drones into a swarm, or disband one'],
-  [
-    'Shift+1 to 0',
-    'assign the selection to one of ten groups (Ctrl works too where the browser does not take it); the digit recalls the group, and the same digit again at once moves the camera to it',
-  ],
-  ['F1 to F4', 'go to a saved camera spot; Shift+F1 to F4 saves the view you are looking at'],
-  ['W A S D, arrows, screen edge, minimap', 'move the camera'],
-  ['Mouse wheel, + and -', 'zoom'],
-  ['Space', 'jump to headquarters'],
-  ['P', 'pause (solo games)'],
-  ['Enter', 'chat (multiplayer)'],
-  ['Esc', 'cancel or deselect'],
-];
 </script>
 
 <template>
@@ -186,6 +89,7 @@ const CONTROLS: [string, string][] = [
             ['buildings', 'Buildings'],
             ['armies', 'Two armies'],
             ['strategy', 'Strategy'],
+            ['notes', 'Field notes'],
             ['controls', 'Controls'],
           ]"
           :key="k"
@@ -355,15 +259,15 @@ const CONTROLS: [string, string][] = [
         <p>
           A squad in an open field takes 45% extra from every drone strike; in a town 55% less, in a wood 65% less (and
           it cannot be seen beyond 140), in a trench 75% less, and in a trench dug inside a wood 97% less. Drones are
-          hard for other drones to hit: a Stingray or Yelka misses a quarter more of its shots than a gun on the ground, so
-          interceptors need numbers and machine guns and air defense do the real shooting. Move squads from cover to
+          hard for other drones to hit: a Stingray or Yelka misses a quarter more of its shots than a gun on the ground,
+          so interceptors need numbers and machine guns and air defense do the real shooting. Move squads from cover to
           cover and dig in the moment they stop. A trench in a wood is a bunker: drones do almost nothing to it (97%
-          less), but a tank round or a grenade hits it in full. Artillery follows the same rule: a gun in a wood is hidden beyond 140,
-          shows on radar for only two seconds after a shot, and takes 65% less from drones; in the open it is exposed
-          for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the recon quad is out of reach of
-          machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of that, so expect them
-          to keep watching. On the map, the higher a drone flies the farther its shadow falls from it, and high drones
-          drift across the ground as the camera moves.
+          less), but a tank round or a grenade hits it in full. Artillery follows the same rule: a gun in a wood is
+          hidden beyond 140, shows on radar for only two seconds after a shot, and takes 65% less from drones; in the
+          open it is exposed for six seconds a shot and drones hit it 45% harder. Recon drones fly high: the recon quad
+          is out of reach of machine guns, only air defense and interceptors touch them, and they dodge 65% to 80% of
+          that, so expect them to keep watching. On the map, the higher a drone flies the farther its shadow falls from
+          it, and high drones drift across the ground as the camera moves.
         </p>
         <h4>Air power and strikes from beyond the map</h4>
         <p>
@@ -389,14 +293,14 @@ const CONTROLS: [string, string][] = [
         <h4>Scouting, smoke and what you remember</h4>
         <p>
           In a skirmish or an online match you know where the enemy headquarters is and nothing else: an enemy building
-          is not on your map until one of your units or buildings has seen it. Send a recon quad. Once seen it stays on your
-          map, faded while nobody is looking, and your guns, drones and missiles can be sent at it. If it is destroyed
-          while you are not looking, a dashed outline marked "last seen" stays until you look again. The teaching levels
-          show every building from the start. Minefields are hidden even from eyes that see the ground they lie in: a
-          squad that walks within 40, an assault robot within 90, or a recon quad flying low finds them, and a robot that
-          drives in lifts the charges one by one without setting them off. Shellfire clears a field too. A howitzer can
-          lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only from very close, and
-          sees little itself.
+          is not on your map until one of your units or buildings has seen it. Send a recon quad. Once seen it stays on
+          your map, faded while nobody is looking, and your guns, drones and missiles can be sent at it. If it is
+          destroyed while you are not looking, a dashed outline marked "last seen" stays until you look again. The
+          teaching levels show every building from the start. Minefields are hidden even from eyes that see the ground
+          they lie in: a squad that walks within 40, an assault robot within 90, or a recon quad flying low finds them,
+          and a robot that drives in lifts the charges one by one without setting them off. Shellfire clears a field
+          too. A howitzer can lay smoke (J): for half a minute whatever is on the ground inside the cloud is seen only
+          from very close, and sees little itself.
         </p>
         <h4>Hitting what you shoot at</h4>
         <p>
@@ -426,15 +330,15 @@ const CONTROLS: [string, string][] = [
         </p>
         <h4>Grenades, snipers and buildings</h4>
         <p>
-          Rifle, mercenary, North Korean and defector squads carry two hand grenades. A squad throws one on its own at an
-          enemy vehicle, a dug-in or sheltered squad, or a building within 55, at most one every 4 seconds. A grenade
+          Rifle, mercenary, North Korean and defector squads carry two hand grenades. A squad throws one on its own at
+          an enemy vehicle, a dug-in or sheltered squad, or a building within 55, at most one every 4 seconds. A grenade
           ignores cover and is hard on armour and walls. Squads get them back one at a time, every 20 seconds, for 5
           supplies, near the headquarters or a town of yours with supplies.
         </p>
         <p>
-          The barracks trains a sniper (150 funds): one marksman with a long rifle that reaches 190 and kills a squad
-          in a few shots. The enemy sees it only within 90, or from a drone overhead. It is alone and lightly
-          protected: a squad that gets within reach kills it in seconds.
+          The barracks trains a sniper (150 funds): one marksman with a long rifle that reaches 190 and kills a squad in
+          a few shots. The enemy sees it only within 90, or from a drone overhead. It is alone and lightly protected: a
+          squad that gets within reach kills it in seconds.
         </p>
         <p>
           Squads can go into buildings. Select them and right-click a civilian building or one of your own: they walk
@@ -442,8 +346,8 @@ const CONTROLS: [string, string][] = [
           you. Inside, a squad stays put, shoots 15% farther from the windows, and takes 35% of the harm it would take
           outside: 10% from drones, 60% from a tank's gun or a blast. A badge over the roof shows who is inside, with
           each squad's health. Select the building to see the list. Give a squad inside a move order, or select the
-          building and press U (or Leave in the panel), to bring them out. A building destroyed with squads inside
-          comes down on them.
+          building and press U (or Leave in the panel), to bring them out. A building destroyed with squads inside comes
+          down on them.
         </p>
         <h4>High and low ground</h4>
         <p>
@@ -580,9 +484,7 @@ const CONTROLS: [string, string][] = [
           cost. The offer list changes every three minutes, and Ukraine buys only while support is 50% or more.
         </p>
         <h4>NATO and the F-16 (Ukraine)</h4>
-        <p>
-          Ukraine can earn NATO credit towards an F-16 fighter, shown at the top of the Trade tab, in three ways:
-        </p>
+        <p>Ukraine can earn NATO credit towards an F-16 fighter, shown at the top of the Trade tab, in three ways:</p>
         <ul>
           <li>
             Select drones from the drone works and press "Send selected drones to NATO". They fly to the western border,
@@ -596,11 +498,11 @@ const CONTROLS: [string, string][] = [
         </ul>
         <p>
           With 450 credit, and support at 50% or more, NATO sends one F-16. It flies in from the west and circles in
-          front of your headquarters; right-click to send it where it should hunt. It fires missiles at drones,
-          deadly to Gerans, Lancets and heavy bombers and less so to small quads. Its panel shows fuel and missiles
-          left. When either runs out it flies back over the border, out of sight and reach, rearms for 50 seconds, and
-          returns to the same spot. Russian air defence can shoot it down, which costs 8 support, and you can then earn
-          another. Russia has no such deal.
+          front of your headquarters; right-click to send it where it should hunt. It fires missiles at drones, deadly
+          to Gerans, Lancets and heavy bombers and less so to small quads. Its panel shows fuel and missiles left. When
+          either runs out it flies back over the border, out of sight and reach, rearms for 50 seconds, and returns to
+          the same spot. Russian air defence can shoot it down, which costs 8 support, and you can then earn another.
+          Russia has no such deal.
         </p>
         <h4>The grid</h4>
         <p>
@@ -626,6 +528,16 @@ const CONTROLS: [string, string][] = [
         <template v-for="[h, t] in STRATEGY" :key="h"
           ><h4>{{ h }}</h4>
           <p>{{ t }}</p></template
+        >
+      </template>
+      <template v-else-if="tab === 'notes'">
+        <p class="dim">
+          The real war behind the game, a sentence or two at a time. Each note also appears the first time you meet what
+          it describes. Sources are on the About the war page.
+        </p>
+        <template v-for="n in FIELD_NOTES" :key="n.id"
+          ><h4>{{ n.title }}</h4>
+          <p>{{ n.text }}</p></template
         >
       </template>
       <template v-else>
