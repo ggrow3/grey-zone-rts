@@ -32,6 +32,8 @@ On the graphics card, on High and Ultra:
 - **Living water and fields.**
   - Rivers move in small waves with the wind and throw a glint of sun. They are darker in the deep middle and have
     foam along the banks.
+  - The reflections of fires, lamps and flares on a river bend and break on the same waves. They run out in long,
+    shivering streaks along the current, more broken in rain.
   - Gusts of wind run across the wheat fields and, more softly, the open grass.
   - Vehicles driving through soaked ground, along a river bank or on a wet road throw up spray.
 
@@ -47,7 +49,7 @@ ground, water and wheat moving in the wind. I want this without the game playing
 - **GZ-52-R1** (State-driven) While the graphics are on High or Ultra on the graphics card, the page shall draw each vehicle, soldier and building it shows into a shape layer of surface directions and heights, and shall light the art by it from the sun and from nearby fires and lights.
 - **GZ-52-R2** (State-driven) While the sun is up on High or Ultra, the graphics card shall cast a shadow from fire smoke onto the ground and units, offset away from the sun, and shall darken each puff on its side away from the sun.
 - **GZ-52-R3** (Ubiquitous) On High and Ultra, the graphics card shall roll bright light off softly toward white instead of clipping it, shade the ground beside tall things and wood edges, and smooth the picture's edges.
-- **GZ-52-R4** (State-driven) While the graphics are on High or Ultra, the graphics card shall move the water in waves with the wind, with a glint of sun and foam along the banks.
+- **GZ-52-R4** (State-driven) While the graphics are on High or Ultra, the graphics card shall move the water in waves with the wind, with a glint of sun and foam along the banks, and shall bend and stretch its reflections of fires and lights by the same waves.
 - **GZ-52-R5** (State-driven) While the graphics are on High or Ultra, the graphics card shall run gusts of wind across the wheat fields and the open grass, and not across woods, towns or water.
 - **GZ-52-R6** (Event-driven) When a vehicle the player can see drives through soaked ground, along a river bank or on a wet road, the page shall throw spray from its tracks or wheels; a dry vehicle throws none.
 - **GZ-52-R7** (Ubiquitous) These effects shall change only the drawing, so the simulation's state is the same with them or without.
@@ -76,5 +78,8 @@ Seen in the browser (1600×900, Intel UHD integrated graphics):
 - **Flare.** With the shoulder, a flare leaves no pixel clipped to white; without it, 245 pixels clip.
 - **Smoke shadow.** A burning barracks darkens the ground downwind of the sun.
 - **FXAA.** It softens the edges.
+- **Bent reflections.** A fire on a Donets bank is mirrored in broken, rippling streaks instead of a smooth band. At
+  the same moment, the bent and flat mirrors differ by 8.3 levels per pixel, against 2.2 of noise between frames. The
+  reflection shivers about 40% more between frames. It costs about 0.15 to 0.35 ms when water fills the view.
 - **Cost.** About +0.9 ms of GPU time per frame on High and +1.3 ms on Ultra.
 - **Fallback.** Turning the graphics card off still draws the canvas fallback, with no errors (GZ-52-R8).
