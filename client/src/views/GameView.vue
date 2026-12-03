@@ -12,7 +12,7 @@ import type { PoiKind } from '../game/types';
 import { Renderer } from '../game/render';
 import type { Mate } from '../game/render';
 import { TerrainCanvas } from '../game/terrainCanvas';
-import { loadQuality, saveQuality } from '../game/render/quality';
+import { loadQuality, saveQuality, saveGpu } from '../game/render/quality';
 import type { Quality } from '../game/render/quality';
 import type { BasemapMode } from '../game/terrainCanvas';
 import { AudioDirector } from '../game/audio';
@@ -381,6 +381,8 @@ function attach() {
     st = stage.value!;
   ctx = c.getContext('2d')!;
   mmctx = mm.getContext('2d')!;
+  // the graphics card composes the battlefield under this canvas when the browser has WebGL2 (render/gpu)
+  renderer.attachGpu(c, game.terrain);
   const controller = markRaw(new Controller(session, team.value));
   controller.spectator = !!props.watch;
   controller.onMessage = msg;
@@ -406,6 +408,17 @@ function attach() {
       // timing the drawing: gz.frame(n) is the script time of a frame (n frames, average ms); gz.fps(ms) the frames the
       // running game really shows a second. Neither reads pixels back, which would push the canvas off the GPU
       renderer,
+      // gz.gpu(false) draws on the 2D canvas alone, to compare; gz.gpu(true) brings the graphics card back
+      gpu: (on: boolean) => {
+        saveGpu(on);
+        if (on) renderer.attachGpu(c, game.terrain);
+        return renderer.gpu ? renderer.gpu.name : 'no WebGL2';
+      },
+      // gz.setQ('ultra'): the graphics setting without the menu
+      setQ: (q: Quality) => {
+        gfx.value = q;
+        saveQuality(q);
+      },
       frame: (n: number) => {
         const t0 = performance.now();
         for (let i = 0; i < n; i++) renderer.render(ctx, game, controller.view, performance.now(), 0);
@@ -557,6 +570,12 @@ function attach() {
       return;
     }
     if (result.value) return;
+    // flying a drone by hand: C switches its camera between auto, plain, thermal and night vision
+    if (e.code === 'KeyC' && controller.view.pilot && !e.ctrlKey && !e.metaKey) {
+      msg('Camera: ' + renderer.cycleCam());
+      e.preventDefault();
+      return;
+    }
     if (controller.keyDown(e)) e.preventDefault();
   });
   on(window, 'keyup', e => {
@@ -615,7 +634,7 @@ function togglePause() {
 const gfx = ref<Quality>(loadQuality());
 saveQuality(gfx.value);
 function cycleGfx() {
-  gfx.value = gfx.value === 'high' ? 'low' : 'high';
+  gfx.value = gfx.value === 'low' ? 'high' : gfx.value === 'high' ? 'ultra' : 'low';
   saveQuality(gfx.value);
 }
 

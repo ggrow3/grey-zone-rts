@@ -45,6 +45,12 @@ import { spawnAmmoTruck, spawnTruck, tradeEdge } from '../src/game/sim/logistics
 import { offersOf, sellPrice, buyPrice, licenceValue } from '../src/game/sim/trade';
 import { LEVELS } from '../src/game/levels';
 import { H_LAND } from '../src/game/map';
+import { sunAt } from '../src/game/render/sun';
+import type { Sun } from '../src/game/render/sun';
+import { pickCamera, videoNoise } from '../src/game/render/gpu/camera';
+import { Particles } from '../src/game/render/particles';
+import { GpuFrame, PART_STRIDE } from '../src/game/render/gpu/frame';
+import { DAY_CYCLE, NIGHT_FROM } from '../src/game/sim/constants';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
 import { advise } from '../src/game/advisor';
@@ -4062,6 +4068,107 @@ check('GZ-41-R9', 'a tank dies in a bigger blast than an IFV, a truck, an FPV an
   });
   const order = sizes.tank > sizes.ifv && sizes.ifv > sizes.truck && sizes.truck > sizes.fpv && sizes.fpv > sizes.infantry;
   expect(order && sizes.infantry === 0 && craters === 0, 'death blasts ' + JSON.stringify(sizes) + ', squad craters ' + craters);
+});
+
+// ================================================================== GZ-42: graphics on the graphics card
+console.log('GZ-42 graphics on the graphics card');
+
+check('GZ-42-R2', 'with no WebGL2 the page draws on the 2D canvas alone', () => {
+  const was = (globalThis as { document?: unknown }).document;
+  (globalThis as { document?: unknown }).document = { createElement: () => ({ getContext: () => null }) };
+  try {
+    const f = GpuFrame.create({} as HTMLCanvasElement, {} as never, {} as never);
+    expect(f === null, 'a graphics card frame was made without WebGL2');
+  } finally {
+    (globalThis as { document?: unknown }).document = was;
+  }
+});
+
+check('GZ-42-R3', 'the sun rises in the east, stands south at noon and sets in the west; shadows are long low and short high', () => {
+  const at = (p: number): Sun => ({ ...sunAt(p, { ...sunAt(0) }) });
+  const dawn = at(NIGHT_FROM * 0.05),
+    noon = at(NIGHT_FROM * 0.5),
+    dusk = at(NIGHT_FROM * 0.95),
+    night = at(NIGHT_FROM + 60);
+  // shadows fall away from the sun: west (dx < 0) in the morning, north (dy < 0) at noon, east in the evening
+  expect(dawn.dx < -0.5 && dusk.dx > 0.5, 'dawn shadow ' + dawn.dx.toFixed(2) + ', dusk ' + dusk.dx.toFixed(2));
+  expect(noon.dy < -0.9 && Math.abs(noon.dx) < 0.05, 'noon shadow ' + noon.dx.toFixed(2) + ', ' + noon.dy.toFixed(2));
+  expect(dawn.len > noon.len * 2 && dusk.len > noon.len * 2, 'lengths ' + [dawn.len, noon.len, dusk.len].map(x => x.toFixed(2)));
+  // warm gold low in the sky, white at noon, a cool moon at night
+  expect(dawn.b < 0.7 && noon.b > 0.9 && noon.g > 0.95, 'colours dawn ' + dawn.b.toFixed(2) + ', noon ' + noon.b.toFixed(2));
+  expect(night.night > 0.95 && night.b > night.r && noon.night === 0, 'night ' + night.night + ', noon ' + noon.night);
+  // the whole cycle repeats
+  const again = at(NIGHT_FROM * 0.5 + DAY_CYCLE);
+  expect(near(again.dx, noon.dx, 1e-9) && near(again.len, noon.len, 1e-9), 'the next day differs');
+  return 'shadow length ' + dawn.len.toFixed(2) + ' at dawn, ' + noon.len.toFixed(2) + ' at noon';
+});
+
+check('GZ-42-R7', 'the drone camera: thermal or night vision after dark by the thermal upgrade, daylight by day', () => {
+  expect(pickCamera('auto', true, false) === 'plain' && pickCamera('auto', false, false) === 'plain', 'auto by day');
+  expect(pickCamera('auto', true, true) === 'thermal', 'auto at night with thermal');
+  expect(pickCamera('auto', false, true) === 'night', 'auto at night without thermal');
+  expect(pickCamera('thermal', false, true) === 'night' && pickCamera('thermal', false, false) === 'plain', 'thermal without the upgrade');
+  expect(pickCamera('night', false, false) === 'night' && pickCamera('plain', true, true) === 'plain', 'a chosen look');
+});
+
+check('GZ-42-R8', "the drone's video breaks up near an enemy jammer and at the edge of the operator's reach", () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const hq = hqOf(g, UA);
+  const op = g.spawn('infantry', UA, hq.x + 200, hq.y - 300);
+  const d = g.spawn('mavic', UA, op.x, op.y - 40);
+  g.linkDrone(d, op);
+  const clear = videoNoise(g, d);
+  d.y = op.y - g.linkRange(d) * 0.95;
+  const edge = videoNoise(g, d);
+  d.y = op.y - 40;
+  const jam = g.spawn('jammer', RU, d.x + UNITS.jammer.jam! * 0.5, d.y);
+  const jammed = videoNoise(g, d);
+  jam.dead = true;
+  expect(clear === 0, 'noise close to the operator ' + clear);
+  expect(edge > 0.6, 'noise at 95% of the reach ' + edge.toFixed(2));
+  expect(jammed > 0.5, 'noise at half the jamming radius ' + jammed.toFixed(2));
+  const fpv = g.spawn('fpv', UA, op.x, op.y - 40);
+  g.linkDrone(fpv, op);
+  expect(videoNoise(g, fpv) >= 0.05, 'an FPV picture has no snow');
+  return 'edge ' + edge.toFixed(2) + ', jammer ' + jammed.toFixed(2);
+});
+
+check('GZ-42-R9', 'particles stay under the cap, the graphics card gets more sparks, and pack writes them for it', () => {
+  const few = new Particles(),
+    many = new Particles();
+  few.cap = many.cap = 100000;
+  many.more = 3;
+  for (let i = 0; i < 20; i++) {
+    few.boom(1000 + i, 1000, 30);
+    many.boom(1000 + i, 1000, 30);
+  }
+  expect(many.size > few.size * 1.5, 'sparks ' + few.size + ' and ' + many.size);
+  const capped = new Particles();
+  capped.cap = 200;
+  for (let i = 0; i < 100; i++) capped.boom(1000, 1000 + i, 40);
+  expect(capped.size <= 200, capped.size + ' particles over a cap of 200');
+  const buf = new Float32Array(many.size * PART_STRIDE);
+  many.update(16);
+  const a = many.pack(buf, 0, false, 0, 0, 5000, 5000),
+    b = many.pack(buf, a, true, 0, 0, 5000, 5000);
+  expect(a > 0 && b > 0 && a + b <= many.size, 'packed ' + a + ' laid over and ' + b + ' glowing of ' + many.size);
+  expect(buf[0] > 900 && buf[3] >= 0 && buf[3] <= 1, 'first particle ' + Array.from(buf.slice(0, 8)).join(','));
+  const none = many.pack(buf, 0, false, -900, -900, -800, -800);
+  expect(none === 0, none + ' particles packed outside the view');
+  return few.size + ' particles on the 2D canvas, ' + many.size + ' on the graphics card';
+});
+
+check('GZ-42-R11', 'the drawing code, the graphics card folder included, uses no Math.random and not the game dice', () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), '../src/game/render');
+  const walk = (d: string): string[] =>
+    readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
+  const files = walk(root);
+  expect(files.some(f => /gpu[\\/]frame\.ts$/.test(f)), 'render/gpu/ was not walked');
+  const bad = files.filter(f => /Math\.random\(|\bg\.rng\b/.test(readFileSync(f, 'utf8')));
+  expect(!bad.length, 'random in ' + bad.join(', '));
+  return files.length + ' files';
 });
 
 // ---------------------------------------------------------------- the result

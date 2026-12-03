@@ -5,7 +5,13 @@
 import { drawLowGround, drawHills, HillShadows } from './relief';
 
 import { fineGrain, noiseBlots } from './ground';
-import { GFX } from './quality';
+import { GFX, GPU } from './quality';
+import { SUN, sunAt } from './sun';
+import { pickCamera, videoNoise } from './gpu/camera';
+import type { CamMode, CamShown } from './gpu/camera';
+import { GpuFrame, PART_STRIDE, DISC_STRIDE } from './gpu/frame';
+import type { GpuInput } from './gpu/frame';
+import type { Terrain } from '../terrain';
 import { DAY_CYCLE, NIGHT_FROM } from '../sim/constants';
 import { Particles } from './particles';
 import { drawOccupants } from './occupants';
@@ -76,6 +82,23 @@ export class Renderer {
   private dark: HTMLCanvasElement;
   private dctx: Ctx;
   private blots: { fog: CanvasPattern; cloud: CanvasPattern } | null = null;
+  /** the graphics card path (render/gpu/frame.ts), when the browser has WebGL2 and the player has not turned it off */
+  gpu: GpuFrame | null = null;
+  /** the drone camera picture while piloting: auto picks thermal or night vision by the hour and the optics */
+  camMode: CamMode = 'auto';
+  /** what the camera shows this frame, for the pilot's HUD */
+  camShown: CamShown = 'plain';
+  private partBuf = new Float32Array(9000 * PART_STRIDE);
+  private lightBuf = new Float32Array(400 * DISC_STRIDE);
+  private heatBuf = new Float32Array(300 * DISC_STRIDE);
+  private shockBuf = new Float32Array(16 * 4);
+  private hazeBuf = new Float32Array(16 * 4);
+  /** ruts the vehicles leave in mud, drawing only: x0, y0, x1, y1, gauge, time; a ring of the newest */
+  private ruts = new Float32Array(2400 * 6);
+  private rutN = 0;
+  private rutAt = 0;
+  private rutLast = new Map<number, { x: number; y: number }>();
+  private rutT = 0;
 
   constructor(public tc: TerrainCanvas) {
     this.fog = document.createElement('canvas');
@@ -86,6 +109,34 @@ export class Renderer {
     this.mmFog.width = MM_W;
     this.mmFog.height = MM_H;
     this.mmFogCtx = this.mmFog.getContext('2d')!;
+  }
+
+  /** put the graphics card's canvas under the 2D one; without WebGL2 nothing changes */
+  attachGpu(under: HTMLCanvasElement, T: Terrain) {
+    if (this.gpu || !GPU.want) return;
+    this.gpu = GpuFrame.create(under, this.tc, T);
+  }
+
+  /** the next drone camera: auto, plain, thermal, night vision; returns its name for the message */
+  cycleCam(): string {
+    const order = ['auto', 'plain', 'thermal', 'night'] as const;
+    this.camMode = order[(order.indexOf(this.camMode) + 1) % order.length];
+    const names = { auto: 'auto (thermal or night vision after dark)', plain: 'daylight', thermal: 'thermal', night: 'night vision' };
+    return names[this.camMode] + (this.gpu ? '' : ' (needs the graphics card)');
+  }
+
+  /** the graphics card path for this frame, or null to draw on the 2D canvas alone */
+  private gpuFrame(): GpuFrame | null {
+    const gp = this.gpu;
+    if (!gp) return null;
+    if (gp.lost) {
+      // the browser took the context away (a driver reset, too many tabs): carry on on the 2D canvas
+      gp.remove();
+      this.gpu = null;
+      return null;
+    }
+    gp.canvas.style.display = GPU.want ? '' : 'none';
+    return GPU.want ? gp : null;
   }
 
   // ================================================================== the main canvas
@@ -103,8 +154,14 @@ export class Renderer {
         z: cam.z,
       };
     }
-    for (const s of g.scorches) this.tc.scorch(s.x, s.y, s.r);
+    const gpu = this.gpuFrame();
+    GPU.on = !!gpu;
+    for (const s of g.scorches) {
+      this.tc.scorch(s.x, s.y, s.r);
+      gpu?.scorch(s.x, s.y, s.r);
+    }
     g.scorches = [];
+    sunAt(g.gameTime + g.dayOffset);
     if (this.fog.width !== ctx.canvas.width || this.fog.height !== ctx.canvas.height) {
       this.fog.width = this.dark.width = ctx.canvas.width;
       this.fog.height = this.dark.height = ctx.canvas.height;
@@ -117,8 +174,22 @@ export class Renderer {
     this.vy1 = cam.y + vh / cam.z + m;
     this.fx.enabled = GFX.high;
     this.fx.budget = PERF.budget;
+    // the graphics card draws thousands of particles in one call: let the blasts throw more
+    this.fx.cap = gpu ? (GFX.ultra ? 6000 : 3000) : 700;
+    this.fx.more = gpu ? (GFX.ultra ? 6 : 3) : 1;
+    if (PERF.on) {
+      PERF.info.renderer = gpu ? 'WebGL2 · ' + gpu.name : 'Canvas';
+      count('particle cap', this.fx.cap);
+    }
     VEH.cages = [!!g.upgrades[0].cages, !!g.upgrades[1].cages];
-    this.localFx = this.localFx.filter(e => (e.t += 1 / 60) < e.dur);
+    let keep = 0;
+    for (const e of this.localFx) if ((e.t += 1 / 60) < e.dur) this.localFx[keep++] = e;
+    this.localFx.length = keep;
+    this.recordRuts(g, now);
+    if (gpu) {
+      this.renderGpu(ctx, gpu, g, v, now, cam, shake);
+      return;
+    }
 
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#1e2419';
@@ -145,7 +216,12 @@ export class Renderer {
     this.drawWeather(ctx, g, v, now);
     end('weather');
     mark('over');
+    this.drawOver(ctx, g, v, now, cam);
+    end('over');
+  }
 
+  /** over the fog: selection, orders, rings and ghosts in the world, then the screen's own marks */
+  private drawOver(ctx: Ctx, g: Game, v: View, now: number, cam: Cam) {
     // world space, over the fog: selection, orders, rings, ghosts
     ctx.save();
     ctx.scale(cam.z, cam.z);
@@ -161,11 +237,326 @@ export class Renderer {
 
     // screen space
     drawIncoming(ctx, g, v, now);
-    if (v.pilot) drawPilotHud(ctx, g, v, now);
+    if (v.pilot)
+      drawPilotHud(ctx, g, v, now, GPU.on ? { plain: 'daylight', thermal: 'thermal', night: 'night vision' }[this.camShown] : null);
     else drawHover(ctx, g, v);
     this.drawScaleBar(ctx, g, v, cam);
     if (v.drag) this.drawDragBox(ctx, v, cam);
+  }
+
+  // ================================================================== the graphics card path
+  /**
+   * The 2D art of the world (what lies on the map, buildings, units, shots) goes to the graphics card's off-screen
+   * canvas; the card lays it over the lit map with the particles, lights, fog, weather and lens; then the 2D canvas
+   * on top, cleared, takes the selection, orders and HUD.
+   */
+  private renderGpu(ctx: Ctx, gpu: GpuFrame, g: Game, v: View, now: number, cam: Cam, shake: number) {
+    const { dpr } = v;
+    gpu.resize(ctx.canvas.width, ctx.canvas.height);
+    const w = gpu.wctx;
+    w.setTransform(1, 0, 0, 1, 0, 0);
+    w.clearRect(0, 0, gpu.world.width, gpu.world.height);
+    w.setTransform(dpr, 0, 0, dpr, 0, 0);
+    w.save();
+    w.scale(cam.z, cam.z);
+    w.translate(-cam.x, -cam.y);
+    mark('ground');
+    this.drawGround(w, g, v);
+    end('ground');
+    mark('buildings');
+    this.drawBuildings(w, g, v, now);
+    end('buildings');
+    this.drawUnitsAndEffects(w, g, v, now);
+    w.restore();
+    mark('gpu');
+    gpu.render(this.gpuInput(g, v, now, cam, shake));
+    end('gpu');
+    mark('over');
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.drawOver(ctx, g, v, now, cam);
     end('over');
+  }
+
+  /** everything the graphics card needs this frame, written into reused buffers */
+  private gpuInput(g: Game, v: View, now: number, cam: Cam, shake: number): GpuInput {
+    const PL = v.team,
+      z = cam.z,
+      high = GFX.high,
+      night = SUN.night,
+      x0 = this.vx0,
+      y0 = this.vy0,
+      x1 = this.vx1,
+      y1 = this.vy1;
+    // ---- lights: fire, blasts, shots, and by night the buildings and headlights
+    let nL = 0;
+    const light = (x: number, y: number, r: number, a: number, cr: number, cg: number, cb: number) => {
+      if (a <= 0.01 || !this.seen(x, y, r)) return;
+      if ((nL + 1) * DISC_STRIDE > this.lightBuf.length) {
+        const nb = new Float32Array(this.lightBuf.length * 2);
+        nb.set(this.lightBuf);
+        this.lightBuf = nb;
+      }
+      const o = nL++ * DISC_STRIDE,
+        L = this.lightBuf;
+      L[o] = x;
+      L[o + 1] = y;
+      L[o + 2] = r;
+      L[o + 3] = Math.min(1.5, a);
+      L[o + 4] = cr;
+      L[o + 5] = cg;
+      L[o + 6] = cb;
+    };
+    this.fx.forLights((x, y, r, a) => light(x, y, r, a, 1, 0.62, 0.3));
+    for (const e of g.effects) {
+      const k = e.t / e.dur;
+      if (e.kind === 'boom' && e.r) light(e.x, e.y, e.r * 3.5, 1.2 * (1 - k), 1, 0.72, 0.42);
+      else if (e.kind === 'tracer') light(e.x, e.y, 28, 0.8 * (1 - k), 1, 0.85, 0.6);
+      else if (e.kind === 'flash') light(e.x, e.y, 24, 0.9 * (1 - k), 1, 0.9, 0.66);
+    }
+    for (const wr of g.wrecks)
+      if (wr.t < 20) light(wr.x, wr.y, 46 + Math.sin(now / 120 + wr.x) * 4, 0.7, 1, 0.5, 0.22);
+    if (night > 0.05) {
+      for (const s of g.structs)
+        if (!s.dead && s.build >= 1 && !s.def.trench && !s.def.mine && (s.team === PL || s.civ || s.known[PL]))
+          light(s.x, s.y, s.r + 22, 0.45 * night, 1, 0.8, 0.55);
+      for (const u of g.units)
+        if (!u.dead && !u.def.air && !u.def.troop && !u.aboard && (u.team === PL || u.seenBy[PL]) && u.order.kind === 'move')
+          light(u.x + Math.cos(u.angle) * 16, u.y + Math.sin(u.angle) * 16, 30, 0.55 * night, 1, 0.95, 0.82);
+    }
+    // ---- particles: the smoke and debris laid over, then what glows added on
+    const P = this.partBuf;
+    let nN = this.fx.enabled ? this.fx.pack(P, 0, false, x0, y0, x1, y1) : 0;
+    const put = (x: number, y: number, s: number, a: number, k: number, age: number) => {
+      const o = (nN + nA) * PART_STRIDE;
+      if (o + PART_STRIDE > P.length || a <= 0) return;
+      P[o] = x;
+      P[o + 1] = y;
+      P[o + 2] = s;
+      P[o + 3] = a;
+      P[o + 4] = k;
+      P[o + 5] = 0;
+      P[o + 6] = 0;
+      P[o + 7] = age;
+      if (adding) nA++;
+      else nN++;
+    };
+    let nA = 0,
+      adding = false;
+    // smoke screens: nine soft puffs on a ring, each breathing on its own beat (as drawSmoke)
+    for (const sm of g.smokes) {
+      if (!this.seen(sm.x, sm.y, sm.r * 1.5)) continue;
+      const kk = Math.min(1, (g.gameTime - sm.at) / 1.5) * Math.min(1, (sm.until - g.gameTime) / 5);
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + sm.x * 0.01,
+          wob = Math.sin(now / 1400 + i * 1.7),
+          rr = i === 0 ? 0 : sm.r * 0.52;
+        put(
+          sm.x + Math.cos(a) * rr + wob * 5,
+          sm.y + Math.sin(a) * rr * 0.85 + Math.cos(now / 1700 + i) * 4,
+          sm.r * (i === 0 ? 0.7 : 0.5) * (1 + 0.05 * wob),
+          kk,
+          10,
+          0
+        );
+      }
+    }
+    // the blasts' shock rings
+    for (const list of [g.effects, this.localFx])
+      for (const e of list)
+        if (e.kind === 'boom' && e.r && this.seen(e.x, e.y, e.r * 2)) {
+          const k = e.t / e.dur;
+          put(e.x, e.y, e.r * (0.5 + k), (1 - k) * 1.2, 7, k);
+        }
+    adding = true;
+    nA = this.fx.enabled ? this.fx.pack(P, nN, true, x0, y0, x1, y1) : 0;
+    // fireballs, in place of the 2D gradient (effects.ts skips them on this path)
+    for (const list of [g.effects, this.localFx])
+      for (const e of list)
+        if (e.kind === 'boom' && e.r && this.seen(e.x, e.y, e.r)) {
+          const k = e.t / e.dur;
+          put(e.x, e.y, e.r * (0.3 + 0.7 * Math.min(1, k * 1.6)), 1 - k, 9, k);
+        }
+    // ---- the shock waves of big blasts, and hot air over fires (screen pixels)
+    let nS = 0,
+      nH = 0;
+    const S = this.shockBuf,
+      Hz = this.hazeBuf;
+    if (high)
+      for (const e of g.effects) {
+        if (e.kind !== 'boom' || !e.r || e.r < 22 || nS >= 16 || !this.seen(e.x, e.y, e.r * 5)) continue;
+        const k = e.t / e.dur;
+        S[nS * 4] = (e.x - cam.x) * z;
+        S[nS * 4 + 1] = (e.y - cam.y) * z;
+        S[nS * 4 + 2] = (e.r * 0.6 + k * e.r * 4.5) * z;
+        S[nS * 4 + 3] = Math.pow(1 - k, 1.5) * Math.min(1, e.r / 40) * Math.min(1.5, z);
+        nS++;
+      }
+    const haze = (x: number, y: number, r: number, k: number) => {
+      if (nH >= 16 || !this.seen(x, y, r)) return;
+      Hz[nH * 4] = (x - cam.x) * z;
+      Hz[nH * 4 + 1] = (y - cam.y) * z;
+      Hz[nH * 4 + 2] = r * z;
+      Hz[nH * 4 + 3] = k * Math.min(1.5, z);
+      nH++;
+    };
+    if (GFX.ultra) {
+      for (const wr of g.wrecks) if (wr.t < 20) haze(wr.x, wr.y - 10, 42, 0.7);
+      for (const e of g.effects) if (e.kind === 'boom' && e.r) haze(e.x, e.y - e.r * 0.3, e.r * 2.2, 1 - e.t / e.dur);
+      for (const s of g.structs)
+        if (!s.dead && s.build >= 1 && s.hp < s.def.hp * 0.5 && (s.team === PL || s.civ || s.known[PL]))
+          haze(s.x, s.y - s.r * 0.6, s.r * 1.6, 0.6);
+    }
+    // ---- the drone camera
+    const pu = v.pilot && !v.pilot.dead ? v.pilot : null;
+    let mode = 0,
+      noise = 0,
+      nHeat = 0;
+    this.camShown = 'plain';
+    if (pu) {
+      this.camShown = pickCamera(this.camMode, !!g.upgrades[pu.team].thermal, night > 0.5);
+      mode = this.camShown === 'thermal' ? 1 : this.camShown === 'night' ? 2 : 0;
+      noise = videoNoise(g, pu);
+      if (mode === 1) nHeat = this.heatInput(g, PL);
+    }
+    const t = (now / 1000) % 3600;
+    const k = g.weather.kind;
+    return {
+      cam,
+      vw: v.vw,
+      vh: v.vh,
+      time: t,
+      sun: SUN,
+      wet: clamp(g.mud, 0, 1),
+      rain: k === 'rain',
+      snow: clamp(g.snow / 18, 0, 1),
+      weather: k === 'rain' ? 1 : k === 'snow' ? 2 : k === 'fog' ? 3 : 0,
+      high,
+      ultra: GFX.ultra,
+      fogOn: true,
+      vision: this.visionFor(g, PL),
+      hills: (() => {
+        this.shadows.update(g, PL, performance.now());
+        return { cv: this.shadows.cv, any: this.shadows.any, version: this.shadows.version, size: this.shadows.size };
+      })(),
+      lights: this.lightBuf,
+      nLights: nL,
+      heat: this.heatBuf,
+      nHeat,
+      parts: P,
+      nNormal: nN,
+      nAdd: nA,
+      shocks: S,
+      nShock: nS,
+      hazes: Hz,
+      nHaze: nH,
+      shake: shake,
+      mode,
+      noise,
+      dive: v.pilotDive ? 1 : 0,
+      pilot: !!pu,
+      wind: [7, -3],
+      drift: [t * 0.011, -t * 0.005],
+    };
+  }
+
+  /** the side's vision circles in view */
+  private visionOut: { x: number; y: number; r: number }[] = [];
+  private visionFor(g: Game, team: number) {
+    const out = this.visionOut;
+    out.length = 0;
+    for (const c of g.vision[team] || []) if (this.seen(c.x, c.y, c.r)) out.push(c);
+    return out;
+  }
+
+  /** what a thermal camera sees glowing: engines, men, fires and fresh blasts */
+  private heatInput(g: Game, PL: number): number {
+    let n = 0;
+    const put = (x: number, y: number, r: number, a: number) => {
+      if (!this.seen(x, y, r) || (n + 1) * DISC_STRIDE > this.heatBuf.length) return;
+      const o = n++ * DISC_STRIDE,
+        H2 = this.heatBuf;
+      H2[o] = x;
+      H2[o + 1] = y;
+      H2[o + 2] = r;
+      H2[o + 3] = a;
+      H2[o + 4] = H2[o + 5] = H2[o + 6] = 1;
+    };
+    for (const u of g.units) {
+      if (u.dead || u.aboard || !(u.team === PL || u.seenBy[PL])) continue;
+      const r = drawR(u.def);
+      if (u.def.troop) put(u.x, u.y, 10, u.inside ? 0.25 : 0.6);
+      else if (u.def.air) put(u.x, u.y, r * 1.2, 0.8);
+      else put(u.x, u.y, r * 1.5, u.order.kind === 'move' ? 1 : 0.65);
+    }
+    for (const w of g.wrecks) if (w.t < 40) put(w.x, w.y, 30, 1 - w.t / 40);
+    for (const e of g.effects) if (e.kind === 'boom' && e.r) put(e.x, e.y, e.r * 1.6, 1 - e.t / e.dur);
+    this.fx.forLights((x, y, r, a) => put(x, y, r * 0.6, a * 0.8));
+    return n;
+  }
+
+  // ================================================================== ruts in the mud (drawing only)
+  /** every half second, a short rut behind each ground vehicle on the move, while the ground is soft */
+  private recordRuts(g: Game, now: number) {
+    if (now - this.rutT < 500) return;
+    this.rutT = now;
+    if (g.mud < MUD.soft * 0.6) {
+      this.rutLast.clear();
+      return;
+    }
+    for (const u of g.units) {
+      if (u.dead || u.def.air || u.def.troop || u.aboard || u.onRoad) {
+        this.rutLast.delete(u.id);
+        continue;
+      }
+      const last = this.rutLast.get(u.id);
+      if (last && (last.x - u.x) ** 2 + (last.y - u.y) ** 2 > 16 && (last.x - u.x) ** 2 + (last.y - u.y) ** 2 < 4000) {
+        const o = this.rutAt * 6;
+        this.ruts[o] = last.x;
+        this.ruts[o + 1] = last.y;
+        this.ruts[o + 2] = u.x;
+        this.ruts[o + 3] = u.y;
+        this.ruts[o + 4] = Math.max(2, drawR(u.def) * 0.45);
+        this.ruts[o + 5] = now;
+        this.rutAt = (this.rutAt + 1) % (this.ruts.length / 6);
+        this.rutN = Math.min(this.rutN + 1, this.ruts.length / 6);
+      }
+      if (!last || (last.x - u.x) ** 2 + (last.y - u.y) ** 2 > 16) this.rutLast.set(u.id, { x: u.x, y: u.y });
+    }
+  }
+
+  /** the ruts, dark and wet, fading over three minutes and as the ground dries */
+  private drawRuts(ctx: Ctx, g: Game) {
+    if (!this.rutN || g.mud < 0.05) return;
+    const now = performance.now(),
+      R = this.ruts,
+      paths = [new Path2D(), new Path2D(), new Path2D()];
+    for (let i = 0; i < this.rutN; i++) {
+      const o = i * 6,
+        age = (now - R[o + 5]) / 180000;
+      if (age >= 1) continue;
+      const ax = R[o],
+        ay = R[o + 1],
+        bx = R[o + 2],
+        by = R[o + 3];
+      if (Math.max(ax, bx) < this.vx0 || Math.min(ax, bx) > this.vx1 || Math.max(ay, by) < this.vy0 || Math.min(ay, by) > this.vy1)
+        continue;
+      const len = Math.hypot(bx - ax, by - ay) || 1,
+        nx = (-(by - ay) / len) * R[o + 4],
+        ny = ((bx - ax) / len) * R[o + 4],
+        p = paths[Math.min(2, Math.floor(age * 3))];
+      p.moveTo(ax + nx, ay + ny);
+      p.lineTo(bx + nx, by + ny);
+      p.moveTo(ax - nx, ay - ny);
+      p.lineTo(bx - nx, by - ny);
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 1.8;
+    paths.forEach((p, i) => {
+      ctx.strokeStyle = 'rgba(52,40,26,' + ((0.42 - i * 0.12) * Math.min(1, g.mud * 1.5)).toFixed(3) + ')';
+      ctx.stroke(p);
+    });
   }
 
   /** the view rectangle in world units, with a margin, set at the start of each frame */
@@ -179,27 +570,36 @@ export class Renderer {
 
   /** the painted terrain, the optional map tiles, the towns, and the gas and wheat sites */
   private drawGround(ctx: Ctx, g: Game, v: View) {
-    ctx.drawImage(this.tc.terrain, 0, 0);
-    this.drawCloseGrain(ctx, v);
-    const tiles = !!this.tc.basemap && this.tc.basemapTiles > 0;
-    if (tiles) {
-      ctx.drawImage(this.tc.basemap!, 0, 0);
-      // the tiles cover the painted low ground: draw it again on top
-      drawLowGround(ctx, g.terrain);
-    }
-    // the hills, drawn every frame so they stay sharp at any zoom
-    drawHills(ctx, g.terrain, v.cam.z);
-    if (tiles) {
-      poly(ctx, g.map, g.map.border, false);
-      ctx.strokeStyle = 'rgba(193,18,31,0.85)';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 8]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      drawPipelines(ctx, g.map);
+    // on the graphics card the map itself is a texture (gpu/frame.ts): only what lies on it is drawn here
+    if (!GPU.on) {
+      // only the part in view: the whole map is five thousand pixels across
+      const x0 = clamp(Math.floor(this.vx0), 0, W),
+        y0 = clamp(Math.floor(this.vy0), 0, H),
+        x1 = clamp(Math.ceil(this.vx1), 0, W),
+        y1 = clamp(Math.ceil(this.vy1), 0, H);
+      if (x1 > x0 && y1 > y0) ctx.drawImage(this.tc.terrain, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+      this.drawCloseGrain(ctx, v);
+      const tiles = !!this.tc.basemap && this.tc.basemapTiles > 0;
+      if (tiles) {
+        ctx.drawImage(this.tc.basemap!, 0, 0);
+        // the tiles cover the painted low ground: draw it again on top
+        drawLowGround(ctx, g.terrain);
+      }
+      // the hills, drawn every frame so they stay sharp at any zoom
+      drawHills(ctx, g.terrain, v.cam.z, [this.vx0, this.vy0, this.vx1, this.vy1]);
+      if (tiles) {
+        poly(ctx, g.map, g.map.border, false);
+        ctx.strokeStyle = 'rgba(193,18,31,0.85)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        drawPipelines(ctx, g.map);
+      }
     }
     this.drawMud(ctx, g);
     this.drawSnow(ctx, g, v);
+    this.drawRuts(ctx, g);
     for (const rs of g.resources) drawResource(ctx, rs, this.localFx);
     for (const b of g.bridges) if (b.down) drawBridgeDown(ctx, b, BRIDGE.repair);
     for (const d of g.depots) drawDepot(ctx, d);
@@ -354,7 +754,8 @@ export class Renderer {
     this.fx.wrecks(g.wrecks, dt);
     this.fx.trails(g.projectiles, g.units, PL, dt);
     this.fx.buildings(g.structs, PL, dt);
-    this.fx.draw(ctx);
+    // on the graphics card the particles go up in one buffer (gpuInput)
+    if (!GPU.on) this.fx.draw(ctx);
     // birds over the field on a fair day
     if (GFX.high && !g.isNight() && (g.weather.kind === 'clear' || g.weather.kind === 'fog'))
       drawBirds(ctx, this.vx0, this.vy0, this.vx1 - this.vx0, this.vy1 - this.vy0, now, g.effects);
@@ -991,8 +1392,11 @@ export class Renderer {
   /** snow lying on the ground, whiter the deeper it is, and the vehicle tracks in it that the player's side has seen */
   private drawSnow(ctx: Ctx, g: Game, v: View) {
     if (g.snow <= 0.2) return;
-    ctx.fillStyle = 'rgba(236,241,246,' + (0.66 * Math.min(1, g.snow / 18)).toFixed(3) + ')';
-    ctx.fillRect(0, 0, W, H);
+    // on the graphics card the snow lies in drifts in the ground shader; here a white veil over the view
+    if (!GPU.on) {
+      ctx.fillStyle = 'rgba(236,241,246,' + (0.66 * Math.min(1, g.snow / 18)).toFixed(3) + ')';
+      ctx.fillRect(this.vx0, this.vy0, this.vx1 - this.vx0, this.vy1 - this.vy0);
+    }
     if (!g.tracks.length) return;
     const { cam, vw, vh } = v,
       PL = v.team;

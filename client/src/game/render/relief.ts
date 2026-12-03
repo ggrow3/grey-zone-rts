@@ -84,12 +84,14 @@ export function drawLowGround(ctx: Ctx, T: Terrain) {
  * the hills, in world coordinates, drawn every frame so they stay sharp at any zoom: a deep shadow to the south-east,
  * a warm fill lit from the north-west, hachures down the slope, and three contours to a pale crest
  */
-export function drawHills(ctx: Ctx, T: Terrain, zoom = 1) {
+export function drawHills(ctx: Ctx, T: Terrain, zoom = 1, view?: [number, number, number, number]) {
   ctx.save();
   for (const h of T.hillPx) {
     const cx = (h.a.x + h.b.x) / 2,
       cy = (h.a.y + h.b.y) / 2,
       ext = h.r + Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y) / 2;
+    // out of view (with room for its shadow): skip it
+    if (view && (cx + ext + 30 < view[0] || cx - ext > view[2] || cy + ext + 30 < view[1] || cy - ext > view[3])) continue;
     // the slope away from the light throws a shadow to the south-east
     for (const [k, al] of [
       [1.0, 0.16],
@@ -169,6 +171,12 @@ export class HillShadows {
   private at = -1;
   /** some ground is in shadow */
   any = false;
+  /** counts the updates, so the graphics card knows when to take a fresh copy */
+  version = 0;
+  /** the grid's extent in world units */
+  get size(): [number, number] {
+    return [this.cols * SHADOW_CELL, this.rows * SHADOW_CELL];
+  }
 
   constructor() {
     this.cv = document.createElement('canvas');
@@ -182,6 +190,7 @@ export class HillShadows {
   update(g: Game, team: number, now: number) {
     if (now - this.at < 250) return;
     this.at = now;
+    this.version++;
     const T = g.terrain,
       d = this.img.data;
     d.fill(0);

@@ -25,6 +25,8 @@ export const PERF = {
   avg: {} as Record<string, number>,
   /** what was drawn this frame out of what there is */
   counts: {} as Record<string, number>,
+  /** words about this frame: which renderer drew it, and on what graphics card */
+  info: {} as Record<string, string>,
   /** on High, how much of the extra particle work to do: 1 is all of it, less when frames run long */
   budget: 1,
   toggle() {

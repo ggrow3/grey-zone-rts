@@ -6,16 +6,21 @@ import { softShadow } from './units';
 import { drawBuildingArt } from './buildings';
 import { Rng } from '../rng';
 import { GFX } from './quality';
+import { SUN } from './sun';
 
 /** the drawing's own random source: never the simulation's */
 const drawRng = new Rng(0xd4a7);
 
+/** the building's shadow, thrown away from the sun (render/sun.ts) and as long as the building is tall */
 export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
   if (s.def.trench || s.def.netR || s.def.mine) return;
+  const tall = (VOLUMES[s.type]?.k ?? 0.18) * s.r * 4,
+    len = tall * SUN.len;
   c.save();
-  c.translate(s.x + 5, s.y + 8);
-  c.globalAlpha = 0.95;
-  c.drawImage(softShadow(), -s.r * 1.5, -s.r * 1.2, s.r * 3, s.r * 2.4);
+  c.translate(s.x + SUN.dx * len * 0.35, s.y + SUN.dy * len * 0.35);
+  c.rotate(Math.atan2(SUN.dy, SUN.dx));
+  c.globalAlpha = Math.min(1, (0.95 * SUN.alpha) / 0.58);
+  c.drawImage(softShadow(), -s.r * 1.5, -s.r * 1.2, s.r * 3 + len, s.r * 2.4);
   c.restore();
 }
 

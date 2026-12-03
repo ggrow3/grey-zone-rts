@@ -2,6 +2,7 @@
 import { UA, RU, TEAMS } from '../data';
 import type { Game } from '../sim';
 import type { Effect, Projectile } from '../types';
+import { GPU } from './quality';
 
 export function drawEffects(c: CanvasRenderingContext2D, effects: Effect[], team: number, g?: Game) {
   for (const e of effects) {
@@ -53,7 +54,8 @@ export function drawEffects(c: CanvasRenderingContext2D, effects: Effect[], team
       c.fill();
       c.globalAlpha = 1;
     } else if (e.kind === 'boom') {
-      if (!e.r) continue;
+      // the graphics card draws the fireball, its ring and its light (renderer.gpuInput)
+      if (!e.r || GPU.on) continue;
       const rr = e.r! * (0.3 + 0.7 * Math.min(1, k * 1.6));
       c.globalAlpha = 1 - k;
       const g = c.createRadialGradient(e.x, e.y, 0, e.x, e.y, rr);
