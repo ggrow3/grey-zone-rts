@@ -64,7 +64,8 @@ import type { Herd } from '../src/game/render/life';
 import { cutsIfTaken } from '../src/game/sim/supplyline';
 import { updateHold } from '../src/game/sim/goals';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
-import { endReport } from '../src/game/summary';
+import { endReport, endScreenStats } from '../src/game/summary';
+import { parseDifficulty, parseSide, DIFFICULTY } from '../src/game/difficulty';
 import { advise } from '../src/game/advisor';
 import { recordCampaign, loadCampaign, applyCampaign, LOSS_PENALTY } from '../src/game/campaign';
 import { STARTS, QUICK, FIELD_NOTES, ABOUT_SOURCES, TEAMS, setPalette } from '../src/game/data';
@@ -1135,6 +1136,39 @@ check('GZ-13-R1, GZ-13-R2', 'five sixths of a second a second, five ticks a turn
     '0.24 s of real time gave ' + session.game.gameTime.toFixed(3) + ' s of game time'
   );
 });
+
+check(
+  'GZ-13-R4, GZ-13-R12, GZ-13-R13',
+  'a watched skirmish keeps real funds and people whatever difficulty its address names',
+  () => {
+    const read: [unknown, number][] = [
+      ['normal', DIFFICULTY.normal],
+      ['Hard', DIFFICULTY.hard],
+      ['easy', DIFFICULTY.easy],
+      ['0.5', 0.5],
+      ['0.95', 0.95],
+      ['junk', DIFFICULTY.normal],
+      [undefined, DIFFICULTY.normal],
+      ['', DIFFICULTY.normal],
+      ['-1', DIFFICULTY.normal],
+      ['Infinity', DIFFICULTY.normal],
+    ];
+    for (const [raw, want] of read)
+      expect(parseDifficulty(raw) === want, 'diff=' + String(raw) + ' read as ' + parseDifficulty(raw));
+    expect(parseSide('1') === 1 && parseSide('0') === 0 && parseSide('x') === 0, 'a side other than 1 is Ukraine');
+    // the address diff=normal used to reach the game as Number('normal'), which is NaN
+    const g = new Game({ seed: 3, bots: [true, true], difficulty: NaN, start: 'standard', map: 'kharkiv' });
+    expect(g.difficulty === DIFFICULTY.normal, 'a NaN difficulty became ' + g.difficulty);
+    run(g, 90);
+    for (const T of [UA, RU]) {
+      expect(Number.isFinite(g.funds[T]), 'side ' + T + ' has ' + g.funds[T] + ' funds');
+      expect(Number.isFinite(g.people[T].total), 'side ' + T + ' has ' + g.people[T].total + ' people');
+    }
+    const row = endScreenStats(g, UA).find(r => r[1] === 'Resources at the end');
+    expect(row && !row[0].includes('NaN'), 'the end screen reads ' + (row ? row[0] : 'no resources row'));
+    return row![0];
+  }
+);
 
 // ================================================================== GZ-16 two players sharing one army
 console.log('GZ-16 two players sharing one army');

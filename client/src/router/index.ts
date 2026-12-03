@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { useAuth } from '../stores/auth';
+import { parseDifficulty, parseSide } from '../game/difficulty';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -26,8 +27,8 @@ const router = createRouter({
       component: () => import('../views/GameView.vue'),
       props: r => ({
         mode: 'skirmish',
-        side: Number(r.query.side ?? 0),
-        difficulty: Number(r.query.diff ?? 0.7),
+        side: parseSide(r.query.side),
+        difficulty: parseDifficulty(r.query.diff),
         start: String(r.query.start || 'standard'),
         replay: r.query.replay === '1',
         watch: r.query.watch === '1',
