@@ -51,6 +51,11 @@ import { pickCamera, videoNoise } from '../src/game/render/gpu/camera';
 import { Particles } from '../src/game/render/particles';
 import { GpuFrame, PART_STRIDE } from '../src/game/render/gpu/frame';
 import { DAY_CYCLE, NIGHT_FROM } from '../src/game/sim/constants';
+import { lightningAt } from '../src/game/render/lightning';
+import type { View } from '../src/game/render/view';
+import { Director, CINEMA } from '../src/game/cinema/director';
+import { descent, settle } from '../src/game/cinema/intros';
+import { Moments } from '../src/game/cinema/moments';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
 import { endReport } from '../src/game/summary';
 import { advise } from '../src/game/advisor';
@@ -4169,6 +4174,132 @@ check('GZ-42-R11', 'the drawing code, the graphics card folder included, uses no
   const bad = files.filter(f => /Math\.random\(|\bg\.rng\b/.test(readFileSync(f, 'utf8')));
   expect(!bad.length, 'random in ' + bad.join(', '));
   return files.length + ' files';
+});
+
+// ================================================================== GZ-45: cutscenes, god rays and lightning
+console.log('GZ-45 cutscenes, god rays and lightning');
+
+/** a bare camera for the director, 1600 by 900 pixels */
+function cineView() {
+  return { cam: { x: 0, y: 0, z: 1 }, vw: 1600, vh: 900 } as unknown as View;
+}
+const camCentre = (v: View) => ({ x: v.cam.x + v.vw / (2 * v.cam.z), y: v.cam.y + v.vh / (2 * v.cam.z), z: v.cam.z });
+
+check('GZ-45-R1', 'the opening starts above the clouds and the director brings the camera down to the first briefing point', () => {
+  const first = { x: 2400, y: 1800 };
+  const shots = descent(first, 'Kharkiv', 'Ukraine · briefing');
+  expect(shots[0].how === 'cut' && shots[0].fromZ === 0.25 && shots[0].clouds?.[0] === 1, 'the first shot is not above the clouds');
+  expect(shots[shots.length - 1].clouds?.[1] === 0, 'the clouds do not clear by the end of the descent');
+  const v = cineView(),
+    d = new Director(v, () => {});
+  d.play(shots);
+  d.step(0);
+  expect(near(v.cam.z, 0.25, 1e-6), 'the descent starts at zoom ' + v.cam.z.toFixed(2));
+  for (let t = 0; t < 7; t += 1 / 60) d.step(1 / 60);
+  const c = camCentre(v);
+  expect(near(c.x, first.x, 1) && near(c.y, first.y, 1) && near(c.z, 0.95, 0.01), 'the descent ends at ' + JSON.stringify(c));
+  // the briefing's last word: settle on the headquarters at zoom 1, then nothing shows
+  const home = { x: 3000, y: 2500 };
+  d.play([settle(home)]);
+  for (let t = 0; t < 4; t += 1 / 60) d.step(1 / 60);
+  const h = camCentre(v);
+  expect(near(h.x, home.x, 1) && near(h.y, home.y, 1) && near(h.z, 1, 1e-6), 'the settle ends at ' + JSON.stringify(h));
+  expect(d.idle && !d.busy && CINEMA.bars < 0.02 && CINEMA.timeScale > 0.99, 'the look stays on after the settle');
+  return 'zoom 0.25 to ' + c.z.toFixed(2) + ' over the descent, then 1 on the headquarters';
+});
+
+check('GZ-45-R2, GZ-45-R3', 'moments: the first town once, an enemy jet only once seen, the headquarters badly hit', () => {
+  const g = quiet();
+  const m = new Moments();
+  expect(m.scan(g, UA) === null, 'the first look played a moment');
+  const towns = g.depots.filter(d => !d.isRes);
+  const a = towns.find(d => d.owner !== UA)!,
+    b = towns.find(d => d !== a && d.owner !== UA)!;
+  a.owner = UA;
+  const first = m.scan(g, UA);
+  expect(first?.key === 'town' && first.shots.some(s => s.caption === a.name + ' taken'), 'the first town: ' + JSON.stringify(first?.key));
+  b.owner = UA;
+  expect(m.scan(g, UA) === null, 'a second town played a moment too');
+  // an enemy F-16 that nobody has seen plays nothing; once seen, it does
+  const jet = g.spawn('f16', RU, 3000, 3000);
+  jet.seenBy[UA] = false;
+  expect(m.scan(g, UA)?.key !== 'f16', 'an unseen enemy jet played a moment');
+  jet.seenBy[UA] = true;
+  const seen = m.scan(g, UA);
+  expect(seen?.key === 'f16' && seen.shots[0].caption === 'Enemy F-16 sighted', 'the seen jet: ' + JSON.stringify(seen?.key));
+  jet.dead = true;
+  const hq = g.hq(UA)!;
+  hq.hp = hq.def.hp * 0.55;
+  const hit = m.scan(g, UA);
+  expect(hit?.key === 'hq' && hit.shots[0].grade === 2, 'the headquarters: ' + JSON.stringify(hit?.key));
+  expect(m.scan(g, UA) === null, 'the headquarters played twice');
+  return 'town, F-16 and headquarters moments, each once';
+});
+
+check('GZ-45-R4, GZ-45-R10', 'slow motion runs fewer steps, each unchanged: the same state step for step', () => {
+  const opts: Partial<GameOptions> = { bots: [true, true], passive: false, noGerans: false, seed: 7 };
+  const full = new LocalSession(quiet(opts), UA),
+    slow = new LocalSession(quiet(opts), UA);
+  const frame = 1 / 60;
+  const N = 600;
+  let frames = 0;
+  while (full.tickN < N) full.advance(frame);
+  while (slow.tickN < N) {
+    // a moment every few seconds: the speed eases down to 0.3 and back, as the director does
+    slow.speed = Math.floor(frames / 90) % 2 ? 0.3 : 1;
+    slow.advance(frame);
+    frames++;
+    if (slow.tickN > N) break;
+  }
+  expect(slow.tickN === N && full.tickN === N, 'ticks ' + full.tickN + ' and ' + slow.tickN);
+  expect(full.game.hash() === slow.game.hash(), 'the slowed battle differs after ' + N + ' steps');
+  return N + ' steps alike, the slowed one over ' + frames + ' frames';
+});
+
+check('GZ-45-R5', 'after a moment the camera eases back to where the player had it and the look goes away', () => {
+  const v = cineView(),
+    d = new Director(v, () => {});
+  v.cam.x = 500;
+  v.cam.y = 700;
+  const before = camCentre(v);
+  let ended = false;
+  d.play([{ at: { x: 4000, y: 4000 }, z: 1.6, dur: 3, slow: 0.3, focus: 0.7, grade: 1, caption: 'Test', sub: '' }], {
+    returnHome: true,
+    onEnd: () => (ended = true),
+  });
+  for (let t = 0; t < 1; t += 1 / 60) d.step(1 / 60);
+  expect(CINEMA.timeScale < 0.5 && CINEMA.bars > 0.8, 'the moment is not slowed or framed: ' + CINEMA.timeScale.toFixed(2));
+  d.stop();
+  expect(ended, 'stopping did not end the moment');
+  for (let t = 0; t < 3; t += 1 / 60) d.step(1 / 60);
+  const after = camCentre(v);
+  expect(near(after.x, before.x, 1) && near(after.y, before.y, 1) && near(after.z, 1, 0.01), 'the camera ended at ' + JSON.stringify(after));
+  expect(d.idle && CINEMA.timeScale > 0.99 && CINEMA.focus < 0.02, 'the look is still on');
+});
+
+check('GZ-45-R8', 'lightning: the same for the same clock, a few strikes a minute, each short, thunder after', () => {
+  const strikes = new Map<number, { start: number; end: number; thunder: number }>();
+  let peak = 0;
+  for (let t = 0; t < 600; t += 1 / 60) {
+    const s = lightningAt(t);
+    peak = Math.max(peak, s.flash);
+    if (s.id < 0) continue;
+    const k = strikes.get(s.id);
+    if (k) k.end = t;
+    else strikes.set(s.id, { start: t, end: t, thunder: s.thunderIn });
+  }
+  const perMin = strikes.size / 10;
+  expect(perMin >= 3 && perMin <= 9, perMin.toFixed(1) + ' strikes a minute');
+  expect(peak <= 1 && peak > 0.5, 'brightest flash ' + peak.toFixed(2));
+  for (const k of strikes.values()) {
+    expect(k.end - k.start < 1, 'a strike lasted ' + (k.end - k.start).toFixed(2) + ' s');
+    expect(k.thunder >= 0.6 && k.thunder <= 3.2, 'thunder after ' + k.thunder.toFixed(2) + ' s');
+  }
+  const t0 = [...strikes.values()][0].start + 0.2;
+  const a = { ...lightningAt(t0) },
+    b = { ...lightningAt(t0) };
+  expect(JSON.stringify(a) === JSON.stringify(b), 'the same clock gave two flashes');
+  return strikes.size + ' strikes in 10 minutes';
 });
 
 // ---------------------------------------------------------------- the result

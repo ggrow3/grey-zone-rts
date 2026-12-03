@@ -10,8 +10,21 @@ import { drawHills, drawLowGround } from '../relief';
 import { bakeMasks } from './masks';
 import { program, texture, target, dropTarget, bindTarget, bindTex } from './gl';
 import type { GL, Program, Target } from './gl';
-import { FULL_VS, GROUND_FS, WORLD_FS, DISC_VS, LIGHT_FS, VISION_FS, PART_VS, PART_FS, BLUR_FS, FINAL_FS } from './shaders';
+import {
+  FULL_VS,
+  GROUND_FS,
+  WORLD_FS,
+  DISC_VS,
+  LIGHT_FS,
+  VISION_FS,
+  PART_VS,
+  PART_FS,
+  BLUR_FS,
+  RAYS_FS,
+  FINAL_FS,
+} from './shaders';
 import type { Sun } from '../sun';
+import type { CINEMA } from '../../cinema/director';
 
 /** floats per particle and per disc in the instance buffers */
 export const PART_STRIDE = 8;
@@ -54,6 +67,13 @@ export interface GpuInput {
   pilot: boolean;
   wind: [number, number];
   drift: [number, number];
+  /** the cinema's look: tilt-shift focus, grade, the cloud deck */
+  cine: typeof CINEMA;
+  /** light shafts through smoke, 0 to 1 */
+  rays: number;
+  /** a lightning flash, 0 to 1, and the way its light falls */
+  flash: number;
+  flashDir: [number, number];
 }
 
 export class GpuFrame {
@@ -88,13 +108,18 @@ export class GpuFrame {
   private bloomA: Target | null = null;
   private bloomB: Target | null = null;
   private heat: Target | null = null;
+  /** the scene blurred, for the cinema's tilt-shift, and the light shafts */
+  private dofA: Target | null = null;
+  private dofB: Target | null = null;
+  private rays: Target | null = null;
   private size = [0, 0];
   private basemapKey = '';
 
   /** null when the browser has no WebGL2: the renderer then draws on the 2D canvas alone, as before */
   static create(under: HTMLCanvasElement, tc: TerrainCanvas, T: Terrain): GpuFrame | null {
+    let cv: HTMLCanvasElement | null = null;
     try {
-      const cv = document.createElement('canvas');
+      cv = document.createElement('canvas');
       const gl = cv.getContext('webgl2', {
         alpha: false,
         antialias: false,
@@ -108,6 +133,7 @@ export class GpuFrame {
       return new GpuFrame(cv, gl, under, tc, T);
     } catch (e) {
       console.warn('Graphics card path unavailable, drawing on the 2D canvas', e);
+      cv?.remove();
       return null;
     }
   }
@@ -139,6 +165,7 @@ export class GpuFrame {
       vision: P(VISION_FS, DISC_VS),
       part: P(PART_FS, PART_VS),
       blur: P(BLUR_FS),
+      rays: P(RAYS_FS),
       final: P(FINAL_FS),
     };
     this.vao = gl.createVertexArray()!;
@@ -250,7 +277,8 @@ export class GpuFrame {
     this.canvas.width = this.world.width = w;
     this.canvas.height = this.world.height = h;
     const gl = this.gl;
-    for (const t of [this.scene, this.light, this.fog, this.emit, this.bloomA, this.bloomB, this.heat]) dropTarget(gl, t);
+    for (const t of [this.scene, this.light, this.fog, this.emit, this.bloomA, this.bloomB, this.heat, this.dofA, this.dofB, this.rays])
+      dropTarget(gl, t);
     const half = (n: number) => Math.max(1, Math.ceil(n / 2)),
       quarter = (n: number) => Math.max(1, Math.ceil(n / 4));
     const float = !!gl.getExtension('EXT_color_buffer_float');
@@ -261,6 +289,9 @@ export class GpuFrame {
     this.bloomA = target(gl, quarter(w), quarter(h));
     this.bloomB = target(gl, quarter(w), quarter(h));
     this.heat = target(gl, half(w), half(h));
+    this.dofA = target(gl, half(w), half(h));
+    this.dofB = target(gl, half(w), half(h));
+    this.rays = target(gl, quarter(w), quarter(h));
   }
 
   // ------------------------------------------------------------------ the frame
@@ -323,6 +354,7 @@ export class GpuFrame {
     gl.uniform1f(p.u.u_snow, f.snow);
     gl.uniform1f(p.u.u_high, f.high ? 1 : 0);
     gl.uniform2f(p.u.u_wind, f.wind[0], f.wind[1]);
+    gl.uniform3f(p.u.u_flash, f.flashDir[0], f.flashDir[1], f.flash);
     if (!this.skip.has('ground')) this.full();
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.FUNC_ADD);
@@ -396,6 +428,31 @@ export class GpuFrame {
       }
     }
 
+    // ---- the cinema's shallow focus: the scene blurred twice, wider the second time
+    const focus = f.cine.focus > 0.01;
+    if (focus) {
+      gl.disable(gl.BLEND);
+      this.blur(this.scene!, this.dofA!, 2, 0);
+      this.blur(this.dofA!, this.dofB!, 0, 1.5);
+      this.blur(this.dofB!, this.dofA!, 3, 0);
+      this.blur(this.dofA!, this.dofB!, 0, 3);
+    }
+
+    // ---- light shafts: the scene's brightness marched toward the sun; smoke and wrecks leave darker lanes
+    const rays = f.rays > 0.01 && !this.skip.has('rays');
+    if (rays) {
+      gl.disable(gl.BLEND);
+      bindTarget(gl, this.rays, w, h);
+      const pr = this.pr.rays;
+      gl.useProgram(pr.p);
+      bindTex(gl, pr, 'u_tex', 0, this.scene!.tex);
+      // toward the sun on screen (shadows fall the other way), a little of the screen a tap; y is up in GL
+      const reach = f.ultra ? 0.006 : 0.009;
+      gl.uniform2f(pr.u.u_dir, (-f.sun.dx * reach * f.vh) / f.vw, f.sun.dy * reach);
+      gl.uniform1i(pr.u.u_taps, f.ultra ? 40 : 24);
+      this.full();
+    }
+
     // ---- the last pass, onto the screen
     bindTarget(gl, null, w, h);
     gl.disable(gl.BLEND);
@@ -407,6 +464,18 @@ export class GpuFrame {
     bindTex(gl, p, 'u_bloom', 3, this.bloomB!.tex);
     bindTex(gl, p, 'u_hills', 4, this.hillsTex);
     bindTex(gl, p, 'u_heat', 5, this.heat!.tex);
+    bindTex(gl, p, 'u_dof', 6, this.dofB!.tex);
+    bindTex(gl, p, 'u_raysTex', 7, this.rays!.tex);
+    bindTex(gl, p, 'u_mask', 8, this.maskTex);
+    gl.uniform1f(p.u.u_focus, focus ? f.cine.focus : 0);
+    gl.uniform1f(p.u.u_focusY, f.cine.focusY);
+    gl.uniform1i(p.u.u_grade, f.cine.grade);
+    gl.uniform1f(p.u.u_gradeAmt, f.cine.gradeAmt);
+    gl.uniform1f(p.u.u_clouds, f.cine.clouds);
+    gl.uniform1f(p.u.u_rays, rays ? f.rays : 0);
+    gl.uniform1f(p.u.u_flash, f.flash);
+    gl.uniform1f(p.u.u_wet, f.wet);
+    gl.uniform1f(p.u.u_rainNow, f.rain ? 1 : 0);
     gl.uniform3f(p.u.u_cam, cam[0], cam[1], cam[2]);
     gl.uniform2f(p.u.u_view, f.vw, f.vh);
     gl.uniform3f(p.u.u_world, W, H, H_LAND);

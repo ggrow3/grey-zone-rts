@@ -12,7 +12,10 @@ On the graphics card (WebGL2, in nearly every browser and the desktop app) the b
 - a sun that crosses the sky, with shadows that follow it;
 - rain that wets the ground into puddles, snow that settles field by field, and ruts in the mud;
 - blasts that light the ground, glow and send a shock wave through the picture;
-- the piloted drone's own camera, in daylight, thermal or night vision, breaking up near jammers.
+- the piloted drone's own camera, in daylight, thermal or night vision, breaking up near jammers;
+- god rays at dawn and dusk, lightning and thunder in night storms, and water that mirrors fires and lightning.
+
+Battles open like a film: the camera sinks through the clouds to the front, follows the briefing, and settles on the headquarters. In solo battles the big moments (the first town taken, an F-16 arriving, a Geran wave in sight, the headquarters badly hit) get a few seconds of slow-motion cinema; a click or any key hands the battle back, and "Battle cutscenes" in the menu turns them off.
 
 The Graphics button cycles Low, High and Ultra. Without WebGL2 (or with `?gpu=0`) the game draws on the 2D canvas as before.
 

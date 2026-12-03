@@ -7,6 +7,8 @@ import { drawLowGround, drawHills, HillShadows } from './relief';
 import { fineGrain, noiseBlots } from './ground';
 import { GFX, GPU } from './quality';
 import { SUN, sunAt } from './sun';
+import { lightningAt } from './lightning';
+import { CINEMA } from '../cinema/director';
 import { pickCamera, videoNoise } from './gpu/camera';
 import type { CamMode, CamShown } from './gpu/camera';
 import { GpuFrame, PART_STRIDE, DISC_STRIDE } from './gpu/frame';
@@ -162,6 +164,7 @@ export class Renderer {
     }
     g.scorches = [];
     sunAt(g.gameTime + g.dayOffset);
+    this.storm(g, now);
     if (this.fog.width !== ctx.canvas.width || this.fog.height !== ctx.canvas.height) {
       this.fog.width = this.dark.width = ctx.canvas.width;
       this.fog.height = this.dark.height = ctx.canvas.height;
@@ -214,6 +217,12 @@ export class Renderer {
     end('fog');
     mark('weather');
     this.drawWeather(ctx, g, v, now);
+    if (this.flash > 0) {
+      // the 2D canvas has no light buffer: a lightning flash is a pale wash over everything
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = 'rgba(205,215,255,' + (this.flash * 0.4).toFixed(3) + ')';
+      ctx.fillRect(0, 0, vw, vh);
+    }
     end('weather');
     mark('over');
     this.drawOver(ctx, g, v, now, cam);
@@ -458,7 +467,36 @@ export class Renderer {
       pilot: !!pu,
       wind: [7, -3],
       drift: [t * 0.011, -t * 0.005],
+      cine: CINEMA,
+      // light shafts through smoke: strongest with the sun low, none at night or in fog, weak in rain and snow
+      rays:
+        high && k !== 'fog'
+          ? (1 - SUN.night) *
+            (0.3 + 0.7 * (1 - clamp((SUN.elev - 0.12) / 0.33, 0, 1))) *
+            (k === 'rain' ? 0.35 : k === 'snow' ? 0.5 : 1)
+          : 0,
+      flash: this.flash,
+      flashDir: this.flashDir,
     };
+  }
+
+  // ---- the storm: lightning in night rain (render/lightning.ts), and the thunder it owes
+  /** how bright the lightning is this frame, 0 to 1, and where it comes from */
+  flash = 0;
+  flashDir: [number, number] = [1, 0];
+  /** a strike's thunder to play: seconds until it is heard and its pan, taken (and cleared) by the page's sound */
+  thunder: { delay: number; pan: number } | null = null;
+  private lastStrike = -1;
+  private storm(g: Game, now: number) {
+    this.flash = 0;
+    if (g.weather.kind !== 'rain' || SUN.night < 0.5) return;
+    const s = lightningAt(now / 1000);
+    this.flash = s.flash * SUN.night;
+    this.flashDir = [s.dx, s.dy];
+    if (s.id >= 0 && s.id !== this.lastStrike) {
+      this.lastStrike = s.id;
+      this.thunder = { delay: s.thunderIn, pan: -s.dx * 0.7 };
+    }
   }
 
   /** the side's vision circles in view */
