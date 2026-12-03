@@ -4,6 +4,8 @@
 // through Game.apply, in the same order on every client, so a handler may use the RNG freely.
 // To add a command: add its shape to the `Command` union in types.ts, a handler here, and a case in
 // the switch in applyCommand.
+import { sendDrones, suppliesToNato, getFighter } from './nato';
+import { canHold, canEnter, capacity, occupants, leaveBuilding } from './garrison';
 import {
   UA,
   RU,
@@ -115,6 +117,16 @@ export function applyCommand(g: Game, team: number, cmd: Command) {
       return boardVehicle(g, team, cmd);
     case 'unload':
       return unloadVehicles(g, team, cmd);
+    case 'garrison':
+      return garrisonBuilding(g, team, cmd);
+    case 'nato':
+      return cmd.act === 'drones'
+        ? sendDrones(g, team, cmd.ids || [])
+        : cmd.act === 'supplies'
+          ? suppliesToNato(g, team)
+          : getFighter(g, team);
+    case 'leave':
+      return leaveBuildings(g, team, cmd);
     case 'patrol':
       return patrolUnits(g, team, cmd);
     case 'follow':
@@ -371,6 +383,41 @@ function boardVehicle(g: Game, team: number, cmd: Cmd<'board'>) {
 }
 
 /** U: the squads riding in these vehicles get out beside them */
+/** squads go into a building: their own side's, or a civilian one nobody of the other side holds */
+function garrisonBuilding(g: Game, team: number, cmd: Cmd<'garrison'>) {
+  const s = g.find(cmd.targetId);
+  if (!s || !s.isStruct || !canHold(s)) return;
+  const squads = ownUnits(g, team, cmd.ids).filter(u => u.def.troop && !u.shaken && canEnter(g, u, s));
+  if (!squads.length) return g.notify(team, 'Squads cannot go into that building');
+  let room = capacity(s) - occupants(g, s, true).length,
+    n = 0;
+  for (const u of squads) {
+    if (u.inside === s || u.entering === s) continue;
+    if (room <= 0) break;
+    endStanding([u]);
+    if (u.inside) leaveBuilding(u);
+    u.waypoints = undefined;
+    u.order = IDLE();
+    u.path = null;
+    u.target = null;
+    u.entering = s;
+    if (g.seat >= 0) u.by = g.seat;
+    room--;
+    n++;
+  }
+  if (n) g.effects.push({ kind: 'mark', x: s.x, y: s.y, t: 0, dur: 0.5, team });
+  else g.notify(team, 'That building is full');
+}
+/** the squads in these buildings come out */
+function leaveBuildings(g: Game, team: number, cmd: Cmd<'leave'>) {
+  let n = 0;
+  for (const id of cmd.ids) {
+    const s = g.find(id);
+    if (!s || !s.isStruct) continue;
+    for (const u of occupants(g, s)) if (u.team === team && !heldByOther(g, u)) (leaveBuilding(u), n++);
+  }
+  g.notify(team, n ? plural(n, 'squad') + ' left the building' : 'Nobody of yours is inside');
+}
 function unloadVehicles(g: Game, team: number, cmd: Cmd<'unload'>) {
   let n = 0;
   for (const id of cmd.ids) {

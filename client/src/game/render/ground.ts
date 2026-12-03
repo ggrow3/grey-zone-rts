@@ -212,9 +212,16 @@ function paintWoods(t: Ctx, R: Rng, map: WorldMap) {
       t.arc(tr.x + tr.r * 0.55, tr.y + tr.r * 0.7, tr.r, 0, Math.PI * 2);
       t.fill();
     }
+    // the trunk side of each crown, a darker skirt below it, so the crowns stand up off the ground
+    t.fillStyle = 'rgba(18,30,14,0.55)';
     for (const tr of trees) {
       t.beginPath();
-      t.arc(tr.x, tr.y, tr.r, 0, Math.PI * 2);
+      t.arc(tr.x + tr.r * 0.08, tr.y + tr.r * 0.22, tr.r * 0.95, 0, Math.PI * 2);
+      t.fill();
+    }
+    for (const tr of trees) {
+      t.beginPath();
+      t.arc(tr.x, tr.y - tr.r * 0.08, tr.r, 0, Math.PI * 2);
       t.fillStyle = R.next() < 0.5 ? '#2a4325' : '#2f4a29';
       t.fill();
     }
@@ -430,6 +437,9 @@ function paintTowns(t: Ctx, R: Rng, map: WorldMap) {
       } else {
         t.fillStyle = 'rgba(0,0,0,0.38)';
         t.fillRect(-b.w / 2 + 1.6, -b.h / 2 + 2, b.w, b.h);
+        // the south wall under the roof's edge: a little height
+        t.fillStyle = '#3a3730';
+        t.fillRect(-b.w / 2, b.h / 2 - 0.5, b.w, 1.8);
         t.fillStyle = b.col;
         t.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
         // the roof's lit and shaded halves

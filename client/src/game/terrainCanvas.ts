@@ -73,6 +73,24 @@ export function scorch(t: CanvasRenderingContext2D, x: number, y: number, r: num
     t.arc(cx, cy, rr, 0, Math.PI * 2);
     t.fill();
   }
+  // a crater for a real blast: a dark pit, its far side catching the light, and a rim of earth thrown up
+  if (r >= 14) {
+    const pit = r * 0.32;
+    t.fillStyle = 'rgba(14,12,9,0.75)';
+    t.beginPath();
+    t.ellipse(x, y, pit, pit * 0.85, 0, 0, Math.PI * 2);
+    t.fill();
+    t.strokeStyle = 'rgba(120,100,70,0.55)';
+    t.lineWidth = Math.max(1, r * 0.08);
+    t.beginPath();
+    t.arc(x, y, pit * 1.15, Math.PI * 1.1, Math.PI * 1.9);
+    t.stroke();
+    t.strokeStyle = 'rgba(70,56,38,0.6)';
+    t.lineWidth = Math.max(1, r * 0.06);
+    t.beginPath();
+    t.arc(x, y, pit * 1.2, Math.PI * 0.1, Math.PI * 0.9);
+    t.stroke();
+  }
   t.fillStyle = 'rgba(52,42,28,0.7)';
   for (let i = 0; i < Math.round(r / 3); i++) {
     const a = R.next() * Math.PI * 2,

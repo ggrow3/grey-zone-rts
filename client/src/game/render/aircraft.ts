@@ -317,7 +317,70 @@ function delta(colour: string, jet: boolean, scale = 1): Model {
   };
 }
 
+/** the F-16 from above: a pointed nose, cropped delta wings with missiles at the tips, the tailplanes, one fin, and
+ * the afterburner glowing at the tail */
+const f16: Model = {
+  hull: (c, a) => {
+    const r = a.r;
+    const wing = new Path2D();
+    wing.moveTo(r * 0.35, -r * 0.12);
+    wing.lineTo(-r * 0.25, -r * 0.86);
+    wing.lineTo(-r * 0.42, -r * 0.86);
+    wing.lineTo(-r * 0.4, -r * 0.12);
+    wing.lineTo(-r * 0.4, r * 0.12);
+    wing.lineTo(-r * 0.42, r * 0.86);
+    wing.lineTo(-r * 0.25, r * 0.86);
+    wing.lineTo(r * 0.35, r * 0.12);
+    wing.closePath();
+    fillPart(c, wing, '#7d858c', null);
+    const tail = new Path2D();
+    tail.moveTo(-r * 0.62, -r * 0.1);
+    tail.lineTo(-r * 0.86, -r * 0.42);
+    tail.lineTo(-r * 0.95, -r * 0.42);
+    tail.lineTo(-r * 0.92, r * 0.42);
+    tail.lineTo(-r * 0.86, r * 0.42);
+    tail.lineTo(-r * 0.62, r * 0.1);
+    tail.closePath();
+    fillPart(c, tail, '#737b82', null);
+    const body = new Path2D();
+    body.moveTo(r * 1.05, 0);
+    body.quadraticCurveTo(r * 0.7, -r * 0.13, r * 0.2, -r * 0.13);
+    body.lineTo(-r * 0.95, -r * 0.09);
+    body.lineTo(-r * 0.95, r * 0.09);
+    body.lineTo(r * 0.2, r * 0.13);
+    body.quadraticCurveTo(r * 0.7, r * 0.13, r * 1.05, 0);
+    fillPart(c, body, '#8b939a', null);
+    // the canopy, and missiles on the wingtips
+    c.fillStyle = 'rgba(60,90,120,0.9)';
+    c.beginPath();
+    c.ellipse(r * 0.55, 0, r * 0.16, r * 0.06, 0, 0, TAU);
+    c.fill();
+    c.strokeStyle = '#e8e8e2';
+    c.lineWidth = Math.max(0.8, r * 0.05);
+    c.beginPath();
+    c.moveTo(-r * 0.1, -r * 0.88);
+    c.lineTo(-r * 0.5, -r * 0.88);
+    c.moveTo(-r * 0.1, r * 0.88);
+    c.lineTo(-r * 0.5, r * 0.88);
+    c.stroke();
+    tag(c, a, -r * 0.3, -r * 0.5);
+  },
+  live: (c, a) => {
+    const r = a.r,
+      f = 1 + 0.25 * Math.sin(a.now / 30);
+    const gr = c.createRadialGradient(-r * 1.0, 0, 0, -r * 1.0, 0, r * 0.35 * f);
+    gr.addColorStop(0, 'rgba(255,240,200,0.95)');
+    gr.addColorStop(0.4, 'rgba(255,150,60,0.7)');
+    gr.addColorStop(1, 'rgba(255,90,30,0)');
+    c.fillStyle = gr;
+    c.beginPath();
+    c.arc(-r * 1.0, 0, r * 0.35 * f, 0, TAU);
+    c.fill();
+  },
+};
+
 addModels({
+  f16,
   fpv: quad({ warhead: true }),
   fiberFpv: quad({ warhead: true, fiber: true }),
   mavic,

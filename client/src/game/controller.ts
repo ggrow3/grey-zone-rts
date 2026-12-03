@@ -1,4 +1,6 @@
 // Player input: camera, selection, hotkeys, and turning clicks into simulation commands.
+import { canHold, occupants } from './sim/garrison';
+import { sendable } from './sim/nato';
 import {
   UNITS,
   STRUCTS,
@@ -114,7 +116,7 @@ export class Controller {
   }
   /** what a teammate holds never enters the selection; told only when nothing else was picked */
   set selection(v: Entity[]) {
-    v = v.filter(e => !(e.isUnit && e.aboard));
+    v = v.filter(e => !(e.isUnit && (e.aboard || e.inside)));
     const free = v.filter(e => !holderOf(this.view, e));
     if (!free.length && v.length) this.onMessage(this.heldText(v));
     this.view.selection = free;
@@ -267,7 +269,7 @@ export class Controller {
     const lost = this.view.selection.filter(e => !e.dead && holderOf(this.view, e));
     if (lost.length) this.onMessage(this.heldText(lost));
     this.view.selection = this.view.selection.filter(
-      e => !e.dead && !holderOf(this.view, e) && !(e.isUnit && e.aboard)
+      e => !e.dead && !holderOf(this.view, e) && !(e.isUnit && (e.aboard || e.inside))
     );
     if (this.view.selection.length !== before) this.onSelectionChange();
     this.syncClaim();
@@ -296,6 +298,7 @@ export class Controller {
       x =>
         x.def.air &&
         !x.def.auto &&
+        !x.def.fighter &&
         !x.grounded &&
         !x.landed &&
         !x.dead &&
@@ -532,7 +535,7 @@ export class Controller {
     let hit: Unit | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.aboard && !u.def.auto) {
+      if (u.team === PL && !u.dead && !u.aboard && !u.inside && !u.def.auto) {
         const dd = dist(parallaxOf(u, this.view), w) + (u.def.air ? 3 : 0);
         if (dd <= drawR(u.def) + 8 && dd < bd) {
           bd = dd;
@@ -662,14 +665,17 @@ export class Controller {
     let best: Entity | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.aboard && !u.def.auto) {
+      if (u.team === PL && !u.dead && !u.aboard && !u.inside && !u.def.auto) {
         const dd = dist(parallaxOf(u, this.view), { x, y }) + (u.def.air ? 3 : 0);
         if (dd <= drawR(u.def) + 5 && dd < bd) {
           bd = dd;
           best = u;
         }
       }
-    if (!best) for (const s of g.structs) if (s.team === PL && !s.dead && dist(s, { x, y }) <= s.r) best = s;
+    // own buildings, and civilian ones with the player's squads inside
+    if (!best)
+      for (const s of g.structs)
+        if (!s.dead && dist(s, { x, y }) <= s.r && (s.team === PL || (s.civ && this.holdsSquads(s)))) best = s;
     if (!best) {
       if (!shift) this.selection = [];
       else this.onSelectionChange();
@@ -691,7 +697,16 @@ export class Controller {
     const g = this.game,
       PL = this.team;
     const found = g.units.filter(
-      u => u.team === PL && !u.dead && !u.aboard && !u.def.auto && u.x >= x0 && u.x <= x1 && u.y >= y0 && u.y <= y1
+      u =>
+        u.team === PL &&
+        !u.dead &&
+        !u.aboard &&
+        !u.inside &&
+        !u.def.auto &&
+        u.x >= x0 &&
+        u.x <= x1 &&
+        u.y >= y0 &&
+        u.y <= y1
     );
     let sel: Entity[];
     if (!found.length && !shift) sel = [];
@@ -723,6 +738,20 @@ export class Controller {
   selUnits(): Unit[] {
     return this.view.selection.filter(e => e.isUnit && !e.dead) as Unit[];
   }
+  /** does this building hold any of the player's squads */
+  holdsSquads(s: Struct): boolean {
+    return occupants(this.game, s).some(u => u.team === this.team);
+  }
+  /** the selected buildings that hold the player's squads */
+  selShelters(): Struct[] {
+    return this.view.selection.filter(e => e.isStruct && this.holdsSquads(e)) as Struct[];
+  }
+  /** U with a building selected: the player's squads inside come out */
+  leaveSelected() {
+    const s = this.selShelters();
+    if (!s.length) return this.onMessage('Nobody of yours is inside');
+    this.submit({ kind: 'leave', ids: this.ids(s) });
+  }
   selFactories(): Struct[] {
     return this.view.selection.filter(e => e.isStruct && !e.dead && e.def.produces) as Struct[];
   }
@@ -753,6 +782,14 @@ export class Controller {
     }
     // one of your own under the click: stay with it (a column to escort, a building to guard)
     const own = this.findOwnAt(x, y, units);
+    // a building squads can shelter in (their own, or a civilian one), and squads selected: they go in
+    const shelter = this.findShelterAt(x, y);
+    if (shelter && units.some(u => u.def.troop)) {
+      const squads = units.filter(u => u.def.troop);
+      this.submit({ kind: 'garrison', ids: this.ids(squads), targetId: shelter.id });
+      this.onMessage('Into the ' + shelter.def.label + ': select the building and press U to bring them out');
+      return;
+    }
     // a vehicle with seats, and squads selected: they get in; anything else selected follows it
     if (own && own.isUnit && own.def.seats && units.some(u => u.def.troop)) {
       const squads = units.filter(u => u.def.troop),
@@ -771,6 +808,14 @@ export class Controller {
     }
     this.submit({ kind: 'move', ids: this.ids(units), x, y, formation: this.formationType });
   }
+  /** a building under a map point that the player's squads may go into */
+  findShelterAt(x: number, y: number): Struct | null {
+    const g = this.game,
+      PL = this.team;
+    for (const s of g.structs)
+      if (canHold(s) && (s.civ || s.team === PL) && dist(s, { x, y }) <= s.r) return s;
+    return null;
+  }
   /** one of the player's own units (trucks too) or buildings under a map point, other than the units given */
   findOwnAt(x: number, y: number, except: Unit[]): Entity | null {
     const g = this.game,
@@ -778,7 +823,7 @@ export class Controller {
     let best: Entity | null = null,
       bd = Infinity;
     for (const u of g.units)
-      if (u.team === PL && !u.dead && !u.carriedBy && !u.aboard && !except.includes(u)) {
+      if (u.team === PL && !u.dead && !u.carriedBy && !u.aboard && !u.inside && !except.includes(u)) {
         const dd = dist(parallaxOf(u, this.view), { x, y });
         if (dd <= drawR(u.def) + 3 && dd < bd) {
           bd = dd;
@@ -1006,6 +1051,15 @@ export class Controller {
   trade(act: 'sell' | 'buy') {
     this.submit({ kind: 'trade', act });
   }
+  /** Ukraine's NATO deal: send the selected drones, send supplies, or take the F-16 */
+  nato(act: 'drones' | 'supplies' | 'f16') {
+    if (act === 'drones') {
+      const ids = this.ids(this.selUnits().filter(u => sendable(u)));
+      if (!ids.length) return this.onMessage('Select drones from the drone works to send to NATO');
+      return this.submit({ kind: 'nato', act, ids });
+    }
+    this.submit({ kind: 'nato', act });
+  }
   sellLicence(key: string) {
     this.submit({ kind: 'licence', key });
   }
@@ -1100,6 +1154,7 @@ export class Controller {
       if (this.selUnits().some(x => x.def.troop)) this.digIn();
     } else if (e.code === 'KeyB' && !this.selFactories().length) this.startBombard();
     else if (e.code === 'KeyX' && !this.selFactories().length) this.startPatrol();
+    else if (e.code === 'KeyU' && this.selShelters().length) this.leaveSelected();
     else if (e.code === 'KeyU' && !this.selFactories().length) this.unloadSelected();
     else if (e.code === 'KeyJ' && !this.selFactories().length) this.startSmoke();
     else if (e.code === 'KeyH' && !this.selFactories().length) this.layMines();

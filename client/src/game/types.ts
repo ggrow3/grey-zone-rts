@@ -139,6 +139,22 @@ export interface Unit {
   kit?: Kit;
   /** the vehicle this squad rides in, or is walking over to board */
   aboard?: Unit | null;
+  /** inside a building, taking cover (garrison.ts), or walking over to go in */
+  inside?: Struct | null;
+  entering?: Struct | null;
+  /** on the way to NATO (sim/nato.ts) */
+  toNato?: boolean;
+  /** an F-16's fuel and missiles left, seconds left rearming over the border, its patrol spot and circling angle */
+  jetFuel?: number;
+  missiles?: number;
+  away?: number;
+  homing?: boolean;
+  station?: Pt | null;
+  orbitA?: number;
+  /** hand grenades left, the wait before the next throw, and time towards the next one coming back */
+  grenades?: number;
+  grenadeCool?: number;
+  grenadeT?: number;
   boarding?: Unit | null;
   /** squads riding in this vehicle right now (counted each tick) */
   riders?: number;
@@ -285,6 +301,8 @@ export interface Projectile {
   strike?: 'kab' | 'missile';
   /** a smoke round: no damage, a cloud where it lands */
   smoke?: boolean;
+  /** a hand grenade: a blast that ignores cover */
+  grenade?: boolean;
 }
 /** a strike announced ahead of impact; interception is rolled when it arrives */
 export interface PendingStrike {
@@ -312,6 +330,12 @@ export interface Effect {
   delay?: number;
   /** bark kind, for the voice queue's priorities */
   sub?: string;
+  /** the unit type that fired a tracer or a muzzle flash: for drawing and sound only */
+  src?: string;
+  /** a unit's death: what follows the fireball (cook-off, burning fuel, a thrown turret...), for drawing and sound */
+  death?: 'dust' | 'pop' | 'fuel' | 'cookoff' | 'missiles' | 'shells' | 'tank' | 'rockets' | 'air' | 'plain';
+  /** the heading of whatever died, for debris carried along it */
+  ang?: number;
 }
 
 export type LogKind =
@@ -414,6 +438,8 @@ export interface Bot {
   opsT?: number;
   coverT?: number;
   strikeT?: number;
+  /** squads into the houses of a town under threat */
+  garrisonT?: number;
   /** ambush FPVs on the roads, road nets by held towns */
   ambushT?: number;
   netT?: number;
@@ -533,6 +559,11 @@ export type Command =
   | { kind: 'board'; ids: number[]; targetId: number }
   /** the squads riding in these vehicles get out beside them */
   | { kind: 'unload'; ids: number[] }
+  /** squads go into a building; a building's squads come out */
+  | { kind: 'garrison'; ids: number[]; targetId: number }
+  /** Ukraine's deal with NATO: send the selected drones, send a lot of supplies, or take the F-16 */
+  | { kind: 'nato'; act: 'drones' | 'supplies' | 'f16'; ids?: number[] }
+  | { kind: 'leave'; ids: number[] }
   /** walk between where they stand and this point until told otherwise; with queue, add a point to the round */
   | { kind: 'patrol'; ids: number[]; x: number; y: number; queue?: boolean }
   /** stay with one of your own units or buildings and fight what comes near it */

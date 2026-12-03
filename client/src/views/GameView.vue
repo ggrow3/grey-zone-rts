@@ -42,6 +42,8 @@ import PoiWheel from '../components/game/PoiWheel.vue';
 import LegendPanel from '../components/game/LegendPanel.vue';
 import BattleLog from '../components/game/BattleLog.vue';
 import Cutscene from '../components/game/Cutscene.vue';
+import DevOverlay from '../components/game/DevOverlay.vue';
+import { PERF, mark, end, count, frameDone } from '../game/perf';
 
 const props = defineProps<{
   mode: 'level' | 'skirmish' | 'multiplayer';
@@ -517,6 +519,13 @@ function attach() {
   on(mm, 'contextmenu', e => e.preventDefault());
   on(window, 'keydown', e => {
     audio.unlock();
+    // developer mode: frames a second and where the time goes
+    if (e.code === 'F9') {
+      PERF.toggle();
+      devOn.value = PERF.on;
+      e.preventDefault();
+      return;
+    }
     if (cut.value) {
       if (e.code === 'Escape' || e.code === 'Enter') endCutscene();
       else if (e.code === 'Space') nextCutLine();
@@ -617,14 +626,22 @@ function cycleBasemap() {
 }
 
 // ================================================================== the frame loop
+let mmT = 0;
+const devOn = ref(PERF.on);
 function frame(now: number) {
   raf = requestAnimationFrame(frame);
+  const t0 = performance.now(),
+    interval = now - last;
   const elapsed = Math.min(0.25, (now - last) / 1000);
   last = now;
   const controller = ctl.value!;
   if (cut.value) advanceCutscene(elapsed);
+  mark('sim');
   if (!result.value) session.advance(elapsed);
+  end('sim');
+  mark('audio');
   audio.scan(game, controller.view, now);
+  end('audio');
   controller.handleCamera(elapsed);
   controller.prune();
   for (const n of game.drainNotices(team.value, mySeat)) msg(n);
@@ -647,8 +664,23 @@ function frame(now: number) {
     checkLevel();
   }
   if (game.gameOver && !result.value) onGameOver();
+  mark('render');
   renderer.render(ctx, game, controller.view, now, audio.shake);
-  renderer.renderMinimap(mmctx, game, controller.view);
+  end('render');
+  // the minimap changes slowly: ten times a second is plenty
+  mmT -= elapsed;
+  if (mmT <= 0) {
+    mmT = 0.1;
+    mark('minimap');
+    renderer.renderMinimap(mmctx, game, controller.view);
+    end('minimap');
+  }
+  count('units', game.units.length);
+  count('effects', game.effects.length);
+  count('projectiles', game.projectiles.length);
+  // the frame's own script time, and the time between frames the screen really shows
+  if (PERF.on) PERF.part.work = (PERF.part.work || 0) + performance.now() - t0;
+  frameDone(Math.min(250, interval));
   hudT -= elapsed;
   if (hudT <= 0) {
     hudT = 0.25;
@@ -950,6 +982,7 @@ function continuePlaying() {
       />
       <div id="stage" ref="stage">
         <canvas id="game" ref="canvas" :class="{ pilot: piloting }" />
+        <DevOverlay v-if="devOn" />
         <div id="msg" :class="{ show: msgShow }">{{ msgText }}</div>
         <div id="paused" v-if="paused">Paused</div>
         <div id="netstatus" v-if="netStatus || (isNet && (session as any)?.waiting)">

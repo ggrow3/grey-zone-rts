@@ -1,6 +1,7 @@
 // Combat: target acquisition, direct and indirect fire, shells in flight, splash damage, the cover and posture
 // modifiers, kills and veterancy, destroyed buildings, and what all of that does to the score and the log.
-import {
+import { fighterLost } from './nato';
+import { GRENADE, GARRISON,
   ACCURACY,
   UA,
   RU,
@@ -15,6 +16,7 @@ import {
   SCORE,
   NET_LINE,
   TRANSPORT,
+  blastOf,
 } from '../data';
 import type { UnitDef } from '../data';
 import { hyp, dist, clamp, dsin, dcos, datan2 } from '../dmath';
@@ -98,6 +100,7 @@ export function acquirePreferred(g: Game, u: Unit, maxR: number): Unit | null {
 export function fireAt(g: Game, u: Unit, t: Entity) {
   const d = u.def;
   u.cool = d.rof || 1;
+  if (d.missiles) u.missiles = (u.missiles ?? d.missiles) - 1;
   u.angle = datan2(t.y - u.y, t.x - u.x);
   if (d.indirect) {
     launchShell(g, u, t);
@@ -151,7 +154,17 @@ export function dropBomb(g: Game, u: Unit, t: Entity) {
 }
 
 export function directHit(g: Game, src: Unit, t: Entity, dmg: number, splash: number) {
-  g.effects.push({ kind: 'tracer', x: src.x, y: src.y, tx: t.x, ty: t.y, t: 0, dur: 0.12, team: src.team });
+  g.effects.push({
+    kind: 'tracer',
+    x: src.x,
+    y: src.y,
+    tx: t.x,
+    ty: t.y,
+    t: 0,
+    dur: 0.12,
+    team: src.team,
+    src: src.type,
+  });
   if (t.isUnit && t.def.air) {
     const ev = clamp(
       (t.def.evade || 0) +
@@ -258,7 +271,65 @@ export function launchShellAt(g: Game, u: Unit, px: number, py: number, spreadMu
     srcId: u.id,
     srcType: u.type,
   });
-  g.effects.push({ kind: 'flash', x: u.x + dcos(u.angle) * 14, y: u.y + dsin(u.angle) * 14, t: 0, dur: 0.1 });
+  g.effects.push({
+    kind: 'flash',
+    x: u.x + dcos(u.angle) * 14,
+    y: u.y + dsin(u.angle) * 14,
+    t: 0,
+    dur: 0.1,
+    src: u.type,
+  });
+}
+
+/** throw a hand grenade at a target: it flies in a short arc and bursts where it lands */
+export function throwGrenade(g: Game, u: Unit, t: Entity) {
+  u.grenades = (u.grenades ?? u.def.grenades ?? 0) - 1;
+  u.grenadeCool = GRENADE.cool;
+  const dd = hyp(t.x - u.x, t.y - u.y);
+  g.projectiles.push({
+    x: u.x,
+    y: u.y,
+    sx: u.x,
+    sy: u.y,
+    tx: t.x + g.rand(-6, 6),
+    ty: t.y + g.rand(-6, 6),
+    t: 0,
+    dur: Math.max(0.3, dd / GRENADE.speed),
+    dmg: GRENADE.dmg,
+    splash: GRENADE.splash,
+    grenade: true,
+    team: u.team,
+    arc: Math.min(30, dd * 0.4),
+    rocket: false,
+    dead: false,
+    srcId: u.id,
+    srcType: u.type,
+  });
+}
+
+/** what a squad would throw a grenade at: the nearest enemy vehicle, dug-in or sheltered squad, or building in reach */
+export function grenadeTarget(g: Game, u: Unit): Entity | null {
+  let best: Entity | null = null,
+    bd: number = GRENADE.range;
+  for (const e of g.units) {
+    if (e.dead || e.team === u.team || e.team < 0 || e.def.air || e.aboard || !e.seenBy[u.team]) continue;
+    const worth = isVehicle(e) || (e.def.troop && (e.inside || (e.cover && e.cover !== 'open')));
+    if (!worth) continue;
+    const d = dist(u, e);
+    if (d < bd) {
+      bd = d;
+      best = e;
+    }
+  }
+  for (const s of g.structs) {
+    if (s.dead || s.team === u.team || s.team < 0 || !s.known[u.team] || s.def.mine) continue;
+    const d = dist(u, s) - s.r * 0.6;
+    if (d < bd) {
+      bd = d;
+      best = s;
+    }
+  }
+  return best;
 }
 
 export function updateProjectile(g: Game, p: Projectile, dt: number) {
@@ -273,6 +344,28 @@ export function updateProjectile(g: Game, p: Projectile, dt: number) {
       // a smoke round bursts into a cloud and hurts nobody
       g.addSmoke(p.tx, p.ty);
       g.effects.push({ kind: 'hit', x: p.tx, y: p.ty, t: 0, dur: 0.4 });
+      return;
+    }
+    if (p.grenade) {
+      // a hand grenade: a small blast that ignores cover, hard on armour and walls, and on whoever is too close
+      explosionFx(g, p.tx, p.ty, p.splash, false);
+      const thrower = p.srcId !== undefined ? g.find(p.srcId) : undefined;
+      damageArea(
+        g,
+        p.tx,
+        p.ty,
+        p.splash,
+        p.dmg,
+        p.team,
+        null,
+        GRENADE.vsStruct,
+        GRENADE.vsVehicle,
+        false,
+        thrower && thrower.isUnit ? thrower : undefined,
+        undefined,
+        true,
+        true
+      );
       return;
     }
     explosionFx(g, p.tx, p.ty, p.splash, true);
@@ -366,6 +459,8 @@ export function damageArea(
 
 export function applyDamage(g: Game, t: Entity, amt: number, team: number, drone?: boolean, src?: Unit, heavy = false) {
   if (t.dead) return;
+  // a jet rearming over the border is out of reach
+  if (t.isUnit && t.away) return;
   if (drone && t.isUnit && isVehicle(t) && t.team >= 0 && g.upgrades[t.team].cages) amt *= 0.65;
   if (drone && t.isUnit && t.def.robot) amt *= 0.6;
   // nets are cable and poles: a warhead or a dropped bomb does little; guns and armor cut them
@@ -376,7 +471,10 @@ export function applyDamage(g: Game, t: Entity, amt: number, team: number, drone
     if (m === 'hullDown' && !heavy) amt *= 0.7;
     else if (m === 'creep' && drone) amt *= 0.65;
   }
-  if (t.isUnit && t.def.troop && !heavy) {
+  if (t.isUnit && t.inside) {
+    // inside a building: walls stop most of it, drones least of all get through; a tank's gun and blasts do better
+    amt *= drone ? GARRISON.drone : src && src.type === 'tank' ? GARRISON.tank : heavy ? GARRISON.heavy : GARRISON.take;
+  } else if (t.isUnit && t.def.troop && !heavy) {
     const cv = COVER[t.cover || 'open'];
     amt *= cv.take;
     if (drone) {
@@ -442,6 +540,7 @@ function spillRiders(g: Game, v: Unit, silent?: boolean, byTeam?: number, by?: U
 export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by?: Unit) {
   if (u.dead) return;
   u.dead = true;
+  if (u.def.fighter && !silent) fighterLost(g, u);
   if (u.def.seats) spillRiders(g, u, silent, byTeam, by);
   if (u.team < 0) {
     if (byTeam === UA) {
@@ -570,7 +669,12 @@ export function killUnit(g: Game, u: Unit, silent?: boolean, byTeam?: number, by
     g.people[u.team].total = Math.max(0, g.people[u.team].total - lost);
     g.stats.peopleLost[u.team] += lost;
   }
-  if (!silent) explosionFx(g, u.x, u.y, u.def.air ? 10 : u.def.r + 8, !u.def.air);
+  if (!silent) {
+    // each kind of unit dies its own way: a squad in a puff of dust, a tank in a cook-off that throws its turret
+    const b = blastOf(u.type, u.def.r, !!u.def.air);
+    g.effects.push({ kind: 'boom', x: u.x, y: u.y, r: b.r, t: 0, dur: 0.45 + b.r / 120, src: u.type, death: b.extra, ang: u.angle });
+    if (!u.def.air && b.r >= 12) g.scorches.push({ x: u.x, y: u.y, r: b.r * 0.8 });
+  }
 }
 
 export function destroyStruct(g: Game, s: Struct, byTeam: number, by?: Unit) {

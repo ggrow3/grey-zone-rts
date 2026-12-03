@@ -288,8 +288,91 @@ export const COVER: Record<string, { give: number; take: number; drone: number; 
     spot: 0,
   },
 };
-/** extra protection from drones for a trench dug inside a wood (multiplies the trench figure) */
-export const TRENCH_IN_FOREST = 0.6;
+/** extra protection from drones for a trench dug inside a wood (multiplies the trench figure): a bunker under the
+ * trees is all but proof against drones; tank rounds and grenades still reach it */
+export const TRENCH_IN_FOREST = 0.12;
+
+/** squads inside buildings: the share of harm they take (from drones, from a tank's gun, from blasts and grenades,
+ * and from anything else), how much farther they shoot from the windows, how many squads a small and a big
+ * building hold, how close a squad must come to get in, and what a building coming down does to those inside */
+export const GARRISON = {
+  drone: 0.1,
+  tank: 0.6,
+  heavy: 0.6,
+  take: 0.35,
+  range: 1.15,
+  small: 2,
+  big: 3,
+  reach: 24,
+  collapse: 30,
+};
+
+/** Ukraine's fighter deal with NATO: credit a drone earns per point of its cost, credit a lot of supplies earns,
+ * the drone technology whose licence also earns credit (as much as it pays), the credit an F-16 takes, how far in front
+ * of the headquarters it first patrols, the radius it circles at, and the support lost when one is shot down */
+export const NATO = {
+  droneRate: 1.5,
+  supplyCredit: 90,
+  droneTech: ['relay', 'auto2', 'auto3', 'freqHop', 'launchRail', 'thermal'],
+  f16Credit: 450,
+  stationAhead: 300,
+  orbitR: 140,
+  lossSupport: 8,
+};
+
+/** what a unit's death leaves: a fireball of this radius, and what follows it. Drawing and sound only */
+export type BlastExtra = 'dust' | 'pop' | 'fuel' | 'cookoff' | 'missiles' | 'shells' | 'tank' | 'rockets' | 'air' | 'plain';
+export const BLAST: Record<string, { r: number; extra: BlastExtra }> = {
+  infantry: { r: 0, extra: 'dust' },
+  sniper: { r: 0, extra: 'dust' },
+  dprk: { r: 0, extra: 'dust' },
+  merc: { r: 0, extra: 'dust' },
+  defector: { r: 0, extra: 'dust' },
+  moto: { r: 10, extra: 'fuel' },
+  mavic: { r: 5, extra: 'pop' },
+  interceptor: { r: 6, extra: 'pop' },
+  gerbera: { r: 8, extra: 'pop' },
+  fpv: { r: 8, extra: 'pop' },
+  fiberFpv: { r: 8, extra: 'pop' },
+  relay: { r: 8, extra: 'pop' },
+  ugv: { r: 12, extra: 'plain' },
+  civcar: { r: 12, extra: 'fuel' },
+  jammer: { r: 14, extra: 'plain' },
+  truck: { r: 16, extra: 'fuel' },
+  repairTruck: { r: 16, extra: 'fuel' },
+  lancet: { r: 16, extra: 'air' },
+  bomber: { r: 20, extra: 'air' },
+  ifv: { r: 24, extra: 'cookoff' },
+  aa: { r: 26, extra: 'missiles' },
+  liutyi: { r: 26, extra: 'air' },
+  geran: { r: 28, extra: 'air' },
+  geran3: { r: 30, extra: 'air' },
+  geran5: { r: 32, extra: 'air' },
+  howitzer: { r: 30, extra: 'shells' },
+  tank: { r: 34, extra: 'tank' },
+  mlrs: { r: 36, extra: 'rockets' },
+  f16: { r: 44, extra: 'air' },
+};
+/** the blast a unit of this type makes when destroyed; types not in the table go by their size */
+export function blastOf(type: string, r: number, air: boolean): { r: number; extra: BlastExtra } {
+  return BLAST[type] || (air ? { r: 10, extra: 'pop' } : { r: r + 8, extra: 'plain' });
+}
+
+/** hand grenades: two a squad, thrown at a vehicle, a dug-in or sheltered enemy squad, or a building within `range`;
+ * a blast that ignores cover and does well against armour and walls; one comes back every `refill` seconds near the
+ * headquarters or a stocked town, for `cost` supplies */
+export const GRENADE = {
+  carry: 2,
+  range: 55,
+  dmg: 48,
+  splash: 22,
+  vsVehicle: 1.9,
+  vsStruct: 1.7,
+  cool: 4,
+  refill: 20,
+  cost: 5,
+  speed: 110,
+};
 /** drones are small and agile: extra evasion against fire from other drones */
 export const AIR_VS_AIR_EVADE = 0.25;
 /** seconds a squad stands still to dig a trench */

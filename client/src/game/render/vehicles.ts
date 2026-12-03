@@ -564,10 +564,49 @@ function hullOf(u: Unit, now: number): { a: number; moving: boolean } {
 // ---------------------------------------------------------------- the image cache
 /** hulls and turrets painted once per type, side, size, zoom step and detail into small canvases */
 const sprites = new Map<string, { cv: HTMLCanvasElement; half: number }>();
+const TAU = Math.PI * 2;
+
+/** how far each aircraft is banked, from how fast its heading turned since it was last drawn (drawing only) */
+const banks = new Map<number, { a: number; t: number; b: number }>();
+function bankOf(u: Unit, now: number): number {
+  const k = banks.get(u.id);
+  if (!k) {
+    banks.set(u.id, { a: u.angle, t: now, b: 0 });
+    if (banks.size > 400) banks.clear();
+    return 0;
+  }
+  const dt = Math.max(1, now - k.t) / 1000;
+  let da = u.angle - k.a;
+  while (da > Math.PI) da -= TAU;
+  while (da < -Math.PI) da += TAU;
+  const want = Math.min(0.4, Math.abs(da / dt) * 0.22);
+  k.b += (want - k.b) * Math.min(1, dt * 6);
+  k.a = u.angle;
+  k.t = now;
+  return k.b;
+}
+/**
+ * paint a hull's light over itself: the side facing the north-west sun brighter, the far side darker. `a` is the hull's
+ * heading, so the light is turned into the hull's own frame
+ */
+function shadeFromNorthWest(s: Ctx, half: number, a: number) {
+  const lx = -Math.SQRT1_2,
+    ly = -Math.SQRT1_2,
+    x = lx * Math.cos(-a) - ly * Math.sin(-a),
+    y = lx * Math.sin(-a) + ly * Math.cos(-a);
+  const g = s.createLinearGradient(x * half * 0.7, y * half * 0.7, -x * half * 0.7, -y * half * 0.7);
+  g.addColorStop(0, 'rgba(255,248,224,0.26)');
+  g.addColorStop(0.45, 'rgba(255,255,255,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.3)');
+  s.globalCompositeOperation = 'source-in';
+  s.fillStyle = g;
+  s.fillRect(-half - 1, -half - 1, half * 2 + 2, half * 2 + 2);
+}
+
 function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => void) {
   let s = sprites.get(key);
   if (!s) {
-    if (sprites.size > 600) sprites.clear();
+    if (sprites.size > 1200) sprites.clear();
     const px = Math.ceil(half * 2 * scale) + 2;
     const cv = document.createElement('canvas');
     cv.width = cv.height = px;
@@ -623,7 +662,27 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
   const hs = sprite(base + '|h' + phase, half, scale, s => model.hull(s, { ...a, camo: camo(s, team) }));
   c.save();
   c.rotate(hull.a);
+  if (!air && hull.moving && !far) {
+    // driving: the hull rocks a little on its suspension
+    c.rotate(Math.sin(now / 150 + u.id) * 0.018);
+    c.translate(Math.sin(now / 95 + u.id * 2) * r * 0.025, 0);
+  }
+  if (air && !far) {
+    // banking into a turn: the wings foreshorten across the heading
+    const b = bankOf(u, now);
+    if (b > 0.01) c.scale(1, 1 - b);
+  }
   c.drawImage(hs.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+  // a little roundness: the hull lit from the north-west whichever way it faces, from one of eight cached lightings
+  const rich = GFX.high && !far;
+  if (rich) {
+    const q = Math.round(((hull.a % TAU) + TAU) % TAU / (TAU / 8)) % 8;
+    const ls = sprite(base + '|L' + q, half, scale, s => {
+      model.hull(s, { ...a, camo: camo(s, team) });
+      shadeFromNorthWest(s, half, (q * TAU) / 8);
+    });
+    c.drawImage(ls.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+  }
   // damage on the hull: scorches below 75% health, more and a broken track below 50%, fire below 25%
   if (!air && !far) hullDamage(c, u, r, now);
   // a tank ploughing: a dozer blade across its front
@@ -640,6 +699,31 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
   if (model.turret || model.live) {
     c.translate((model.pivot || 0) * r, 0);
     c.rotate(u.angle - hull.a);
+    if (model.turret && rich) {
+      // the turret stands above the hull: its shadow falls on the deck to the south-east
+      const sh = sprite(base + '|ts' + (cages ? 'c' : ''), half, scale, s => {
+        model.turret!(s, { ...a, camo: camo(s, team) });
+        s.globalCompositeOperation = 'source-in';
+        s.fillStyle = '#000';
+        s.fillRect(-half - 1, -half - 1, half * 2 + 2, half * 2 + 2);
+      });
+      const wx = r * 0.1,
+        wy = r * 0.15,
+        ca = Math.cos(-u.angle),
+        sa = Math.sin(-u.angle);
+      c.globalAlpha = 0.35;
+      c.drawImage(
+        sh.cv,
+        wx * ca - wy * sa - half - 1 / scale,
+        wx * sa + wy * ca - half - 1 / scale,
+        half * 2 + 2 / scale,
+        half * 2 + 2 / scale
+      );
+      c.globalAlpha = 1;
+    }
+    // a gun that just fired: the barrel runs back and returns
+    const since = (u.def.rof || 1) - (u.cool || 0);
+    if (!air && u.target && since >= 0 && since < 0.3 && u.def.dmg > 0) c.translate(-(1 - since / 0.3) * r * 0.14, 0);
     if (model.turret) {
       const ts = sprite(base + '|t' + (cages ? 'c' : ''), half, scale, s =>
         model.turret!(s, { ...a, camo: camo(s, team) })

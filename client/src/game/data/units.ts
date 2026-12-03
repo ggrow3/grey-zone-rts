@@ -74,6 +74,15 @@ export interface UnitDef {
   aim?: number;
   /** its blast hurts its own side's troops and vehicles too (artillery always does) */
   friendlyFire?: boolean;
+  /** a fighter jet from NATO (sim/nato.ts): seconds of fuel a sortie, missiles a sortie, seconds rearming */
+  fighter?: boolean;
+  sortie?: number;
+  missiles?: number;
+  rearm?: number;
+  /** hand grenades the squad carries (GRENADE in rules.ts) */
+  grenades?: number;
+  /** hard to spot: seen only within this distance, unless from a low-flying drone */
+  stealth?: number;
   /** damage per shot, or the warhead of a kamikaze drone; 0 = unarmed */
   dmg: number;
   /** seconds between shots */
@@ -155,7 +164,34 @@ export interface UnitDef {
 
 export const UNITS: Record<string, UnitDef> = {
   // ------------------------------------------------------------ Troops: built at the barracks, capture towns, and (Ukraine) fly the drones
+  sniper: {
+    label: ['Sniper', 'Sniper'],
+    shape: 'circle',
+    r: 5,
+    factory: 'barracks',
+    cost: 150,
+    crew: 1,
+    time: 10,
+    hp: 22,
+    speed: 40,
+    roadMul: 1.3,
+    vision: 230,
+    range: 190,
+    minRange: 0,
+    dmg: 26,
+    rof: 2,
+    aim: 0.15,
+    targets: ['inf', 'veh', 'struct'],
+    vsInf: 1,
+    vsVehicle: 0.05,
+    vsStruct: 0.05,
+    troop: true,
+    stealth: 90,
+    blurb:
+      'One marksman with a long rifle: picks soldiers off from far away and is hard to spot (seen only within 90). Alone and lightly protected: anything that reaches it kills it.',
+  },
   infantry: {
+    grenades: 2,
     label: ['Infantry squad', 'Infantry squad'],
     shape: 'circle',
     r: 7,
@@ -180,6 +216,7 @@ export const UNITS: Record<string, UnitDef> = {
     blurb: 'Holds ground and captures towns. Rifles barely scratch armor or buildings, and FPVs eat squads alive.',
   },
   dprk: {
+    grenades: 2,
     aim: -0.05,
     label: ['North Korean infantry', 'North Korean infantry'],
     side: 1,
@@ -209,6 +246,7 @@ export const UNITS: Record<string, UnitDef> = {
       "Korean People's Army infantry, as sent to Kursk in 2024: fit, disciplined, hard-hitting, and new to drones. They come from Pyongyang, not your pool, at most ten squads. Morale falls when their side is losing, when they take fire, and when friends die nearby; below 30% they fall back, at 0% the squad is gone.",
   },
   merc: {
+    grenades: 2,
     aim: 0.05,
     label: ['International Legion squad', 'Mercenary assault squad'],
     shape: 'merc',
@@ -263,6 +301,7 @@ export const UNITS: Record<string, UnitDef> = {
     blurb: 'Fast and fragile. Rushes through the kill zone to grab a town before the drones react.',
   },
   defector: {
+    grenades: 2,
     label: ['Russian volunteer squad', 'Russian volunteer squad'],
     shape: 'band',
     r: 7,
@@ -806,6 +845,35 @@ export const UNITS: Record<string, UnitDef> = {
     jammable: true,
     blurb:
       'The turbojet Geran: twice the speed of the piston version, harder to catch, same job. Appears in the later waves.',
+  },
+  f16: {
+    label: ['F-16 fighter', 'F-16 fighter'],
+    side: 0,
+    shape: 'dart',
+    r: 12,
+    factory: null,
+    cost: 0,
+    crew: 0,
+    time: 0,
+    hp: 300,
+    speed: 400,
+    evade: 0.45,
+    air: true,
+    large: true,
+    vision: 330,
+    range: 230,
+    dmg: 60,
+    rof: 1.1,
+    acquire: 460,
+    targets: ['air'],
+    vsAirSmall: 0.75,
+    vsAirLarge: 2.2,
+    fighter: true,
+    sortie: 150,
+    missiles: 8,
+    rearm: 50,
+    blurb:
+      'A fighter from NATO, paid for with drones, drone licences and supplies. Patrols where you send it and hunts drones with missiles: deadly to Gerans, Lancets and bombers, less so to small quads. Rearms over the border. Air defence can shoot it down.',
   },
   geran5: {
     label: ['Geran-5 jet drone', 'Geran-5 jet drone'],

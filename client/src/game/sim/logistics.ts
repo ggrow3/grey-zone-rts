@@ -345,6 +345,7 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
     u.cargo === 'captured' ||
     u.cargo === 'cash' ||
     u.cargo === 'sale' ||
+    u.cargo === 'nato' ||
     u.cargo === 'purchase'
   ) {
     if (!dest || dest.dead) {
@@ -359,9 +360,13 @@ export function updateTruck(g: Game, u: Unit, dt: number) {
         return;
       }
     } else u.stuck = 0;
-    const arriveR = u.cargo === 'export' || u.cargo === 'sale' ? 30 : (dest.r || 0) + 40;
+    const arriveR = u.cargo === 'export' || u.cargo === 'sale' || u.cargo === 'nato' ? 30 : (dest.r || 0) + 40;
     if (dist(u, dest) < arriveR) {
-      if (u.cargo === 'sale') {
+      if (u.cargo === 'nato') {
+        // supplies for NATO: credit towards a fighter, no funds
+        g.natoCredit += u.value || 0;
+        g.notify(u.team, 'Supplies handed to NATO: +' + u.value + ' credit towards an F-16');
+      } else if (u.cargo === 'sale') {
         // a lot of supplies sold: paid at the border, nothing comes back
         g.funds[u.team] += u.value || 0;
         g.tradeTotal[u.team] += u.value || 0;

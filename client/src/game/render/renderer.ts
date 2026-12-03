@@ -8,8 +8,11 @@ import { fineGrain, noiseBlots } from './ground';
 import { GFX } from './quality';
 import { DAY_CYCLE, NIGHT_FROM } from '../sim/constants';
 import { Particles } from './particles';
+import { drawOccupants } from './occupants';
+import { drawBirds, drawDrift } from './ambient';
 import { VEH } from './vehicles';
 import { Rng } from '../rng';
+import { mark, end, count, PERF } from '../perf';
 import {
   UA,
   RU,
@@ -31,7 +34,7 @@ import {
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
 import { clamp } from '../dmath';
-import type { Effect } from '../types';
+import type { Effect, Unit } from '../types';
 import { TerrainCanvas, poly, drawPipelines } from '../terrainCanvas';
 import { altOf, parallaxOf, toWorld } from './view';
 import type { Cam, View } from './view';
@@ -106,7 +109,14 @@ export class Renderer {
       this.fog.width = this.dark.width = ctx.canvas.width;
       this.fog.height = this.dark.height = ctx.canvas.height;
     }
+    // what the camera sees, with a margin for big things half in view: anything outside it is not drawn
+    const m = 80 / cam.z + 60;
+    this.vx0 = cam.x - m;
+    this.vy0 = cam.y - m;
+    this.vx1 = cam.x + vw / cam.z + m;
+    this.vy1 = cam.y + vh / cam.z + m;
     this.fx.enabled = GFX.high;
+    this.fx.budget = PERF.budget;
     VEH.cages = [!!g.upgrades[0].cages, !!g.upgrades[1].cages];
     this.localFx = this.localFx.filter(e => (e.t += 1 / 60) < e.dur);
 
@@ -118,14 +128,23 @@ export class Renderer {
     ctx.save();
     ctx.scale(cam.z, cam.z);
     ctx.translate(-cam.x, -cam.y);
+    mark('ground');
     this.drawGround(ctx, g, v);
+    end('ground');
+    mark('buildings');
     this.drawBuildings(ctx, g, v, now);
+    end('buildings');
     this.drawUnitsAndEffects(ctx, g, v, now);
     this.drawSmoke(ctx, g, now);
     ctx.restore();
 
+    mark('fog');
     this.drawFog(ctx, g, v);
+    end('fog');
+    mark('weather');
     this.drawWeather(ctx, g, v, now);
+    end('weather');
+    mark('over');
 
     // world space, over the fog: selection, orders, rings, ghosts
     ctx.save();
@@ -146,6 +165,16 @@ export class Renderer {
     else drawHover(ctx, g, v);
     this.drawScaleBar(ctx, g, v, cam);
     if (v.drag) this.drawDragBox(ctx, v, cam);
+    end('over');
+  }
+
+  /** the view rectangle in world units, with a margin, set at the start of each frame */
+  private vx0 = 0;
+  private vy0 = 0;
+  private vx1 = 0;
+  private vy1 = 0;
+  private seen(x: number, y: number, r = 0): boolean {
+    return x + r >= this.vx0 && x - r <= this.vx1 && y + r >= this.vy0 && y - r <= this.vy1;
   }
 
   /** the painted terrain, the optional map tiles, the towns, and the gas and wheat sites */
@@ -194,7 +223,10 @@ export class Renderer {
   /** buildings, the power warning over the ones short of it, and the rally line of a selected factory */
   private drawBuildings(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
+    let drawn = 0;
     for (const s of g.structs) {
+      if (!this.seen(s.x, s.y, (s.def.netR || s.r) + 30)) continue;
+      drawn++;
       // an enemy building is drawn once it is known, and faded while nobody is looking at it
       if (s.team >= 0 && s.team !== PL) {
         if (!s.known[PL]) continue;
@@ -207,6 +239,8 @@ export class Renderer {
       }
       drawStruct(ctx, s, now);
     }
+    count('structs drawn', drawn);
+    count('structs', g.structs.length);
     for (const gh of g.ghosts[PL]) drawGhost(ctx, gh);
     for (const s of g.structs)
       if (!s.dead && s.team === PL && s.build >= 1 && s.def.demand && (s.pow ?? 1) < 1) {
@@ -253,7 +287,9 @@ export class Renderer {
 
   /** smoke clouds: soft grey puffs that drift a little, thin out in their last seconds, and lie over the ground units */
   private drawSmoke(ctx: Ctx, g: Game, now: number) {
+    const puff = this.puff();
     for (const s of g.smokes) {
+      if (!this.seen(s.x, s.y, s.r * 1.5)) continue;
       const age = g.gameTime - s.at,
         left = s.until - g.gameTime,
         k = Math.min(1, age / 1.5) * Math.min(1, left / 5);
@@ -266,31 +302,64 @@ export class Renderer {
           px = s.x + Math.cos(a) * rr + wob * 5,
           py = s.y + Math.sin(a) * rr * 0.85 + Math.cos(now / 1700 + i) * 4,
           pr = s.r * (i === 0 ? 0.7 : 0.5) * (1 + 0.05 * wob);
-        const grad = ctx.createRadialGradient(px, py, pr * 0.2, px, py, pr);
-        grad.addColorStop(0, 'rgba(214,214,206,' + 0.5 * k + ')');
-        grad.addColorStop(1, 'rgba(214,214,206,0)');
-        ctx.fillStyle = grad;
-        ctx.beginPath();
-        ctx.arc(px, py, pr, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.globalAlpha = k;
+        ctx.drawImage(puff, px - pr, py - pr, pr * 2, pr * 2);
       }
     }
+    ctx.globalAlpha = 1;
+  }
+  /** one soft grey puff, painted once and stamped for every puff of every smoke screen */
+  private puffCv: HTMLCanvasElement | null = null;
+  private puff(): HTMLCanvasElement {
+    if (this.puffCv) return this.puffCv;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 64;
+    const c = cv.getContext('2d')!;
+    const grad = c.createRadialGradient(32, 32, 6.4, 32, 32, 32);
+    grad.addColorStop(0, 'rgba(214,214,206,0.5)');
+    grad.addColorStop(1, 'rgba(214,214,206,0)');
+    c.fillStyle = grad;
+    c.fillRect(0, 0, 64, 64);
+    return (this.puffCv = cv);
   }
 
   /** ground units, shells in flight, then the aircraft in altitude order, then the effects */
   private drawUnitsAndEffects(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
-    for (const u of g.units) if (!u.def.air && !u.aboard && (u.seenBy[PL] || u.team === PL)) drawUnit(ctx, u, now, v);
+    mark('units');
+    let drawn = 0;
+    const low: Unit[] = [],
+      high: Unit[] = [];
+    for (const u of g.units) {
+      if (!this.seen(u.x, u.y, 60)) continue;
+      if (u.def.air) {
+        if (u.seenBy[PL] && !u.carriedBy && !u.away) (altOf(u) < 2 ? low : high).push(u);
+      } else if (!u.aboard && !u.inside && (u.seenBy[PL] || u.team === PL)) {
+        drawUnit(ctx, u, now, v);
+        drawn++;
+      }
+    }
+    drawOccupants(ctx, g, PL);
     drawProjectiles(ctx, g.projectiles);
     // low aircraft first, then the high ones on top: a layered sky
-    for (const u of g.units) if (u.def.air && u.seenBy[PL] && !u.carriedBy && altOf(u) < 2) drawUnit(ctx, u, now, v);
-    for (const u of g.units) if (u.def.air && u.seenBy[PL] && !u.carriedBy && altOf(u) === 2) drawUnit(ctx, u, now, v);
+    for (const u of low) drawUnit(ctx, u, now, v);
+    for (const u of high) drawUnit(ctx, u, now, v);
+    count('units drawn', drawn + low.length + high.length);
     drawEffects(ctx, g.effects, PL, g);
     drawEffects(ctx, this.localFx, PL);
+    end('units');
+    mark('particles');
     this.fx.ingest(g.effects);
     const dt = this.fx.update(now);
     this.fx.wrecks(g.wrecks, dt);
+    this.fx.trails(g.projectiles, g.units, PL, dt);
+    this.fx.buildings(g.structs, PL, dt);
     this.fx.draw(ctx);
+    // birds over the field on a fair day
+    if (GFX.high && !g.isNight() && (g.weather.kind === 'clear' || g.weather.kind === 'fog'))
+      drawBirds(ctx, this.vx0, this.vy0, this.vx1 - this.vx0, this.vy1 - this.vy0, now, g.effects);
+    count('particles', this.fx.size);
+    end('particles');
   }
 
   /** the selected entities: ring, health, shells, ranges, routes, waypoints, links, postures, fire missions */
@@ -729,8 +798,11 @@ export class Renderer {
         ctx.fillRect(0, 0, vw, vh);
         ctx.restore();
       }
-      // cloud shadows sliding over the ground on a clear day
-      if (k === 'clear' && high) this.drawBlots(ctx, v, now, 'cloud', 0.16, 0.004);
+      // cloud shadows sliding over the ground on a clear day, and dust drifting in the wind
+      if (k === 'clear' && high) {
+        this.drawBlots(ctx, v, now, 'cloud', 0.16, 0.004);
+        drawDrift(ctx, vw, vh, now);
+      }
     }
     if (k === 'fog') {
       ctx.fillStyle = 'rgba(214,218,205,0.34)';
@@ -840,7 +912,7 @@ export class Renderer {
     const lights: { x: number; y: number; r: number; a: number }[] = [];
     this.fx.lights(lights);
     for (const e of g.effects) {
-      if (e.kind === 'boom') lights.push({ x: e.x, y: e.y, r: (e.r || 20) * 3.5, a: 1 - e.t / e.dur });
+      if (e.kind === 'boom' && e.r !== 0) lights.push({ x: e.x, y: e.y, r: (e.r || 20) * 3.5, a: 1 - e.t / e.dur });
       else if (e.kind === 'tracer') lights.push({ x: e.x, y: e.y, r: 28, a: 0.8 * (1 - e.t / e.dur) });
     }
     for (const w of g.wrecks)
@@ -1048,7 +1120,7 @@ export class Renderer {
       mmctx.strokeRect(gh.x * sx - 2, gh.y * sy - 2, 4, 4);
     }
     for (const u of g.units)
-      if ((u.seenBy[PL] || u.team === PL) && !u.aboard) {
+      if ((u.seenBy[PL] || u.team === PL) && !u.aboard && !u.away && !u.inside) {
         // what the teammate has selected shows in their colour
         const mates = v.seat >= 0 && u.team === PL && u.heldBy !== undefined && u.heldBy !== v.seat;
         mmctx.fillStyle = mates ? MATE_COLOR : u.team === UA ? '#9cc4ff' : u.team < 0 ? '#e8e2cc' : '#ff7a7a';

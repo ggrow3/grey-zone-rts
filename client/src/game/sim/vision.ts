@@ -8,7 +8,7 @@ import { killUnit } from './combat';
 export function computeVision(g: Game) {
   g.vision = [[], []];
   for (const u of g.units)
-    if (!u.dead && u.team >= 0 && !u.aboard) {
+    if (!u.dead && u.team >= 0 && !u.aboard && !u.away) {
       const low = u.def.highAlt && !g.isHigh(u) && !u.landed && !u.grounded;
       // a ground unit in smoke cannot see far out of it
       const blind = g.smokes.length && !u.def.air && g.inSmoke(u.x, u.y) ? SMOKE.sightMul : 1;
@@ -39,19 +39,27 @@ export function computeVision(g: Game) {
     }
   for (const u of g.units) {
     if (u.dead) continue;
-    if (u.aboard) {
-      // inside a vehicle: nobody but its own side knows it is there
+    if (u.aboard || u.away) {
+      // inside a vehicle, or a jet rearming over the border: nobody but its own side knows it is there
       u.seenBy[UA] = u.team === UA;
       u.seenBy[RU] = u.team === RU;
       continue;
     }
-    u.cover = u.def.air ? 'open' : u.def.troop && g.trenchAt(u.x, u.y) ? 'trench' : g.terrain.coverOf(u.x, u.y);
+    u.cover = u.def.air
+      ? 'open'
+      : u.inside
+        ? 'urban'
+        : u.def.troop && g.trenchAt(u.x, u.y)
+          ? 'trench'
+          : g.terrain.coverOf(u.x, u.y);
     if (!u.def.air) u.onRoad = g.terrain.onRoadAt(u.x, u.y);
     let hid = (u.def.troop || u.def.indirect) && u.cover !== 'open' ? COVER[u.cover].spot : 0;
     const mode = g.modeOf(u);
     // creeping troops are hard to spot even in the open; an FPV sitting in ambush is a lump in a field
     if (mode === 'creep') hid = hid ? Math.min(hid, 150) : 150;
     if (u.ambushed) hid = 60;
+    // a sniper is hard to spot wherever it lies
+    if (u.def.stealth) hid = hid ? Math.min(hid, u.def.stealth) : u.def.stealth;
     // smoke hides everything on the ground inside it from all but the closest eyes
     if (g.smokes.length && !u.def.air && g.inSmoke(u.x, u.y))
       hid = hid ? Math.min(hid, SMOKE.seenWithin) : SMOKE.seenWithin;

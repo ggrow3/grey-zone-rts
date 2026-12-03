@@ -1,5 +1,7 @@
 // One unit's tick: batteries and landing, the link to its squad, ambush, digging, shoot-and-scoot,
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
+import { flyToNato, fighterTick } from './nato';
+import { garrisonTick } from './garrison';
 import { DIG_TIME, PILOT, SQUAD_SWAP, MINE, SUPPLY } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
@@ -13,7 +15,7 @@ import { ride } from './transport';
 import { finishLaying } from './mines';
 import { finishPontoon } from './commands';
 import { finishRearm } from './kits';
-import {
+import { grenadeTarget, throwGrenade,
   acquireFor,
   acquirePreferred,
   fireAt,
@@ -43,6 +45,12 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   if (u.order.kind === 'attack' && (!u.order.target || u.order.target.dead)) u.order = IDLE();
   // riding in a vehicle, or walking over to get in: that is all it does
   if ((u.aboard || u.boarding) && ride(g, u, dt)) return;
+  // in a building, or walking to one: walking is all it does; inside, it stays put and shoots
+  if (u.entering && u.order.kind !== 'idle') u.entering = null;
+  if ((u.inside || u.entering) && garrisonTick(g, u, dt)) return;
+  // a drone on its way to NATO only flies there; the F-16 has its own fuel, missiles and patrol
+  if (u.toNato) return flyToNato(g, u, dt);
+  if (d.fighter && fighterTick(g, u, dt)) return;
   const range = g.rangeOf(u),
     minR = d.minRange || 0;
 
@@ -319,7 +327,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     // a guarding interceptor only looks a short way out; a piloted drone shoots what its pilot brings it to
     let hunt = d.acquire ? (d.acquire + (g.upgrades[u.team].relay ? 120 : 0)) * (d.air ? g.huntMul() : 1) : range;
     if (mode === 'guard') hunt = Math.min(hunt, PILOT.guardReach);
-    if (piloted) hunt = range;
+    if (piloted || u.inside) hunt = range;
     if (u.target && dist(u, u.target) <= Math.max(range, hunt) && g.canSee(u, u.target)) tgt = u.target;
     else tgt = acquireFor(g, u, u.order.kind === 'idle' || u.order.amove ? hunt : range, minR);
     if (tgt && mode === 'guard' && u.post && dist(tgt, u.post) > PILOT.guardReach + 60) tgt = null;
@@ -358,7 +366,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     // a unit that follows something does not let a fight draw it far from it
     const back = escortPull(u, ESCORT_LEASH);
     if (back) moveToward(g, u, back.x, back.y, dt);
-    else if (d.acquire && dd > range * 0.9 && !piloted) moveToward(g, u, tgt.x, tgt.y, dt);
+    else if (d.acquire && dd > range * 0.9 && !piloted && !u.inside) moveToward(g, u, tgt.x, tgt.y, dt);
     else if (minR && dd < minR) moveAway(u, tgt, dt);
   } else if (u.order.kind === 'idle') {
     const lead = escortPull(u, ESCORT_KEEP);
@@ -366,6 +374,12 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     else if (mode === 'guard' && u.post && dist(u, u.post) > 30) moveToward(g, u, u.post.x, u.post.y, dt);
   }
 
+  // a squad with grenades left throws one at armour, a bunker, a building, or squads sheltering in one, close by
+  if (u.grenadeCool && u.grenadeCool > 0) u.grenadeCool -= dt;
+  if ((u.grenades ?? d.grenades ?? 0) > 0 && !(u.grenadeCool && u.grenadeCool > 0)) {
+    const gt = grenadeTarget(g, u);
+    if (gt) throwGrenade(g, u, gt);
+  }
   if (tgt && d.dmg > 0 && u.cool <= 0 && hasAmmo(g, u) && !(d.indirect && u.netBlocked)) {
     const dd = dist(u, tgt) - (tgt.isStruct ? tgt.r * 0.5 : 0);
     if (dd <= range && dd >= minR && g.canSee(u, tgt) && g.canHitTarget(u, tgt)) fireAt(g, u, tgt);
@@ -406,6 +420,7 @@ export function rearmBomber(g: Game, u: Unit): boolean {
 
 export function hasAmmo(g: Game, u: Unit): boolean {
   if (u.def.bombs) return (u.bombs ?? u.def.bombs) > 0;
+  if (u.def.missiles) return (u.missiles ?? u.def.missiles) > 0;
   if (!u.def.ammo) return true;
   if (u.ammo! > 0) return true;
   if (!u.ammoWarned) {

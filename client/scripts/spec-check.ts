@@ -25,11 +25,16 @@ import {
   FUEL_USERS,
   SNOW,
   MUD,
+  GARRISON,
+  GRENADE,
+  TRENCH_IN_FOREST,
+  NATO,
 } from '../src/game/data';
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
 import { applyDamage, killUnit, damageArea, destroyStruct, fireAt, acquireFor } from '../src/game/sim/combat';
 import { climbMul } from '../src/game/sim/movement';
+import { canHold, capacity } from '../src/game/sim/garrison';
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
@@ -37,7 +42,7 @@ import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES, strengths } from '.
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
 import { spawnAmmoTruck, spawnTruck, tradeEdge } from '../src/game/sim/logistics';
-import { offersOf, sellPrice, buyPrice } from '../src/game/sim/trade';
+import { offersOf, sellPrice, buyPrice, licenceValue } from '../src/game/sim/trade';
 import { LEVELS } from '../src/game/levels';
 import { H_LAND } from '../src/game/map';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
@@ -3339,6 +3344,8 @@ check('GZ-33-R9', 'an anti-tank squad does not fire at a vehicle inside 50', () 
   const { g, a, t } = range(150);
   killUnit(g, t, true);
   setKit(a, 'at');
+  // the launcher alone: up close a squad throws grenades instead, which GZ-39 covers
+  a.grenades = 0;
   const ifv = g.spawn('ifv', RU, a.x, a.y - 30);
   ifv.mode = 'passive';
   ifv.hp = 1e6;
@@ -3594,6 +3601,467 @@ check('GZ-38-R7', 'squads sent far into unseen ground get told to scout ahead', 
   run(g, 0.2);
   const tip = advise(g, UA) || '';
   expect(tip.includes('nobody of yours can see'), 'the advisor said: ' + tip);
+});
+
+// ================================================================== GZ-39: bunkers, grenades, snipers, buildings
+console.log('GZ-39 bunkers in the woods, grenades, snipers, squads in buildings');
+
+check('GZ-39-R1, GZ-39-R2', 'a drone hit on a trench in a wood does 0.12 of one in the open; a tank round the same', () => {
+  const { g, f, a } = acrossWood();
+  expect(g.terrain.coverOf(f.x, f.y) === 'forest', 'the middle of the wood is ' + g.terrain.coverOf(f.x, f.y));
+  expect(g.terrain.coverOf(a.x, a.y) !== 'forest', 'the open spot is in a wood');
+  const woods = g.spawn('infantry', UA, f.x, f.y),
+    open = g.spawn('infantry', UA, a.x, a.y);
+  const tank = g.spawn('tank', RU, a.x, a.y - 300);
+  woods.cover = open.cover = 'trench';
+  const hit = (u: Unit, drone: boolean, heavy: boolean) => {
+    const hp = u.hp;
+    applyDamage(g, u, 10, RU, drone, drone ? undefined : tank, heavy);
+    const lost = hp - u.hp;
+    u.hp = hp;
+    return lost;
+  };
+  const dw = hit(woods, true, false),
+    dop = hit(open, true, false);
+  expect(near(dw / dop, TRENCH_IN_FOREST, 1e-9), 'woods ' + dw + ' against open ' + dop);
+  expect(TRENCH_IN_FOREST <= 0.15, 'TRENCH_IN_FOREST is ' + TRENCH_IN_FOREST);
+  const tw = hit(woods, false, true),
+    to = hit(open, false, true);
+  expect(near(tw, to, 1e-9) && tw === 10, 'a tank round did ' + tw + ' in the wood and ' + to + ' in the open');
+  return 'drone ' + dw.toFixed(2) + ' against ' + dop.toFixed(2);
+});
+
+check('GZ-39-R3, GZ-39-R4', 'squads carry 2 grenades; one 40 from an enemy IFV throws one', () => {
+  for (const k of ['infantry', 'merc', 'dprk', 'defector'])
+    expect(UNITS[k].grenades === 2, k + ' carries ' + UNITS[k].grenades);
+  const { g, a, t } = range(150);
+  killUnit(g, t, true);
+  const ifv = g.spawn('ifv', RU, a.x, a.y - 40);
+  ifv.mode = 'passive';
+  ifv.hp = 1e6;
+  let thrown = false;
+  run(g, 1.5, () => {
+    if (g.projectiles.some(p => p.grenade && p.team === UA)) thrown = true;
+    a.x = ifv.x;
+    a.y = ifv.y + 40;
+  });
+  expect(thrown, 'no grenade was thrown');
+  expect(a.grenades === 1, 'grenades left: ' + a.grenades);
+  expect((a.grenadeCool || 0) > 0 && GRENADE.cool === 4, 'no wait before the next: ' + a.grenadeCool);
+});
+
+check('GZ-39-R5', 'a grenade burst takes more off an IFV than a rifle volley', () => {
+  const { g, a, t } = range(150);
+  killUnit(g, t, true);
+  const ifv = g.spawn('ifv', RU, a.x, a.y - 40);
+  ifv.hp = 1e6;
+  damageArea(
+    g,
+    ifv.x,
+    ifv.y,
+    GRENADE.splash,
+    GRENADE.dmg,
+    UA,
+    null,
+    GRENADE.vsStruct,
+    GRENADE.vsVehicle,
+    false,
+    a,
+    undefined,
+    true,
+    true
+  );
+  const grenade = 1e6 - ifv.hp;
+  const volley = UNITS.infantry.dmg * UNITS.infantry.vsVehicle!;
+  expect(grenade > volley * 3, 'grenade ' + grenade + ', volley ' + volley);
+  return 'grenade ' + Math.round(grenade) + ' against ' + volley.toFixed(1);
+});
+
+check('GZ-39-R6', 'a squad by the headquarters gets a grenade back after 20 s for supplies; none with no stock', () => {
+  const make = (stock: number, grenades = 0) => {
+    const g = quiet();
+    clearSquads(g, UA);
+    const hq = hqOf(g, UA);
+    const u = g.spawn('infantry', UA, hq.x + 40, hq.y - hq.r - 30);
+    u.grenades = grenades;
+    g.food[UA] = stock;
+    return { g, u };
+  };
+  const full = make(300),
+    same = make(300, 2);
+  run(full.g, GRENADE.refill - 1);
+  run(same.g, GRENADE.refill - 1);
+  expect(full.u.grenades === 0, 'back too soon');
+  run(full.g, 2);
+  run(same.g, 2);
+  expect(is(full.u.grenades ?? -1, 1), 'after ' + (GRENADE.refill + 1) + ' s: ' + full.u.grenades);
+  const paid = same.g.food[UA] - full.g.food[UA];
+  expect(near(paid, GRENADE.cost, 0.01), 'the stock paid ' + paid);
+  const none = make(0);
+  run(none.g, GRENADE.refill + 2);
+  expect(none.u.grenades === 0, 'with no stock it got ' + none.u.grenades);
+});
+
+/** a spot near Ukraine's headquarters with open, level ground for 200 to the north, clear of buildings */
+function openSpot(g: Game): { x: number; y: number } {
+  const hq = hqOf(g, UA),
+    T = g.terrain;
+  for (let dy = 300; dy < 900; dy += 40)
+    for (let dx = -600; dx <= 600; dx += 60) {
+      const x = hq.x + dx,
+        y = hq.y - dy;
+      let ok = true;
+      for (let k = 0; k <= 10 && ok; k++) {
+        const yy = y - k * 20;
+        if (T.coverOf(x, yy) !== 'open' || T.inWater(x, yy) || T.levelAt(x, yy) !== T.levelAt(x, y)) ok = false;
+        if (g.structs.some(st => !st.dead && Math.hypot(st.x - x, st.y - yy) < st.r + 30)) ok = false;
+      }
+      if (ok) return { x, y };
+    }
+  throw new Error('no open ground near the headquarters');
+}
+
+/** a squad of `who` against a still enemy rifle squad `d` away, both held in place; seconds until the enemy dies */
+function killTime(who: string, d: number, limit = 40): number {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const at = openSpot(g);
+  const a = g.spawn(who, UA, at.x, at.y);
+  const t = g.spawn('infantry', RU, a.x, a.y - d);
+  t.mode = 'passive';
+  const ax = a.x,
+    ay = a.y;
+  let s = 0;
+  while (!t.dead && s < limit) {
+    run(g, 0.1, () => {
+      a.x = ax;
+      a.y = ay;
+      t.x = ax;
+      t.y = ay - d;
+    });
+    s += 0.1;
+  }
+  return s;
+}
+
+check('GZ-39-R7', 'a sniper kills a squad 150 away within 15 s; a squad 60 away kills a sniper within 8 s', () => {
+  expect(STRUCTS.barracks.produces!.includes('sniper'), 'the barracks does not train snipers');
+  expect(UNITS.infantry.range! < 150, 'a rifle squad reaches 150');
+  const sniper = killTime('sniper', 150);
+  expect(sniper <= 15, 'the sniper took ' + sniper.toFixed(1) + ' s');
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const at = openSpot(g);
+  const sq = g.spawn('infantry', UA, at.x, at.y);
+  const sn = g.spawn('sniper', RU, sq.x, sq.y - 60);
+  sq.hp = 1e6;
+  let s = 0;
+  while (!sn.dead && s < 8) {
+    run(g, 0.1, () => {
+      sn.x = sq.x;
+      sn.y = sq.y - 60;
+    });
+    s += 0.1;
+  }
+  expect(sn.dead, 'the sniper still lives after 8 s with ' + Math.round(sn.hp) + ' hp');
+  return 'it killed the squad in ' + sniper.toFixed(1) + ' s and died in ' + s.toFixed(1) + ' s';
+});
+
+check('GZ-39-R8', 'an enemy squad does not see a sniper 120 away, and does at 70', () => {
+  const seen = (d: number) => {
+    const g = quiet();
+    clearSquads(g, UA);
+    clearSquads(g, RU);
+    const at = openSpot(g);
+    const sq = g.spawn('infantry', UA, at.x, at.y);
+    const sn = g.spawn('sniper', RU, sq.x, sq.y - d);
+    sq.mode = sn.mode = 'passive';
+    sq.hp = 1e6;
+    run(g, 0.5, () => {
+      sn.x = sq.x;
+      sn.y = sq.y - d;
+    });
+    expect(g.terrain.coverOf(sn.x, sn.y) !== 'forest', 'the test ground is wooded');
+    return sn.seenBy[UA];
+  };
+  expect(!seen(120), 'seen at 120');
+  expect(seen(70), 'not seen at 70');
+  expect(UNITS.sniper.stealth === 90, 'stealth is ' + UNITS.sniper.stealth);
+});
+
+/** a small civilian building squads may enter, standing clear of the others, and UA squads south of it */
+function shelter(n: number) {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const s = g.structs.find(
+    st =>
+      st.civ &&
+      canHold(st) &&
+      capacity(st) === GARRISON.small &&
+      !g.structs.some(o => o !== st && !o.dead && dist(o, st) < st.r + o.r + 60)
+  );
+  if (!s) throw new Error('no free-standing small civilian building');
+  const squads: Unit[] = [];
+  for (let i = 0; i < n; i++) squads.push(g.spawn('infantry', UA, s.x - 30 + i * 30, s.y + s.r + 60));
+  return { g, s, squads };
+}
+
+check(
+  'GZ-39-R9, GZ-39-R11',
+  'squads go into a small building; the third waits, an enemy is refused, those inside stay put',
+  () => {
+    const { g, s, squads } = shelter(3);
+    g.apply(UA, { kind: 'garrison', ids: squads.map(u => u.id), targetId: s.id });
+    run(g, 6);
+    const inside = squads.filter(u => u.inside === s);
+    expect(inside.length === GARRISON.small, inside.length + ' squads inside');
+    expect(inside.every(u => u.cover === 'urban'), 'cover inside is ' + inside.map(u => u.cover).join(', '));
+    const out = squads.find(u => !u.inside)!;
+    expect(!out.entering, 'the third squad still tries to get in');
+    const foe = g.spawn('infantry', RU, s.x, s.y - s.r - 140);
+    foe.mode = 'passive';
+    g.apply(RU, { kind: 'garrison', ids: [foe.id], targetId: s.id });
+    const at = inside.map(u => [u.x, u.y]);
+    run(g, 3, () => {
+      foe.x = s.x;
+      foe.y = s.y - s.r - 140;
+    });
+    expect(!foe.inside && !foe.entering, 'the enemy squad got in');
+    expect(
+      inside.every((u, i) => u.inside === s && u.x === at[i][0] && u.y === at[i][1]),
+      'a squad inside moved when the enemy came'
+    );
+  }
+);
+
+check('GZ-39-R10', 'a hit on a squad inside does 0.35 of the hit, a drone hit 0.1', () => {
+  const { g, s, squads } = shelter(1);
+  const u = squads[0];
+  g.apply(UA, { kind: 'garrison', ids: [u.id], targetId: s.id });
+  run(g, 5);
+  expect(u.inside === s, 'not inside');
+  const hp = u.hp;
+  applyDamage(g, u, 10, RU);
+  const plain = hp - u.hp;
+  u.hp = hp;
+  applyDamage(g, u, 10, RU, true);
+  const drone = hp - u.hp;
+  expect(near(plain, 10 * GARRISON.take, 1e-9) && GARRISON.take === 0.35, 'a hit of 10 did ' + plain);
+  expect(near(drone, 10 * GARRISON.drone, 1e-9) && GARRISON.drone === 0.1, 'a drone hit of 10 did ' + drone);
+});
+
+check(
+  'GZ-39-R12, GZ-39-R13',
+  'a move order and the leave command bring squads out; a building destroyed hurts them',
+  () => {
+    const { g, s, squads } = shelter(2);
+    g.apply(UA, { kind: 'garrison', ids: squads.map(u => u.id), targetId: s.id });
+    run(g, 6);
+    expect(
+      squads.every(u => u.inside === s),
+      'not both inside'
+    );
+    g.apply(UA, { kind: 'move', ids: [squads[0].id], x: s.x, y: s.y + 300, formation: 'line' });
+    run(g, 0.3);
+    expect(!squads[0].inside, 'a move order left it inside');
+    g.apply(UA, { kind: 'garrison', ids: [squads[0].id], targetId: s.id });
+    run(g, 8);
+    expect((squads[0].inside as Struct | null | undefined) === s, 'it did not go back in');
+    g.apply(UA, { kind: 'leave', ids: [s.id] });
+    expect(
+      squads.every(u => !u.inside),
+      'the leave command left squads inside'
+    );
+    g.apply(UA, { kind: 'garrison', ids: squads.map(u => u.id), targetId: s.id });
+    run(g, 6);
+    const hp = squads.map(u => u.hp);
+    destroyStruct(g, s, RU);
+    run(g, 0.2);
+    expect(
+      squads.every(u => !u.inside),
+      'still inside a destroyed building'
+    );
+    expect(
+      squads.every((u, i) => u.dead || u.hp < hp[i] - GARRISON.collapse * 0.5),
+      'the collapse did not hurt them'
+    );
+  }
+);
+
+// ================================================================== GZ-40: drones for NATO, an F-16 for Ukraine
+console.log('GZ-40 drones for NATO, an F-16 for Ukraine');
+
+check('GZ-40-R1', 'an interceptor sent to NATO earns nothing on the way and 1.5 times its cost at the border', () => {
+  const g = quiet();
+  const edge = tradeEdge(g, UA);
+  const u = g.spawn('interceptor', UA, edge.x + 300, edge.y);
+  g.apply(UA, { kind: 'nato', act: 'drones', ids: [u.id] });
+  run(g, 0.5);
+  expect(g.natoCredit === 0 && !u.dead, 'credit ' + g.natoCredit + ' before it got there');
+  let s = 0;
+  while (!u.dead && s < 20) {
+    run(g, 0.5);
+    s += 0.5;
+  }
+  expect(u.dead, 'it never got to the border');
+  expect(g.natoCredit === Math.round(UNITS.interceptor.cost * NATO.droneRate), 'credit ' + g.natoCredit);
+  return 'arrived in ' + s + ' s';
+});
+
+check('GZ-40-R2', 'a drone technology licence adds its pay to NATO credit; another licence does not', () => {
+  const g = quiet();
+  g.upgrades[UA].relay = true;
+  g.upgrades[UA].atKits = true;
+  const funds = g.funds[UA];
+  g.apply(UA, { kind: 'licence', key: 'relay' });
+  expect(g.natoCredit === licenceValue('relay'), 'credit ' + g.natoCredit + ' after the relay licence');
+  expect(g.funds[UA] >= funds + licenceValue('relay'), 'the licence paid no funds');
+  g.apply(UA, { kind: 'licence', key: 'atKits' });
+  expect(g.natoCredit === licenceValue('relay'), 'credit ' + g.natoCredit + ' after the kits licence');
+});
+
+check('GZ-40-R3', 'a lot of supplies sent to NATO leaves the stock and earns 90 credit when the truck arrives', () => {
+  const g = quiet();
+  g.food[UA] = 300;
+  g.apply(UA, { kind: 'nato', act: 'supplies' });
+  expect(is(g.food[UA], 300 - TRADE.lot), 'stock ' + g.food[UA]);
+  const truck = g.units.find(u => u.cargo === 'nato');
+  expect(truck, 'no truck left');
+  expect(g.natoCredit === 0, 'credit before the truck arrived');
+  let s = 0;
+  while (!truck.dead && s < 400) {
+    run(g, 1);
+    s++;
+  }
+  expect(g.natoCredit === NATO.supplyCredit, 'credit ' + g.natoCredit + ' after ' + s + ' s');
+  expect(g.tradeTotal[UA] === 0, 'it was paid as a sale');
+});
+
+check('GZ-40-R4, GZ-40-R5', 'an F-16 needs 450 credit and 50% support, one at a time, and only for Ukraine', () => {
+  const g = quiet();
+  const f16s = () => g.units.filter(u => !u.dead && u.type === 'f16').length;
+  g.natoCredit = NATO.f16Credit - 1;
+  g.apply(UA, { kind: 'nato', act: 'f16' });
+  expect(f16s() === 0, 'sent with 599 credit');
+  g.natoCredit = NATO.f16Credit;
+  g.support = 40;
+  g.apply(UA, { kind: 'nato', act: 'f16' });
+  expect(f16s() === 0, 'sent with support at 40');
+  g.apply(RU, { kind: 'nato', act: 'f16' });
+  expect(f16s() === 0, 'sent to Russia');
+  g.support = 80;
+  g.apply(UA, { kind: 'nato', act: 'f16' });
+  expect(f16s() === 1 && g.natoCredit === 0, f16s() + ' jets, credit ' + g.natoCredit);
+  const jet = g.units.find(u => u.type === 'f16')!;
+  expect(dist(jet, tradeEdge(g, UA)) < 5, 'it did not come from the western border');
+  g.natoCredit = NATO.f16Credit;
+  g.apply(UA, { kind: 'nato', act: 'f16' });
+  expect(f16s() === 1, 'a second one came');
+});
+
+/** seconds `who` of Ukraine takes to bring down a Geran held 150 away */
+function geranDown(who: string): number {
+  const g = quiet();
+  clearSquads(g, UA);
+  const at = openSpot(g);
+  if (who === 'interceptor') g.spawn('infantry', UA, at.x, at.y + 40);
+  const u = g.spawn(who, UA, at.x, at.y);
+  const ger = g.spawn('geran', RU, at.x, at.y - 150);
+  let s = 0;
+  while (!ger.dead && s < 60) {
+    run(g, 0.1, () => {
+      ger.x = at.x;
+      ger.y = at.y - 150;
+      ger.target = null;
+      u.x = at.x;
+      u.y = at.y;
+    });
+    s += 0.1;
+  }
+  return s;
+}
+
+check('GZ-40-R6', 'an F-16 brings down a Geran sooner than an interceptor', () => {
+  const jet = geranDown('f16'),
+    quad = geranDown('interceptor');
+  expect(jet < 60, 'the F-16 never brought it down');
+  expect(jet < quad, 'F-16 ' + jet.toFixed(1) + ' s, interceptor ' + quad.toFixed(1) + ' s');
+  return 'F-16 ' + jet.toFixed(1) + ' s, interceptor ' + (quad >= 60 ? 'never' : quad.toFixed(1) + ' s');
+});
+
+check('GZ-40-R7', 'an F-16 with no missiles flies home, rearms out of sight, and comes back to its patrol', () => {
+  const g = quiet();
+  g.natoCredit = NATO.f16Credit;
+  g.apply(UA, { kind: 'nato', act: 'f16' });
+  const jet = g.units.find(u => u.type === 'f16')!;
+  run(g, 4);
+  const station = { ...jet.station! };
+  jet.missiles = 0;
+  let s = 0;
+  while (!jet.away && s < 30) {
+    run(g, 0.5);
+    s += 0.5;
+  }
+  expect(jet.away, 'it never got home');
+  run(g, 1);
+  const hp = jet.hp;
+  applyDamage(g, jet, 50, RU);
+  expect(!jet.seenBy[RU] && jet.hp === hp, 'rearming it is seen (' + jet.seenBy[RU] + ') or hurt (' + (hp - jet.hp) + ')');
+  run(g, UNITS.f16.rearm!);
+  expect(!jet.away && jet.missiles === UNITS.f16.missiles, 'after rearming: away ' + jet.away + ', missiles ' + jet.missiles);
+  expect(
+    jet.order.kind === 'move' && near(jet.order.x, station.x, 1) && near(jet.order.y, station.y, 1),
+    'it is not heading back to its patrol'
+  );
+});
+
+check('GZ-40-R8', 'an F-16 shot down costs 8 support', () => {
+  const g = quiet();
+  g.natoCredit = NATO.f16Credit;
+  g.apply(UA, { kind: 'nato', act: 'f16' });
+  const jet = g.units.find(u => u.type === 'f16')!;
+  const before = g.support;
+  killUnit(g, jet, false, RU);
+  expect(near(g.support, before - NATO.lossSupport, 1e-9), 'support ' + before + ' became ' + g.support);
+});
+
+// ================================================================== GZ-41: battle graphics and sound
+console.log('GZ-41 battle graphics and sound');
+
+check('GZ-41-R1', "a rifle squad's and a tank's shots leave tracers labelled with their type", () => {
+  const { g, a, t } = range(60);
+  t.hp = 1e6;
+  // the tank well away from the squad, with its own target, so it does not hold fire for fear of hitting friends
+  const tank = g.spawn('tank', UA, a.x + 400, a.y);
+  const foe = g.spawn('ifv', RU, tank.x, tank.y - 150);
+  foe.hp = 1e6;
+  foe.mode = 'passive';
+  const seen = new Set<string>();
+  run(g, 4, () => {
+    for (const e of g.effects) if (e.kind === 'tracer' && e.src) seen.add(e.src);
+  });
+  expect(seen.has('infantry') && seen.has('tank'), 'tracers came from ' + [...seen].join(', '));
+  void tank;
+});
+
+check('GZ-41-R9', 'a tank dies in a bigger blast than an IFV, a truck, an FPV and a squad, and a squad leaves no crater', () => {
+  const { g, a } = range(60);
+  const sizes: Record<string, number> = {};
+  let craters = 0;
+  ['tank', 'ifv', 'truck', 'fpv', 'infantry'].forEach((type, i) => {
+    const u = g.spawn(type, RU, a.x + 200 + i * 120, a.y + 300);
+    g.effects = [];
+    g.scorches = [];
+    killUnit(g, u, false, UA);
+    const b = g.effects.find(e => e.kind === 'boom' && e.src === type && e.death);
+    sizes[type] = b ? b.r ?? -1 : -1;
+    if (type === 'infantry') craters = g.scorches.length;
+  });
+  const order = sizes.tank > sizes.ifv && sizes.ifv > sizes.truck && sizes.truck > sizes.fpv && sizes.fpv > sizes.infantry;
+  expect(order && sizes.infantry === 0 && craters === 0, 'death blasts ' + JSON.stringify(sizes) + ', squad craters ' + craters);
 });
 
 // ---------------------------------------------------------------- the result
