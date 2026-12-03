@@ -20,6 +20,8 @@ import { drawOccupants } from './occupants';
 import { drawBirds, drawDrift, birdCycle } from './ambient';
 import { Calm } from './calm';
 import { Life, drawLife, villages, villageQuiet, windowLit, birdsMayCross } from './life';
+import { Flares, FLARE, drawFlares, cloudCover } from './sky';
+import type { FlareNow } from './sky';
 import { VEH } from './vehicles';
 import { Rng } from '../rng';
 import { mark, end, count, PERF } from '../perf';
@@ -110,6 +112,9 @@ export class Renderer {
   private birdAt = -1;
   private birdOk = false;
   private chimPts: { x: number; y: number }[] = [];
+  /** illumination flares over the night's fighting, and this frame's look at them */
+  flares = new Flares();
+  private flareNow: FlareNow[] = [];
 
   constructor(public tc: TerrainCanvas) {
     this.fog = document.createElement('canvas');
@@ -188,8 +193,11 @@ export class Renderer {
       this.lifeFor = g;
       this.calm = new Calm();
       this.life = new Life(g);
+      this.flares = new Flares();
     }
     this.calm.ingest(g);
+    this.flares.update(this.calm, g.gameTime, SUN.night);
+    this.flareNow = this.flares.shown(g.gameTime);
     if (GFX.high) this.life?.update(g, this.calm, g.gameTime);
     this.fx.enabled = GFX.high;
     this.fx.budget = PERF.budget;
@@ -342,6 +350,13 @@ export class Renderer {
     }
     for (const wr of g.wrecks)
       if (wr.t < 20) light(wr.x, wr.y, 46 + Math.sin(now / 120 + wr.x) * 4, 0.7, 1, 0.5, 0.22);
+    // illumination flares: a wide cold-white circle on the ground below each, and the hot point itself
+    for (const f of this.flareNow)
+      if (f.bright > 0) {
+        light(f.x, f.y, FLARE.radius, 1.1 * f.bright, 0.95, 0.97, 1);
+        light(f.x, f.y, FLARE.radius * 0.55, 1.2 * f.bright, 0.95, 0.97, 1);
+        light(f.x, f.y - f.alt, 34, f.bright, 1, 0.95, 0.85);
+      }
     if (night > 0.05) {
       for (const s of g.structs)
         if (!s.dead && s.build >= 1 && !s.def.trench && !s.def.mine && (s.team === PL || s.civ || s.known[PL]))
@@ -494,6 +509,8 @@ export class Renderer {
           : 0,
       flash: this.flash,
       flashDir: this.flashDir,
+      flare: this.brightestFlare(),
+      cloudCover: cloudCover(g.gameTime),
       ...this.territory(g, v),
     };
   }
@@ -552,6 +569,13 @@ export class Renderer {
     // faint at the normal zoom, clearer zoomed out, full in the strategy view
     const front = this.strategy ? 1 : 0.12 + 0.45 * clamp((1 - v.cam.z) / 0.6, 0, 1);
     return { terr: this.terr, nTerr: n, front };
+  }
+
+  /** the brightest flare in view, for its shadows on the graphics card: the ground under it and how bright */
+  private brightestFlare(): [number, number, number] {
+    let best: FlareNow | null = null;
+    for (const f of this.flareNow) if (f.bright > (best?.bright ?? 0) && this.seen(f.x, f.y, FLARE.radius)) best = f;
+    return best ? [best.x, best.y, best.bright * SUN.night] : [0, 0, 0];
   }
 
   private storm(g: Game, now: number) {
@@ -873,6 +897,7 @@ export class Renderer {
     // low aircraft first, then the high ones on top: a layered sky
     for (const u of low) drawUnit(ctx, u, now, v);
     for (const u of high) drawUnit(ctx, u, now, v);
+    if (this.flareNow.length) drawFlares(ctx, this.flareNow, (x, y, r) => this.seen(x, y, r));
     count('units drawn', drawn + low.length + high.length);
     drawEffects(ctx, g.effects, PL, g);
     drawEffects(ctx, this.localFx, PL);
@@ -1337,7 +1362,7 @@ export class Renderer {
       }
       // cloud shadows sliding over the ground on a clear day, and dust drifting in the wind
       if (k === 'clear' && high) {
-        this.drawBlots(ctx, v, now, 'cloud', 0.16, 0.004);
+        this.drawBlots(ctx, v, now, 'cloud', 0.1 + 0.16 * cloudCover(g.gameTime), 0.006);
         drawDrift(ctx, vw, vh, now);
       }
     }
@@ -1468,6 +1493,7 @@ export class Renderer {
       )
         lights.push({ x: u.x + Math.cos(u.angle) * 16, y: u.y + Math.sin(u.angle) * 16, r: 30, a: 0.55 });
     this.windows(g, (x, y) => lights.push({ x, y, r: 13, a: 0.5 }));
+    for (const f of this.flareNow) if (f.bright > 0) lights.push({ x: f.x, y: f.y, r: FLARE.radius, a: f.bright });
     d.globalCompositeOperation = 'destination-out';
     let n = 0;
     for (const L of lights) {

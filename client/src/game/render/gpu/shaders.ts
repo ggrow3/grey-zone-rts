@@ -58,6 +58,7 @@ uniform float u_snow;         // 0 to 1 cover
 uniform float u_high;         // High or Ultra
 uniform vec2 u_wind;
 uniform vec3 u_flash;         // a lightning flash: the way its light falls (x, y) and how bright (z)
+uniform vec3 u_flare;         // the brightest illumination flare in view: the ground under it (x, y) and how bright (z)
 
 float heightAt(vec2 wp) {
   vec4 m = texture(u_mask, wp / u_world.xy);
@@ -108,6 +109,21 @@ void main() {
         occ2 = max(occ2, step(0.0, (hq - h0) * 2.2 - d));
       }
       c *= 1.0 - occ2 * u_flash.z * 0.75;
+    }
+    // an illumination flare hangs 150 up and throws shadows away from it, longer the farther out; they swing as it sways
+    if (u_flare.z > 0.02) {
+      vec2 fd = wp - u_flare.xy;
+      float fl = length(fd);
+      if (fl > 1.0 && fl < 520.0) {
+        vec2 dir = fd / fl;
+        float occ3 = 0.0;
+        for (int i = 0; i < 7; i++) {
+          float d = steps[i] * 1.2;
+          float hq = heightAt(wp - dir * d);
+          occ3 = max(occ3, smoothstep(0.0, 4.0, (hq - h0) * fl / 150.0 - d));
+        }
+        c *= 1.0 - occ3 * u_flare.z * 0.7 * (1.0 - fl / 520.0);
+      }
     }
   }
   // water: a slow glint and a sheen of the sky
@@ -411,6 +427,7 @@ uniform float u_focusY;      // the band's middle, 0 top to 1 bottom
 uniform int u_grade;         // the cinema's grade: 1 cinematic, 2 alarm, 3 cold night-sight
 uniform float u_gradeAmt;
 uniform float u_clouds;      // the cloud deck of the opening descent
+uniform float u_cloudCover;  // how much of a fair day's sky is cloud, 0 to 1
 uniform float u_rays;        // light shafts' strength
 uniform float u_flash;       // lightning, 0 to 1
 uniform float u_wet;
@@ -570,9 +587,13 @@ void main() {
     float banks = u_high > 0.5 ? fbm(wp * 0.004 + u_windDrift * 0.6) : 0.5;
     col = mix(col, vec3(0.84, 0.855, 0.8), 0.3 + 0.3 * smoothstep(0.35, 0.8, banks));
   } else if (u_high > 0.5 && u_night < 0.5) {
-    // a fair day: cloud shadows slide over the ground
-    float cl = fbm(wp * 0.0016 + u_windDrift);
-    col *= 1.0 - 0.2 * smoothstep(0.52, 0.75, cl);
+    // a fair day: the shadows of clouds drift over the ground with the wind, soft-edged and cool, more of them on a
+    // cloudier day; the sunlit ground between them warms a touch
+    vec2 cp = wp * 0.0013 + u_windDrift * 2.4;
+    float cl = fbm(cp) * 0.7 + fbm(cp * 2.7 + 5.0) * 0.3;
+    float edge = mix(0.6, 0.44, u_cloudCover);
+    float sh = smoothstep(edge, edge + 0.07, cl) * clamp(1.0 - 2.0 * u_night, 0.0, 1.0);
+    col = mix(col * mix(vec3(1.0), vec3(1.06, 1.03, 0.97), 1.0 - sh), col * vec3(0.55, 0.6, 0.72), sh * 0.9);
   }
 
   // glow: fire, flashes and tracers bloom into the air around them
