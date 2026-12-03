@@ -18,6 +18,8 @@ import { DAY_CYCLE, NIGHT_FROM } from '../sim/constants';
 import { Particles } from './particles';
 import { drawOccupants } from './occupants';
 import { drawBirds, drawDrift, birdCycle } from './ambient';
+import { heatSources, HEAT } from './heat';
+import { wreckBurning, buildingFlames, wet, WET } from '../sim/wet';
 import { Calm } from './calm';
 import { Life, drawLife, villages, villageQuiet, windowLit, birdsMayCross } from './life';
 import { Flares, FLARE, drawFlares, cloudCover } from './sky';
@@ -98,7 +100,7 @@ export class Renderer {
   private lightBuf = new Float32Array(400 * DISC_STRIDE);
   private heatBuf = new Float32Array(300 * DISC_STRIDE);
   private shockBuf = new Float32Array(16 * 4);
-  private hazeBuf = new Float32Array(16 * 4);
+  private hazeBuf = new Float32Array(HEAT.cap * 4);
   /** ruts the vehicles leave in mud, drawing only: x0, y0, x1, y1, gauge, time; a ring of the newest */
   private ruts = new Float32Array(2400 * 6);
   private rutN = 0;
@@ -137,7 +139,12 @@ export class Renderer {
   cycleCam(): string {
     const order = ['auto', 'plain', 'thermal', 'night'] as const;
     this.camMode = order[(order.indexOf(this.camMode) + 1) % order.length];
-    const names = { auto: 'auto (thermal or night vision after dark)', plain: 'daylight', thermal: 'thermal', night: 'night vision' };
+    const names = {
+      auto: 'auto (thermal or night vision after dark)',
+      plain: 'daylight',
+      thermal: 'thermal',
+      night: 'night vision',
+    };
     return names[this.camMode] + (this.gpu ? '' : ' (needs the graphics card)');
   }
 
@@ -271,7 +278,13 @@ export class Renderer {
     // screen space
     drawIncoming(ctx, g, v, now);
     if (v.pilot)
-      drawPilotHud(ctx, g, v, now, GPU.on ? { plain: 'daylight', thermal: 'thermal', night: 'night vision' }[this.camShown] : null);
+      drawPilotHud(
+        ctx,
+        g,
+        v,
+        now,
+        GPU.on ? { plain: 'daylight', thermal: 'thermal', night: 'night vision' }[this.camShown] : null
+      );
     else drawHover(ctx, g, v);
     this.drawScaleBar(ctx, g, v, cam);
     if (v.drag) this.drawDragBox(ctx, v, cam);
@@ -349,7 +362,7 @@ export class Renderer {
       else if (e.kind === 'flash') light(e.x, e.y, 24, 0.9 * (1 - k), 1, 0.9, 0.66);
     }
     for (const wr of g.wrecks)
-      if (wr.t < 20) light(wr.x, wr.y, 46 + Math.sin(now / 120 + wr.x) * 4, 0.7, 1, 0.5, 0.22);
+      if (wreckBurning(g, wr)) light(wr.x, wr.y, 46 + Math.sin(now / 120 + wr.x) * 4, 0.7, 1, 0.5, 0.22);
     // illumination flares: a wide cold-white circle on the ground below each, and the hot point itself
     for (const f of this.flareNow)
       if (f.bright > 0) {
@@ -362,7 +375,14 @@ export class Renderer {
         if (!s.dead && s.build >= 1 && !s.def.trench && !s.def.mine && (s.team === PL || s.civ || s.known[PL]))
           light(s.x, s.y, s.r + 22, 0.45 * night, 1, 0.8, 0.55);
       for (const u of g.units)
-        if (!u.dead && !u.def.air && !u.def.troop && !u.aboard && (u.team === PL || u.seenBy[PL]) && u.order.kind === 'move')
+        if (
+          !u.dead &&
+          !u.def.air &&
+          !u.def.troop &&
+          !u.aboard &&
+          (u.team === PL || u.seenBy[PL]) &&
+          u.order.kind === 'move'
+        )
           light(u.x + Math.cos(u.angle) * 16, u.y + Math.sin(u.angle) * 16, 30, 0.55 * night, 1, 0.95, 0.82);
       this.windows(g, (x, y) => light(x, y, 13, 0.5 * night, 1, 0.78, 0.45));
     }
@@ -434,21 +454,15 @@ export class Renderer {
         S[nS * 4 + 3] = Math.pow(1 - k, 1.5) * Math.min(1, e.r / 40) * Math.min(1.5, z);
         nS++;
       }
-    const haze = (x: number, y: number, r: number, k: number) => {
-      if (nH >= 16 || !this.seen(x, y, r)) return;
-      Hz[nH * 4] = (x - cam.x) * z;
-      Hz[nH * 4 + 1] = (y - cam.y) * z;
-      Hz[nH * 4 + 2] = r * z;
-      Hz[nH * 4 + 3] = k * Math.min(1.5, z);
-      nH++;
-    };
-    if (GFX.ultra) {
-      for (const wr of g.wrecks) if (wr.t < 20) haze(wr.x, wr.y - 10, 42, 0.7);
-      for (const e of g.effects) if (e.kind === 'boom' && e.r) haze(e.x, e.y - e.r * 0.3, e.r * 2.2, 1 - e.t / e.dur);
-      for (const s of g.structs)
-        if (!s.dead && s.build >= 1 && s.hp < s.def.hp * 0.5 && (s.team === PL || s.civ || s.known[PL]))
-          haze(s.x, s.y - s.r * 0.6, s.r * 1.6, 0.6);
-    }
+    // hot air over blasts, fires, burning wrecks and the engines of vehicles on the move (render/heat.ts)
+    if (high)
+      for (const h of heatSources(g, PL, (x, y, r) => this.seen(x, y, r))) {
+        Hz[nH * 4] = (h.x - cam.x) * z;
+        Hz[nH * 4 + 1] = (h.y - cam.y) * z;
+        Hz[nH * 4 + 2] = h.r * z;
+        Hz[nH * 4 + 3] = h.k * Math.min(1.5, z);
+        nH++;
+      }
     // ---- the drone camera
     const pu = v.pilot && !v.pilot.dead ? v.pilot : null;
     let mode = 0,
@@ -565,7 +579,8 @@ export class Renderer {
       const hq = g.hq(T);
       if (hq) put(hq.x, hq.y, T, 2.2);
     }
-    for (const d of g.depots) if (!d.isRes && (d.owner === UA || d.owner === RU)) put(d.x, d.y, d.owner, d.cut ? 0.5 : 1);
+    for (const d of g.depots)
+      if (!d.isRes && (d.owner === UA || d.owner === RU)) put(d.x, d.y, d.owner, d.cut ? 0.5 : 1);
     // faint at the normal zoom, clearer zoomed out, full in the strategy view
     const front = this.strategy ? 1 : 0.12 + 0.45 * clamp((1 - v.cam.z) / 0.6, 0, 1);
     return { terr: this.terr, nTerr: n, front };
@@ -669,7 +684,12 @@ export class Renderer {
         ay = R[o + 1],
         bx = R[o + 2],
         by = R[o + 3];
-      if (Math.max(ax, bx) < this.vx0 || Math.min(ax, bx) > this.vx1 || Math.max(ay, by) < this.vy0 || Math.min(ay, by) > this.vy1)
+      if (
+        Math.max(ax, bx) < this.vx0 ||
+        Math.min(ax, bx) > this.vx1 ||
+        Math.max(ay, by) < this.vy0 ||
+        Math.min(ay, by) > this.vy1
+      )
         continue;
       const len = Math.hypot(bx - ax, by - ay) || 1,
         nx = (-(by - ay) / len) * R[o + 4],
@@ -858,7 +878,8 @@ export class Renderer {
     const out = this.chimPts;
     out.length = 0;
     for (const vl of villages(g))
-      if (this.seen(vl.x, vl.y, vl.r) && villageQuiet(this.calm, vl, g.gameTime)) for (const p of vl.chimneys) out.push(p);
+      if (this.seen(vl.x, vl.y, vl.r) && villageQuiet(this.calm, vl, g.gameTime))
+        for (const p of vl.chimneys) out.push(p);
     return out;
   }
 
@@ -905,10 +926,11 @@ export class Renderer {
     mark('particles');
     this.fx.ingest(g.effects);
     const dt = this.fx.update(now);
-    this.fx.wrecks(g.wrecks, dt);
+    this.fx.wrecks(g.wrecks, dt, wet(g) ? WET.wreckBurn : WET.wreckBurnDry);
     this.fx.trails(g.projectiles, g.units, PL, dt);
-    this.fx.buildings(g.structs, PL, dt);
-    if (GFX.high) this.fx.chimneys(this.chimneys(g), dt, (g.weather.kind === 'snow' ? 1.6 : 1) * (SUN.elev < 0.2 ? 1.3 : 1));
+    this.fx.buildings(g.structs, PL, dt, buildingFlames(g));
+    if (GFX.high)
+      this.fx.chimneys(this.chimneys(g), dt, (g.weather.kind === 'snow' ? 1.6 : 1) * (SUN.elev < 0.2 ? 1.3 : 1));
     // on the graphics card the particles go up in one buffer (gpuInput)
     if (!GPU.on) this.fx.draw(ctx);
     // birds over the field on a fair day, crossing only a view that has been quiet for a while
@@ -1478,7 +1500,7 @@ export class Renderer {
       else if (e.kind === 'tracer') lights.push({ x: e.x, y: e.y, r: 28, a: 0.8 * (1 - e.t / e.dur) });
     }
     for (const w of g.wrecks)
-      if (w.t < 20) lights.push({ x: w.x, y: w.y, r: 46 + Math.sin(now / 120 + w.x) * 4, a: 0.7 });
+      if (wreckBurning(g, w)) lights.push({ x: w.x, y: w.y, r: 46 + Math.sin(now / 120 + w.x) * 4, a: 0.7 });
     for (const s of g.structs)
       if (!s.dead && s.build >= 1 && !s.def.trench && !s.def.mine && (s.team === PL || s.civ || s.known[PL]))
         lights.push({ x: s.x, y: s.y, r: s.r + 22, a: 0.45 });

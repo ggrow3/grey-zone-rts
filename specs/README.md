@@ -53,6 +53,8 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-47](GZ-47-life-on-quiet-ground.md) | Life on quiet ground: deer, hares, cattle, village life, birds | 9 | 0 | 8 |
 | [GZ-48](GZ-48-bigger-opening.md) | A bigger opening army: garrisons, rocket artillery, no drones | 6 | 0 | 6 |
 | [GZ-49](GZ-49-flares-and-cloud-shadows.md) | Illumination flares at night and cloud shadows | 6 | 0 | 5 |
+| [GZ-50](GZ-50-heat-haze-lit-smoke-all-troops.md) | Heat haze, smoke lit from below, and an "All troops" button | 5 | 0 | 5 |
+| [GZ-51](GZ-51-rain-drones-and-wet-fires.md) | Rain hits drones by how they are built; rain and snow put fires out | 6 | 0 | 6 |
 
 ## How a requirement is written
 

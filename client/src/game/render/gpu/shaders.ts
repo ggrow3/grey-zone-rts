@@ -255,6 +255,7 @@ out float v_a;
 flat out int v_k;
 out float v_f;
 flat out float v_s;
+flat out float v_r;  // the puff's radius on screen, as a share of the screen's height
 void main() {
   int k = int(a_k.x + 0.5);
   v_s = fract(a_p.x * 0.131 + a_p.y * 0.0713) * 50.0;
@@ -272,6 +273,7 @@ void main() {
   }
   vec2 sp = (wp - u_cam.xy) * u_cam.z;
   v_q = q;
+  v_r = a_p.z * u_cam.z / u_view.y;
   v_a = a_p.w;
   v_k = k;
   v_f = a_k.w;
@@ -288,6 +290,7 @@ in float v_a;
 flat in int v_k;
 in float v_f;
 flat in float v_s;
+flat in float v_r;
 out vec4 o;
 uniform sampler2D u_light;  // the light buffer: smoke glows from the fire under it
 uniform vec2 u_lightSize;
@@ -304,6 +307,13 @@ void main() {
     float al = (v_k == 0 ? 0.78 : v_k == 1 ? 0.6 : 0.5) * f;
     vec3 L = texture(u_light, gl_FragCoord.xy / u_lightSize).rgb;
     col += L * (0.35 + 0.5 * u_night) * (v_k == 0 ? 1.4 : 0.8);
+    // lit from below: the fire under a column warms the underside of each puff, orange where it is hot. The light
+    // is read a little below the puff (the ground it rises from) and only the fire's warmth counts, so headlights
+    // and flares do not do it.
+    vec3 B = texture(u_light, gl_FragCoord.xy / u_lightSize - vec2(0.0, v_r * 0.9)).rgb;
+    float warm = clamp(B.r - B.b, 0.0, 1.5);
+    float under = smoothstep(-0.5, 0.85, v_q.y) * (1.0 - 0.4 * f);
+    col += vec3(1.0, 0.5, 0.18) * warm * under * (0.55 + 0.9 * u_night) * (v_k == 0 ? 1.3 : 0.9);
     c = vec4(col * al, al) * v_a;
   } else if (v_k == 4 || v_k == 5) {
     if (max(abs(v_q.x), abs(v_q.y)) > 1.0) discard;
@@ -411,7 +421,7 @@ uniform float u_ultra;
 uniform float u_fogOn;
 uniform vec4 u_shock[16];    // screen x, y, radius (px), strength
 uniform int u_nShock;
-uniform vec4 u_haze[16];     // screen x, y, radius (px), strength
+uniform vec4 u_haze[24];     // screen x, y, radius (px), strength
 uniform int u_nHaze;
 uniform float u_shake;
 uniform int u_mode;          // 0 plain, 1 thermal, 2 night vision
@@ -471,14 +481,19 @@ void main() {
     float ring = exp(-pow((d - s.z) / w, 2.0));
     off += (d > 0.001 ? dv / d : vec2(0.0)) * ring * s.w * 7.0;
   }
-  // hot air shimmers over fires
-  for (int i = 0; i < 16; i++) {
+  // hot air shimmers over fires and engines: a plume that rises from the source, waving as it climbs
+  for (int i = 0; i < 24; i++) {
     if (i >= u_nHaze) break;
     vec4 h = u_haze[i];
-    float d = length(sp - h.xy);
+    vec2 dv = sp - h.xy;
+    // taller than wide, and reaching higher above the source than below it
+    vec2 e = vec2(dv.x, dv.y < 0.0 ? dv.y * 0.55 : dv.y * 1.6);
+    float d = length(e);
     if (d > h.z) continue;
-    float k = (1.0 - d / h.z) * h.w;
-    off += vec2(sin(sp.y * 0.32 + u_time * 11.0 + h.x), cos(sp.x * 0.27 + u_time * 9.0 + h.y)) * 1.3 * k;
+    float k = (1.0 - d / h.z);
+    k = k * k * h.w;
+    float rise = sp.y * 0.3 + u_time * 10.0 + h.x * 0.7;
+    off += vec2(sin(rise) + 0.5 * sin(rise * 2.3 + sp.x * 0.11), 0.6 * cos(sp.x * 0.27 + u_time * 8.0 + h.y)) * 2.2 * k;
   }
   // a weak link tears the picture: whole lines slide sideways
   if (u_static > 0.0) {

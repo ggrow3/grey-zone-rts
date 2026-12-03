@@ -9,6 +9,7 @@ import { MOVE } from './orders';
 import { planRoute, stepMove } from './movement';
 import { killUnit } from './combat';
 import { remember } from './entity';
+import { wet, WET } from './wet';
 
 /** artillery shells: slow refill beside the depot or headquarters, trucks for guns in the field */
 export function updateAmmo(g: Game, dt: number) {
@@ -64,7 +65,8 @@ export function spawnAmmoTruck(g: Game, team: number, gun: Unit) {
 
 export function updateDepots(g: Game, dt: number) {
   for (const d of g.depots.concat(g.resources)) {
-    if (d.burnT > 0) d.burnT -= dt;
+    // rain and snow put the fire out fast
+    if (d.burnT > 0) d.burnT -= dt * (wet(g) ? WET.douse : 1);
     let a = 0,
       b = 0;
     const first: (Unit | null)[] = [null, null];

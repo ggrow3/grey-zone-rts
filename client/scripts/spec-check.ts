@@ -59,6 +59,10 @@ import { Moments } from '../src/game/cinema/moments';
 import { CARDS, DRAFT, cardsFor } from '../src/game/data';
 import { scoreCard, lockedNotice } from '../src/game/sim/front';
 import { Calm } from '../src/game/render/calm';
+import { heatSources, HEAT } from '../src/game/render/heat';
+import { PART_FS } from '../src/game/render/gpu/shaders';
+import { fieldTroops } from '../src/game/troops';
+import { RAIN_AIR, rainOn, WET, wreckBurning, buildingFlames } from '../src/game/sim/wet';
 import { Life, LIFE, villages, villageQuiet, windowLit, birdsMayCross } from '../src/game/render/life';
 import type { Herd } from '../src/game/render/life';
 import { Flares, FLARE, flareNow, cloudCover } from '../src/game/render/sky';
@@ -4440,32 +4444,55 @@ check('GZ-42-R2', 'with no WebGL2 the page draws on the 2D canvas alone', () => 
   }
 });
 
-check('GZ-42-R3', 'the sun rises in the east, stands south at noon and sets in the west; shadows are long low and short high', () => {
-  const at = (p: number): Sun => ({ ...sunAt(p, { ...sunAt(0) }) });
-  const dawn = at(NIGHT_FROM * 0.05),
-    noon = at(NIGHT_FROM * 0.5),
-    dusk = at(NIGHT_FROM * 0.95),
-    night = at(NIGHT_FROM + 60);
-  // shadows fall away from the sun: west (dx < 0) in the morning, north (dy < 0) at noon, east in the evening
-  expect(dawn.dx < -0.5 && dusk.dx > 0.5, 'dawn shadow ' + dawn.dx.toFixed(2) + ', dusk ' + dusk.dx.toFixed(2));
-  expect(noon.dy < -0.9 && Math.abs(noon.dx) < 0.05, 'noon shadow ' + noon.dx.toFixed(2) + ', ' + noon.dy.toFixed(2));
-  expect(dawn.len > noon.len * 2 && dusk.len > noon.len * 2, 'lengths ' + [dawn.len, noon.len, dusk.len].map(x => x.toFixed(2)));
-  // warm gold low in the sky, white at noon, a cool moon at night
-  expect(dawn.b < 0.7 && noon.b > 0.9 && noon.g > 0.95, 'colours dawn ' + dawn.b.toFixed(2) + ', noon ' + noon.b.toFixed(2));
-  expect(night.night > 0.95 && night.b > night.r && noon.night === 0, 'night ' + night.night + ', noon ' + noon.night);
-  // the whole cycle repeats
-  const again = at(NIGHT_FROM * 0.5 + DAY_CYCLE);
-  expect(near(again.dx, noon.dx, 1e-9) && near(again.len, noon.len, 1e-9), 'the next day differs');
-  return 'shadow length ' + dawn.len.toFixed(2) + ' at dawn, ' + noon.len.toFixed(2) + ' at noon';
-});
+check(
+  'GZ-42-R3',
+  'the sun rises in the east, stands south at noon and sets in the west; shadows are long low and short high',
+  () => {
+    const at = (p: number): Sun => ({ ...sunAt(p, { ...sunAt(0) }) });
+    const dawn = at(NIGHT_FROM * 0.05),
+      noon = at(NIGHT_FROM * 0.5),
+      dusk = at(NIGHT_FROM * 0.95),
+      night = at(NIGHT_FROM + 60);
+    // shadows fall away from the sun: west (dx < 0) in the morning, north (dy < 0) at noon, east in the evening
+    expect(dawn.dx < -0.5 && dusk.dx > 0.5, 'dawn shadow ' + dawn.dx.toFixed(2) + ', dusk ' + dusk.dx.toFixed(2));
+    expect(noon.dy < -0.9 && Math.abs(noon.dx) < 0.05, 'noon shadow ' + noon.dx.toFixed(2) + ', ' + noon.dy.toFixed(2));
+    expect(
+      dawn.len > noon.len * 2 && dusk.len > noon.len * 2,
+      'lengths ' + [dawn.len, noon.len, dusk.len].map(x => x.toFixed(2))
+    );
+    // warm gold low in the sky, white at noon, a cool moon at night
+    expect(
+      dawn.b < 0.7 && noon.b > 0.9 && noon.g > 0.95,
+      'colours dawn ' + dawn.b.toFixed(2) + ', noon ' + noon.b.toFixed(2)
+    );
+    expect(
+      night.night > 0.95 && night.b > night.r && noon.night === 0,
+      'night ' + night.night + ', noon ' + noon.night
+    );
+    // the whole cycle repeats
+    const again = at(NIGHT_FROM * 0.5 + DAY_CYCLE);
+    expect(near(again.dx, noon.dx, 1e-9) && near(again.len, noon.len, 1e-9), 'the next day differs');
+    return 'shadow length ' + dawn.len.toFixed(2) + ' at dawn, ' + noon.len.toFixed(2) + ' at noon';
+  }
+);
 
-check('GZ-42-R7', 'the drone camera: thermal or night vision after dark by the thermal upgrade, daylight by day', () => {
-  expect(pickCamera('auto', true, false) === 'plain' && pickCamera('auto', false, false) === 'plain', 'auto by day');
-  expect(pickCamera('auto', true, true) === 'thermal', 'auto at night with thermal');
-  expect(pickCamera('auto', false, true) === 'night', 'auto at night without thermal');
-  expect(pickCamera('thermal', false, true) === 'night' && pickCamera('thermal', false, false) === 'plain', 'thermal without the upgrade');
-  expect(pickCamera('night', false, false) === 'night' && pickCamera('plain', true, true) === 'plain', 'a chosen look');
-});
+check(
+  'GZ-42-R7',
+  'the drone camera: thermal or night vision after dark by the thermal upgrade, daylight by day',
+  () => {
+    expect(pickCamera('auto', true, false) === 'plain' && pickCamera('auto', false, false) === 'plain', 'auto by day');
+    expect(pickCamera('auto', true, true) === 'thermal', 'auto at night with thermal');
+    expect(pickCamera('auto', false, true) === 'night', 'auto at night without thermal');
+    expect(
+      pickCamera('thermal', false, true) === 'night' && pickCamera('thermal', false, false) === 'plain',
+      'thermal without the upgrade'
+    );
+    expect(
+      pickCamera('night', false, false) === 'night' && pickCamera('plain', true, true) === 'plain',
+      'a chosen look'
+    );
+  }
+);
 
 check('GZ-42-R8', "the drone's video breaks up near an enemy jammer and at the edge of the operator's reach", () => {
   const g = quiet();
@@ -4491,41 +4518,54 @@ check('GZ-42-R8', "the drone's video breaks up near an enemy jammer and at the e
   return 'edge ' + edge.toFixed(2) + ', jammer ' + jammed.toFixed(2);
 });
 
-check('GZ-42-R9', 'particles stay under the cap, the graphics card gets more sparks, and pack writes them for it', () => {
-  const few = new Particles(),
-    many = new Particles();
-  few.cap = many.cap = 100000;
-  many.more = 3;
-  for (let i = 0; i < 20; i++) {
-    few.boom(1000 + i, 1000, 30);
-    many.boom(1000 + i, 1000, 30);
+check(
+  'GZ-42-R9',
+  'particles stay under the cap, the graphics card gets more sparks, and pack writes them for it',
+  () => {
+    const few = new Particles(),
+      many = new Particles();
+    few.cap = many.cap = 100000;
+    many.more = 3;
+    for (let i = 0; i < 20; i++) {
+      few.boom(1000 + i, 1000, 30);
+      many.boom(1000 + i, 1000, 30);
+    }
+    expect(many.size > few.size * 1.5, 'sparks ' + few.size + ' and ' + many.size);
+    const capped = new Particles();
+    capped.cap = 200;
+    for (let i = 0; i < 100; i++) capped.boom(1000, 1000 + i, 40);
+    expect(capped.size <= 200, capped.size + ' particles over a cap of 200');
+    const buf = new Float32Array(many.size * PART_STRIDE);
+    many.update(16);
+    const a = many.pack(buf, 0, false, 0, 0, 5000, 5000),
+      b = many.pack(buf, a, true, 0, 0, 5000, 5000);
+    expect(a > 0 && b > 0 && a + b <= many.size, 'packed ' + a + ' laid over and ' + b + ' glowing of ' + many.size);
+    expect(buf[0] > 900 && buf[3] >= 0 && buf[3] <= 1, 'first particle ' + Array.from(buf.slice(0, 8)).join(','));
+    const none = many.pack(buf, 0, false, -900, -900, -800, -800);
+    expect(none === 0, none + ' particles packed outside the view');
+    return few.size + ' particles on the 2D canvas, ' + many.size + ' on the graphics card';
   }
-  expect(many.size > few.size * 1.5, 'sparks ' + few.size + ' and ' + many.size);
-  const capped = new Particles();
-  capped.cap = 200;
-  for (let i = 0; i < 100; i++) capped.boom(1000, 1000 + i, 40);
-  expect(capped.size <= 200, capped.size + ' particles over a cap of 200');
-  const buf = new Float32Array(many.size * PART_STRIDE);
-  many.update(16);
-  const a = many.pack(buf, 0, false, 0, 0, 5000, 5000),
-    b = many.pack(buf, a, true, 0, 0, 5000, 5000);
-  expect(a > 0 && b > 0 && a + b <= many.size, 'packed ' + a + ' laid over and ' + b + ' glowing of ' + many.size);
-  expect(buf[0] > 900 && buf[3] >= 0 && buf[3] <= 1, 'first particle ' + Array.from(buf.slice(0, 8)).join(','));
-  const none = many.pack(buf, 0, false, -900, -900, -800, -800);
-  expect(none === 0, none + ' particles packed outside the view');
-  return few.size + ' particles on the 2D canvas, ' + many.size + ' on the graphics card';
-});
+);
 
-check('GZ-42-R11', 'the drawing code, the graphics card folder included, uses no Math.random and not the game dice', () => {
-  const root = join(dirname(fileURLToPath(import.meta.url)), '../src/game/render');
-  const walk = (d: string): string[] =>
-    readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]));
-  const files = walk(root);
-  expect(files.some(f => /gpu[\\/]frame\.ts$/.test(f)), 'render/gpu/ was not walked');
-  const bad = files.filter(f => /Math\.random\(|\bg\.rng\b/.test(readFileSync(f, 'utf8')));
-  expect(!bad.length, 'random in ' + bad.join(', '));
-  return files.length + ' files';
-});
+check(
+  'GZ-42-R11',
+  'the drawing code, the graphics card folder included, uses no Math.random and not the game dice',
+  () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '../src/game/render');
+    const walk = (d: string): string[] =>
+      readdirSync(d, { withFileTypes: true }).flatMap(e =>
+        e.isDirectory() ? walk(join(d, e.name)) : [join(d, e.name)]
+      );
+    const files = walk(root);
+    expect(
+      files.some(f => /gpu[\\/]frame\.ts$/.test(f)),
+      'render/gpu/ was not walked'
+    );
+    const bad = files.filter(f => /Math\.random\(|\bg\.rng\b/.test(readFileSync(f, 'utf8')));
+    expect(!bad.length, 'random in ' + bad.join(', '));
+    return files.length + ' files';
+  }
+);
 
 // ================================================================== GZ-45: cutscenes, god rays and lightning
 console.log('GZ-45 cutscenes, god rays and lightning');
@@ -4536,56 +4576,79 @@ function cineView() {
 }
 const camCentre = (v: View) => ({ x: v.cam.x + v.vw / (2 * v.cam.z), y: v.cam.y + v.vh / (2 * v.cam.z), z: v.cam.z });
 
-check('GZ-45-R1', 'the opening starts above the clouds and the director brings the camera down to the first briefing point', () => {
-  const first = { x: 2400, y: 1800 };
-  const shots = descent(first, 'Kharkiv', 'Ukraine · briefing');
-  expect(shots[0].how === 'cut' && shots[0].fromZ === 0.25 && shots[0].clouds?.[0] === 1, 'the first shot is not above the clouds');
-  expect(shots[shots.length - 1].clouds?.[1] === 0, 'the clouds do not clear by the end of the descent');
-  const v = cineView(),
-    d = new Director(v, () => {});
-  d.play(shots);
-  d.step(0);
-  expect(near(v.cam.z, 0.25, 1e-6), 'the descent starts at zoom ' + v.cam.z.toFixed(2));
-  for (let t = 0; t < 7; t += 1 / 60) d.step(1 / 60);
-  const c = camCentre(v);
-  expect(near(c.x, first.x, 1) && near(c.y, first.y, 1) && near(c.z, 0.95, 0.01), 'the descent ends at ' + JSON.stringify(c));
-  // the briefing's last word: settle on the headquarters at zoom 1, then nothing shows
-  const home = { x: 3000, y: 2500 };
-  d.play([settle(home)]);
-  for (let t = 0; t < 4; t += 1 / 60) d.step(1 / 60);
-  const h = camCentre(v);
-  expect(near(h.x, home.x, 1) && near(h.y, home.y, 1) && near(h.z, 1, 1e-6), 'the settle ends at ' + JSON.stringify(h));
-  expect(d.idle && !d.busy && CINEMA.bars < 0.02 && CINEMA.timeScale > 0.99, 'the look stays on after the settle');
-  return 'zoom 0.25 to ' + c.z.toFixed(2) + ' over the descent, then 1 on the headquarters';
-});
+check(
+  'GZ-45-R1',
+  'the opening starts above the clouds and the director brings the camera down to the first briefing point',
+  () => {
+    const first = { x: 2400, y: 1800 };
+    const shots = descent(first, 'Kharkiv', 'Ukraine · briefing');
+    expect(
+      shots[0].how === 'cut' && shots[0].fromZ === 0.25 && shots[0].clouds?.[0] === 1,
+      'the first shot is not above the clouds'
+    );
+    expect(shots[shots.length - 1].clouds?.[1] === 0, 'the clouds do not clear by the end of the descent');
+    const v = cineView(),
+      d = new Director(v, () => {});
+    d.play(shots);
+    d.step(0);
+    expect(near(v.cam.z, 0.25, 1e-6), 'the descent starts at zoom ' + v.cam.z.toFixed(2));
+    for (let t = 0; t < 7; t += 1 / 60) d.step(1 / 60);
+    const c = camCentre(v);
+    expect(
+      near(c.x, first.x, 1) && near(c.y, first.y, 1) && near(c.z, 0.95, 0.01),
+      'the descent ends at ' + JSON.stringify(c)
+    );
+    // the briefing's last word: settle on the headquarters at zoom 1, then nothing shows
+    const home = { x: 3000, y: 2500 };
+    d.play([settle(home)]);
+    for (let t = 0; t < 4; t += 1 / 60) d.step(1 / 60);
+    const h = camCentre(v);
+    expect(
+      near(h.x, home.x, 1) && near(h.y, home.y, 1) && near(h.z, 1, 1e-6),
+      'the settle ends at ' + JSON.stringify(h)
+    );
+    expect(d.idle && !d.busy && CINEMA.bars < 0.02 && CINEMA.timeScale > 0.99, 'the look stays on after the settle');
+    return 'zoom 0.25 to ' + c.z.toFixed(2) + ' over the descent, then 1 on the headquarters';
+  }
+);
 
-check('GZ-45-R2, GZ-45-R3', 'moments: the first town once, an enemy jet only once seen, the headquarters badly hit', () => {
-  const g = quiet();
-  const m = new Moments();
-  expect(m.scan(g, UA) === null, 'the first look played a moment');
-  const towns = g.depots.filter(d => !d.isRes);
-  const a = towns.find(d => d.owner !== UA)!,
-    b = towns.find(d => d !== a && d.owner !== UA)!;
-  a.owner = UA;
-  const first = m.scan(g, UA);
-  expect(first?.key === 'town' && first.shots.some(s => s.caption === a.name + ' taken'), 'the first town: ' + JSON.stringify(first?.key));
-  b.owner = UA;
-  expect(m.scan(g, UA) === null, 'a second town played a moment too');
-  // an enemy F-16 that nobody has seen plays nothing; once seen, it does
-  const jet = g.spawn('f16', RU, 3000, 3000);
-  jet.seenBy[UA] = false;
-  expect(m.scan(g, UA)?.key !== 'f16', 'an unseen enemy jet played a moment');
-  jet.seenBy[UA] = true;
-  const seen = m.scan(g, UA);
-  expect(seen?.key === 'f16' && seen.shots[0].caption === 'Enemy F-16 sighted', 'the seen jet: ' + JSON.stringify(seen?.key));
-  jet.dead = true;
-  const hq = g.hq(UA)!;
-  hq.hp = hq.def.hp * 0.55;
-  const hit = m.scan(g, UA);
-  expect(hit?.key === 'hq' && hit.shots[0].grade === 2, 'the headquarters: ' + JSON.stringify(hit?.key));
-  expect(m.scan(g, UA) === null, 'the headquarters played twice');
-  return 'town, F-16 and headquarters moments, each once';
-});
+check(
+  'GZ-45-R2, GZ-45-R3',
+  'moments: the first town once, an enemy jet only once seen, the headquarters badly hit',
+  () => {
+    const g = quiet();
+    const m = new Moments();
+    expect(m.scan(g, UA) === null, 'the first look played a moment');
+    const towns = g.depots.filter(d => !d.isRes);
+    const a = towns.find(d => d.owner !== UA)!,
+      b = towns.find(d => d !== a && d.owner !== UA)!;
+    a.owner = UA;
+    const first = m.scan(g, UA);
+    expect(
+      first?.key === 'town' && first.shots.some(s => s.caption === a.name + ' taken'),
+      'the first town: ' + JSON.stringify(first?.key)
+    );
+    b.owner = UA;
+    expect(m.scan(g, UA) === null, 'a second town played a moment too');
+    // an enemy F-16 that nobody has seen plays nothing; once seen, it does
+    const jet = g.spawn('f16', RU, 3000, 3000);
+    jet.seenBy[UA] = false;
+    expect(m.scan(g, UA)?.key !== 'f16', 'an unseen enemy jet played a moment');
+    jet.seenBy[UA] = true;
+    const seen = m.scan(g, UA);
+    expect(
+      seen?.key === 'f16' && seen.shots[0].caption === 'Enemy F-16 sighted',
+      'the seen jet: ' + JSON.stringify(seen?.key)
+    );
+    jet.dead = true;
+    const hq = g.hq(UA)!;
+    hq.hp = hq.def.hp * 0.55;
+    const hit = m.scan(g, UA);
+    expect(hit?.key === 'hq' && hit.shots[0].grade === 2, 'the headquarters: ' + JSON.stringify(hit?.key));
+    expect(m.scan(g, UA) === null, 'the headquarters played twice');
+    return 'town, F-16 and headquarters moments, each once';
+  }
+);
 
 check('GZ-45-R4, GZ-45-R10', 'slow motion runs fewer steps, each unchanged: the same state step for step', () => {
   const opts: Partial<GameOptions> = { bots: [true, true], passive: false, noGerans: false, seed: 7 };
@@ -4619,12 +4682,18 @@ check('GZ-45-R5', 'after a moment the camera eases back to where the player had 
     onEnd: () => (ended = true),
   });
   for (let t = 0; t < 1; t += 1 / 60) d.step(1 / 60);
-  expect(CINEMA.timeScale < 0.5 && CINEMA.bars > 0.8, 'the moment is not slowed or framed: ' + CINEMA.timeScale.toFixed(2));
+  expect(
+    CINEMA.timeScale < 0.5 && CINEMA.bars > 0.8,
+    'the moment is not slowed or framed: ' + CINEMA.timeScale.toFixed(2)
+  );
   d.stop();
   expect(ended, 'stopping did not end the moment');
   for (let t = 0; t < 3; t += 1 / 60) d.step(1 / 60);
   const after = camCentre(v);
-  expect(near(after.x, before.x, 1) && near(after.y, before.y, 1) && near(after.z, 1, 0.01), 'the camera ended at ' + JSON.stringify(after));
+  expect(
+    near(after.x, before.x, 1) && near(after.y, before.y, 1) && near(after.z, 1, 0.01),
+    'the camera ended at ' + JSON.stringify(after)
+  );
   expect(d.idle && CINEMA.timeScale > 0.99 && CINEMA.focus < 0.02, 'the look is still on');
 });
 
@@ -4665,10 +4734,16 @@ check('GZ-43-R1', 'the Front start is lean: no artillery depot, no air defence, 
   for (const T of [UA, RU]) {
     const has = (type: string) => g.structs.filter(s => s.team === T && s.type === type && !s.dead).length;
     expect(!has('artyDepot'), 'an artillery depot at the start');
-    expect(has('hq') === 1 && has('barracks') === 1 && has('droneWorks') === 1 && has('armorPlant') === 1, 'a factory is missing');
+    expect(
+      has('hq') === 1 && has('barracks') === 1 && has('droneWorks') === 1 && has('armorPlant') === 1,
+      'a factory is missing'
+    );
     expect(has('radar') === 2, has('radar') + ' radars');
     expect(!g.units.some(u => u.team === T && (u.type === 'aa' || u.kit === 'aa')), 'air defence at the start');
-    expect(g.units.some(u => u.team === T && u.type === 'ifv'), 'no IFV');
+    expect(
+      g.units.some(u => u.team === T && u.type === 'ifv'),
+      'no IFV'
+    );
   }
   return g.units.filter(u => u.team === UA && u.def.troop).length + ' Ukrainian squads';
 });
@@ -4692,29 +4767,40 @@ check('GZ-43-R2', 'a locked unit, building or strike is refused and the notice n
   expect(barracks.queue.includes('infantry'), 'a rifle squad was refused');
 });
 
-check('GZ-43-R3, GZ-43-R4', 'the first draft offers three different cards; a pick unlocks its things, Guns brings a depot', () => {
-  const g = frontGame();
-  g.tick(DT);
-  const f = g.front!;
-  for (const T of [UA, RU]) {
-    const o = f.offer[T];
-    expect(o.length === 3 && new Set(o).size === 3, 'offer ' + o.join(','));
-    expect(o.every(k => CARDS[k].side === undefined || CARDS[k].side === T), 'a card of the other side was offered');
+check(
+  'GZ-43-R3, GZ-43-R4',
+  'the first draft offers three different cards; a pick unlocks its things, Guns brings a depot',
+  () => {
+    const g = frontGame();
+    g.tick(DT);
+    const f = g.front!;
+    for (const T of [UA, RU]) {
+      const o = f.offer[T];
+      expect(o.length === 3 && new Set(o).size === 3, 'offer ' + o.join(','));
+      expect(
+        o.every(k => CARDS[k].side === undefined || CARDS[k].side === T),
+        'a card of the other side was offered'
+      );
+    }
+    const pick = f.offer[UA][0];
+    g.apply(UA, { kind: 'draft', card: pick });
+    expect(f.cards[UA][0] === pick && !f.offer[UA].length, 'the pick did not take');
+    for (const u of CARDS[pick].units)
+      if (UNITS[u].side === undefined || UNITS[u].side === UA) expect(g.allowed(UA, 'unit:' + u), u + ' still locked');
+    // a card not on offer cannot be taken
+    const other = Object.keys(CARDS).find(k => !f.cards[UA].includes(k) && (CARDS[k].side ?? UA) === UA)!;
+    g.apply(UA, { kind: 'draft', card: other });
+    expect(!f.cards[UA].includes(other), 'a card off the offer was drafted');
+    f.offer[RU] = ['guns'];
+    g.apply(RU, { kind: 'draft', card: 'guns' });
+    expect(
+      g.structs.some(s => s.team === RU && s.type === 'artyDepot' && !s.dead && s.build >= 1),
+      'Guns brought no depot'
+    );
+    expect(g.allowed(RU, 'unit:howitzer') && g.allowed(RU, 'upg:smoke'), 'Guns unlocked no howitzer');
+    return 'offered ' + f.offer[RU].length + ' left; Ukraine took ' + CARDS[pick].name;
   }
-  const pick = f.offer[UA][0];
-  g.apply(UA, { kind: 'draft', card: pick });
-  expect(f.cards[UA][0] === pick && !f.offer[UA].length, 'the pick did not take');
-  for (const u of CARDS[pick].units) if (UNITS[u].side === undefined || UNITS[u].side === UA) expect(g.allowed(UA, 'unit:' + u), u + ' still locked');
-  // a card not on offer cannot be taken
-  const other = Object.keys(CARDS).find(k => !f.cards[UA].includes(k) && (CARDS[k].side ?? UA) === UA)!;
-  g.apply(UA, { kind: 'draft', card: other });
-  expect(!f.cards[UA].includes(other), 'a card off the offer was drafted');
-  f.offer[RU] = ['guns'];
-  g.apply(RU, { kind: 'draft', card: 'guns' });
-  expect(g.structs.some(s => s.team === RU && s.type === 'artyDepot' && !s.dead && s.build >= 1), 'Guns brought no depot');
-  expect(g.allowed(RU, 'unit:howitzer') && g.allowed(RU, 'upg:smoke'), 'Guns unlocked no howitzer');
-  return 'offered ' + f.offer[RU].length + ' left; Ukraine took ' + CARDS[pick].name;
-});
+);
 
 check('GZ-43-R5', 'a side that never picks gets the best card after 30 seconds', () => {
   const g = frontGame();
@@ -4725,27 +4811,34 @@ check('GZ-43-R5', 'a side that never picks gets the best card after 30 seconds',
   return 'picked ' + g.front!.cards.map(c => CARDS[c[0]].name).join(' and ');
 });
 
-check('GZ-43-R6, GZ-43-R7', 'drafts at 0:00, 4:00, 9:00 and 15:00; a new town pulls the next one forward, two minutes after the last', () => {
-  expect(JSON.stringify(DRAFT.at) === '[0,240,540,900]', 'schedule ' + DRAFT.at);
-  const g = frontGame();
-  g.tick(DT);
-  const f = g.front!;
-  g.apply(UA, { kind: 'draft', card: f.offer[UA][0] });
-  expect(f.nextAt[UA] === 240, 'next draft at ' + f.nextAt[UA]);
-  run(g, 40);
-  const town = g.depots.find(d => !d.isRes && d.owner < 0)!;
-  town.owner = UA;
-  g.tick(DT);
-  expect(near(f.nextAt[UA], f.lastAt[UA] + 120, 0.01), 'after a new town the next draft is at ' + f.nextAt[UA].toFixed(1));
-  // taking it again after losing it pulls nothing
-  town.owner = RU;
-  g.tick(DT);
-  town.owner = UA;
-  const before = f.nextAt[UA];
-  g.tick(DT);
-  expect(f.nextAt[UA] === before, 'a retaken town pulled the draft again');
-  return 'pulled from 240 to ' + f.nextAt[UA].toFixed(0);
-});
+check(
+  'GZ-43-R6, GZ-43-R7',
+  'drafts at 0:00, 4:00, 9:00 and 15:00; a new town pulls the next one forward, two minutes after the last',
+  () => {
+    expect(JSON.stringify(DRAFT.at) === '[0,240,540,900]', 'schedule ' + DRAFT.at);
+    const g = frontGame();
+    g.tick(DT);
+    const f = g.front!;
+    g.apply(UA, { kind: 'draft', card: f.offer[UA][0] });
+    expect(f.nextAt[UA] === 240, 'next draft at ' + f.nextAt[UA]);
+    run(g, 40);
+    const town = g.depots.find(d => !d.isRes && d.owner < 0)!;
+    town.owner = UA;
+    g.tick(DT);
+    expect(
+      near(f.nextAt[UA], f.lastAt[UA] + 120, 0.01),
+      'after a new town the next draft is at ' + f.nextAt[UA].toFixed(1)
+    );
+    // taking it again after losing it pulls nothing
+    town.owner = RU;
+    g.tick(DT);
+    town.owner = UA;
+    const before = f.nextAt[UA];
+    g.tick(DT);
+    expect(f.nextAt[UA] === before, 'a retaken town pulled the draft again');
+    return 'pulled from 240 to ' + f.nextAt[UA].toFixed(0);
+  }
+);
 
 check('GZ-43-R8', 'a unit only a card gives, once seen, reveals the card to the enemy', () => {
   const g = frontGame();
@@ -4758,7 +4851,10 @@ check('GZ-43-R8', 'a unit only a card gives, once seen, reveals the card to the 
   run(g, 1.5);
   expect(tank.seenBy[UA], 'the tank was not seen');
   expect(f.revealed[RU].includes('armour'), 'Armour fist was not revealed');
-  expect(g.notices.some(n => n.team === UA && n.text.includes('Armour fist')), 'Ukraine was not told');
+  expect(
+    g.notices.some(n => n.team === UA && n.text.includes('Armour fist')),
+    'Ukraine was not told'
+  );
 });
 
 check('GZ-43-R9', 'computer sides draft within two seconds, by what beats the cards they know', () => {
@@ -4778,7 +4874,10 @@ check('GZ-43-R10', 'the cards form a counter web', () => {
   for (const k of keys) {
     const c = CARDS[k];
     const beatenBy = keys.filter(o => CARDS[o].beats.includes(k));
-    expect(c.beats.length >= 2 && beatenBy.length >= 2, k + ' beats ' + c.beats.length + ', beaten by ' + beatenBy.length);
+    expect(
+      c.beats.length >= 2 && beatenBy.length >= 2,
+      k + ' beats ' + c.beats.length + ', beaten by ' + beatenBy.length
+    );
     for (const b of c.beats) {
       expect(!!CARDS[b], k + ' beats an unknown card ' + b);
       expect(!CARDS[b].beats.includes(k), k + ' and ' + b + ' beat each other');
@@ -4796,7 +4895,10 @@ check('GZ-43-R11', 'a classic game has no Front state and allows everything', ()
   expect(g.front === null, 'a classic game has Front state');
   for (const k of ['unit:tank', 'struct:artyDepot', 'upg:cages', 'act:kab', 'act:wave'])
     expect(g.allowed(UA, k) && g.allowed(RU, k), k + ' refused in a classic game');
-  expect(g.structs.some(s => s.type === 'artyDepot'), 'the classic start lost its depot');
+  expect(
+    g.structs.some(s => s.type === 'artyDepot'),
+    'the classic start lost its depot'
+  );
 });
 
 // ================================================================== GZ-44: the Front mode's supply chain
@@ -4860,8 +4962,14 @@ check('GZ-44-R6', 'both sides are told when a town is cut off', () => {
   const g = frontGame();
   g.tick(DT);
   hold(g, ['Shebekino']);
-  expect(g.notices.some(n => n.team === UA && n.text.includes('Shebekino is cut off')), 'Ukraine was not told');
-  expect(g.notices.some(n => n.team === RU && n.text.includes('Shebekino is cut off')), 'Russia was not told');
+  expect(
+    g.notices.some(n => n.team === UA && n.text.includes('Shebekino is cut off')),
+    'Ukraine was not told'
+  );
+  expect(
+    g.notices.some(n => n.team === RU && n.text.includes('Shebekino is cut off')),
+    'Russia was not told'
+  );
 });
 
 check('GZ-44-R10', 'the computer counts a town whose capture would cut enemy towns off', () => {
@@ -4909,7 +5017,10 @@ check('GZ-47-R1', 'a flock crosses only a view nobody has fought in for 45 secon
   expect(!birdsMayCross(calm, 1000, 1000, 2000, 1600, 124), 'a flock crossed 44 s after a blast in view');
   expect(birdsMayCross(calm, 1000, 1000, 2000, 1600, 126), 'no flock 46 s after the blast');
   calm.stamp(2250, 1300, 200);
-  expect(!birdsMayCross(calm, 1000, 1000, 2000, 1600, 210), 'a blast just outside the view did not keep the flock away');
+  expect(
+    !birdsMayCross(calm, 1000, 1000, 2000, 1600, 210),
+    'a blast just outside the view did not keep the flock away'
+  );
 });
 
 check('GZ-47-R2', 'deer graze at the edges of quiet woods, and not where there was fighting a minute ago', () => {
@@ -4922,9 +5033,15 @@ check('GZ-47-R2', 'deer graze at the edges of quiet woods, and not where there w
     expect(h.n >= 2 && h.n <= 4, 'a herd of ' + h.n);
     expect(
       !g.units.some(
-        u => !u.dead && !u.def.air && !u.def.civ && !u.aboard && u.team >= 0 && Math.hypot(u.x - h.x, u.y - h.y) < LIFE.deer.troopR,
+        u =>
+          !u.dead &&
+          !u.def.air &&
+          !u.def.civ &&
+          !u.aboard &&
+          u.team >= 0 &&
+          Math.hypot(u.x - h.x, u.y - h.y) < LIFE.deer.troopR
       ),
-      'a herd beside troops',
+      'a herd beside troops'
     );
   }
   // the same wood with a blast at the start: thirty seconds on, no deer come
@@ -5008,36 +5125,43 @@ check('GZ-47-R5', 'cattle graze by the farms, trot off from troops, and stay awa
   return herdsOf(life, 'cattle').length + ' herds';
 });
 
-check('GZ-47-R6', 'villages smoke and light their windows only when nobody has fought near them for three minutes', () => {
-  const g = quiet(),
-    calm = new Calm(),
-    vs = villages(g);
-  expect(vs.length >= 10, 'only ' + vs.length + ' villages');
-  expect(!vs.some(v => v.r > 40), 'a big city counted as a village');
-  const v = vs[0];
-  expect(v.chimneys.length >= 1 && v.chimneys.length <= 3 && v.windows.length >= 3 && v.windows.length <= 6, 'chimneys or windows out of range');
-  expect(villageQuiet(calm, v, 10), 'a village never fought near is not quiet');
-  calm.stamp(v.x + 200, v.y, 100);
-  expect(!villageQuiet(calm, v, 279), 'a village was quiet 179 s after a blast 200 away');
-  expect(villageQuiet(calm, v, 281), 'a village stayed dark more than three minutes');
-  let changes = 0,
-    lit = 0,
-    n = 0;
-  for (let j = 0; j < v.windows.length; j++) {
-    let was = windowLit(0, j, 0);
-    for (let t = 0; t <= 3600; t += 30) {
-      const now = windowLit(0, j, t);
-      expect(now === windowLit(0, j, t), 'a window flickered for the same time');
-      if (now !== was) changes++;
-      was = now;
-      lit += now ? 1 : 0;
-      n++;
+check(
+  'GZ-47-R6',
+  'villages smoke and light their windows only when nobody has fought near them for three minutes',
+  () => {
+    const g = quiet(),
+      calm = new Calm(),
+      vs = villages(g);
+    expect(vs.length >= 10, 'only ' + vs.length + ' villages');
+    expect(!vs.some(v => v.r > 40), 'a big city counted as a village');
+    const v = vs[0];
+    expect(
+      v.chimneys.length >= 1 && v.chimneys.length <= 3 && v.windows.length >= 3 && v.windows.length <= 6,
+      'chimneys or windows out of range'
+    );
+    expect(villageQuiet(calm, v, 10), 'a village never fought near is not quiet');
+    calm.stamp(v.x + 200, v.y, 100);
+    expect(!villageQuiet(calm, v, 279), 'a village was quiet 179 s after a blast 200 away');
+    expect(villageQuiet(calm, v, 281), 'a village stayed dark more than three minutes');
+    let changes = 0,
+      lit = 0,
+      n = 0;
+    for (let j = 0; j < v.windows.length; j++) {
+      let was = windowLit(0, j, 0);
+      for (let t = 0; t <= 3600; t += 30) {
+        const now = windowLit(0, j, t);
+        expect(now === windowLit(0, j, t), 'a window flickered for the same time');
+        if (now !== was) changes++;
+        was = now;
+        lit += now ? 1 : 0;
+        n++;
+      }
     }
+    expect(changes > 0, 'no window went on or off in an hour');
+    expect(lit / n > 0.4 && lit / n < 0.95, Math.round((lit / n) * 100) + '% of windows lit');
+    return Math.round((lit / n) * 100) + '% of windows lit through an hour';
   }
-  expect(changes > 0, 'no window went on or off in an hour');
-  expect(lit / n > 0.4 && lit / n < 0.95, Math.round((lit / n) * 100) + '% of windows lit');
-  return Math.round((lit / n) * 100) + '% of windows lit through an hour';
-});
+);
 
 check('GZ-47-R7, GZ-47-R8', 'the same game and clock give the same life, and the life never changes the game', () => {
   const g = quiet();
@@ -5075,30 +5199,46 @@ function opening(g: Game, T: number) {
   };
 }
 
-check('GZ-48-R1, GZ-48-R3', 'a skirmish opens with garrisons, two IFVs and a rocket launcher by the headquarters, and no drones', () => {
-  const out: string[] = [];
-  for (const start of ['standard', 'front']) {
-    const g = quiet({ start });
-    for (const T of [UA, RU]) {
-      const o = opening(g, T);
-      expect(o.inHq === 2 && o.inBarracks === 1, start + ': ' + o.inHq + ' squads in the headquarters, ' + o.inBarracks + ' in the barracks');
-      expect(o.ifvs === 2, start + ': ' + o.ifvs + ' IFVs');
-      expect(o.mlrs.length === 1, start + ': ' + o.mlrs.length + ' rocket launchers');
-      expect(dist(o.mlrs[0], o.hq) < 140, start + ': the rocket launcher is ' + Math.round(dist(o.mlrs[0], o.hq)) + ' from the headquarters');
-      expect(o.drones === 0, start + ': ' + o.drones + ' drones at the start');
+check(
+  'GZ-48-R1, GZ-48-R3',
+  'a skirmish opens with garrisons, two IFVs and a rocket launcher by the headquarters, and no drones',
+  () => {
+    const out: string[] = [];
+    for (const start of ['standard', 'front']) {
+      const g = quiet({ start });
+      for (const T of [UA, RU]) {
+        const o = opening(g, T);
+        expect(
+          o.inHq === 2 && o.inBarracks === 1,
+          start + ': ' + o.inHq + ' squads in the headquarters, ' + o.inBarracks + ' in the barracks'
+        );
+        expect(o.ifvs === 2, start + ': ' + o.ifvs + ' IFVs');
+        expect(o.mlrs.length === 1, start + ': ' + o.mlrs.length + ' rocket launchers');
+        expect(
+          dist(o.mlrs[0], o.hq) < 140,
+          start + ': the rocket launcher is ' + Math.round(dist(o.mlrs[0], o.hq)) + ' from the headquarters'
+        );
+        expect(o.drones === 0, start + ': ' + o.drones + ' drones at the start');
+      }
+      out.push(start + ' ' + opening(g, UA).squads + ' Ukrainian squads');
     }
-    out.push(start + ' ' + opening(g, UA).squads + ' Ukrainian squads');
+    return out.join(', ');
   }
-  return out.join(', ');
-});
+);
 
 check('GZ-48-R2, GZ-48-R5', 'free people match the plain opening, and a teaching level keeps the plain opening', () => {
   const big = quiet(),
     plain = quiet({ scenario: () => {} });
   for (const T of [UA, RU]) {
-    expect(big.freePeople(T) === plain.freePeople(T), 'free people ' + big.freePeople(T) + ' against ' + plain.freePeople(T));
+    expect(
+      big.freePeople(T) === plain.freePeople(T),
+      'free people ' + big.freePeople(T) + ' against ' + plain.freePeople(T)
+    );
     const o = opening(plain, T);
-    expect(o.inHq === 0 && o.inBarracks === 0 && o.mlrs.length === 0 && o.ifvs === 1, 'a level opened with the bigger army');
+    expect(
+      o.inHq === 0 && o.inBarracks === 0 && o.mlrs.length === 0 && o.ifvs === 1,
+      'a level opened with the bigger army'
+    );
   }
   return 'free ' + big.freePeople(UA) + ' and ' + big.freePeople(RU);
 });
@@ -5122,24 +5262,28 @@ check('GZ-48-R6', 'in the Front mode the starting rocket launcher stands, and mo
 // ================================================================== GZ-49: flares at night and cloud shadows
 console.log('GZ-49 illumination flares and cloud shadows');
 
-check('GZ-49-R1, GZ-49-R5', 'the cloud cover changes slowly through the battle, from nearly clear to broken cloud', () => {
-  let lo = 1,
-    hi = 0,
-    jump = 0,
-    prev = cloudCover(0);
-  for (let t = 0; t <= 7200; t += 1) {
-    const c = cloudCover(t);
-    expect(c >= 0 && c <= 1, 'cover ' + c + ' at ' + t);
-    expect(c === cloudCover(t), 'the cover flickered at ' + t);
-    lo = Math.min(lo, c);
-    hi = Math.max(hi, c);
-    jump = Math.max(jump, Math.abs(c - prev));
-    prev = c;
+check(
+  'GZ-49-R1, GZ-49-R5',
+  'the cloud cover changes slowly through the battle, from nearly clear to broken cloud',
+  () => {
+    let lo = 1,
+      hi = 0,
+      jump = 0,
+      prev = cloudCover(0);
+    for (let t = 0; t <= 7200; t += 1) {
+      const c = cloudCover(t);
+      expect(c >= 0 && c <= 1, 'cover ' + c + ' at ' + t);
+      expect(c === cloudCover(t), 'the cover flickered at ' + t);
+      lo = Math.min(lo, c);
+      hi = Math.max(hi, c);
+      jump = Math.max(jump, Math.abs(c - prev));
+      prev = c;
+    }
+    expect(lo < 0.25 && hi > 0.75, 'cover only from ' + lo.toFixed(2) + ' to ' + hi.toFixed(2));
+    expect(jump < 0.01, 'the cover jumped ' + jump.toFixed(3) + ' in a second');
+    return 'from ' + lo.toFixed(2) + ' to ' + hi.toFixed(2) + ' over two hours';
   }
-  expect(lo < 0.25 && hi > 0.75, 'cover only from ' + lo.toFixed(2) + ' to ' + hi.toFixed(2));
-  expect(jump < 0.01, 'the cover jumped ' + jump.toFixed(3) + ' in a second');
-  return 'from ' + lo.toFixed(2) + ' to ' + hi.toFixed(2) + ' over two hours';
-});
+);
 
 check('GZ-49-R2', 'flares go up over night fighting, never by day, never over quiet ground, at most six', () => {
   const run = (night: number, fight: (c: Calm, t: number) => void, secs: number) => {
@@ -5165,7 +5309,7 @@ check('GZ-49-R2', 'flares go up over night fighting, never by day, never over qu
     (c, t) => {
       for (let x = 150; x < 6000; x += 300) for (let y = 150; y < 3600; y += 300) c.stamp(x, y, t);
     },
-    120,
+    120
   );
   expect(everywhere.most <= FLARE.cap && everywhere.most > 0, everywhere.most + ' flares at once');
   return one.fired + ' flares in a minute over one fight; at most ' + everywhere.most + ' with fighting everywhere';
@@ -5176,8 +5320,14 @@ check('GZ-49-R3', 'a flare climbs dark, burns as it drifts downwind and sinks, t
   expect(flareNow(f, 100.5).bright === 0, 'it lit while climbing');
   const early = flareNow(f, 104),
     late = flareNow(f, 120);
-  expect(early.bright > 0.7 && late.bright > 0.7, 'not burning: ' + early.bright.toFixed(2) + ', ' + late.bright.toFixed(2));
-  expect(early.alt > late.alt && early.alt <= FLARE.alt0 && late.alt >= FLARE.alt1, 'it did not sink: ' + early.alt + ' to ' + late.alt);
+  expect(
+    early.bright > 0.7 && late.bright > 0.7,
+    'not burning: ' + early.bright.toFixed(2) + ', ' + late.bright.toFixed(2)
+  );
+  expect(
+    early.alt > late.alt && early.alt <= FLARE.alt0 && late.alt >= FLARE.alt1,
+    'it did not sink: ' + early.alt + ' to ' + late.alt
+  );
   expect(late.x > early.x + 50, 'it did not drift with the wind');
   expect(flareNow(f, 100 + FLARE.life).bright === 0, 'still burning at ' + FLARE.life + ' s');
   const fl = new Flares(),
@@ -5205,6 +5355,162 @@ check('GZ-49-R5, GZ-49-R6', 'the same fighting gives the same flares, and the sk
   };
   expect(look() === look(), 'two looks differ');
   expect(g.hash() === before, 'the sky changed the game');
+});
+
+// ================================================================== GZ-50: heat haze, lit smoke, All troops
+console.log('GZ-50 heat haze, smoke lit from below, and the All troops button');
+
+check(
+  'GZ-50-R1, GZ-50-R2, GZ-50-R5',
+  'hot air over fires, wrecks and moving engines the player sees, at most 24',
+  () => {
+    const g = quiet();
+    weather(g, 'clear');
+    const hq = hqOf(g, UA),
+      all = () => true;
+    const near = (list: { x: number; y: number }[], x: number, y: number, r: number) =>
+      list.some(h => Math.hypot(h.x - x, h.y - y) < r);
+    const barracks = g.structs.find(s => s.team === UA && s.type === 'barracks')!;
+    barracks.hp = barracks.def.hp * 0.2;
+    const moving = g.spawn('tank', UA, hq.x + 400, hq.y - 300),
+      parked = g.spawn('tank', UA, hq.x - 400, hq.y - 300);
+    moving.order = MOVE(moving.x + 300, moving.y);
+    g.wrecks.push({ x: hq.x, y: hq.y - 600, value: 10, t: 3, label: 'tank', team: RU });
+    const hidden = g.spawn('tank', RU, 300, 300);
+    hidden.order = MOVE(400, 300);
+    hidden.seenBy[UA] = false;
+    const before = g.hash();
+    const hs = heatSources(g, UA, all);
+    expect(g.hash() === before, 'working out the haze changed the game');
+    expect(near(hs, barracks.x, barracks.y, barracks.r * 1.5), 'no haze over the burning barracks');
+    expect(near(hs, hq.x, hq.y - 610, 30), 'no haze over the burning wreck');
+    expect(near(hs, moving.x, moving.y, 40), 'no haze over the moving tank');
+    expect(!near(hs, parked.x, parked.y, 40), 'haze over a parked tank');
+    expect(!near(hs, hidden.x, hidden.y, 60), 'haze over an enemy tank out of sight');
+    for (let i = 0; i < 40; i++) g.wrecks.push({ x: 1000 + i * 30, y: 1000, value: 1, t: 1, label: 'x', team: RU });
+    expect(heatSources(g, UA, all).length === HEAT.cap, 'not capped at ' + HEAT.cap);
+    return hs.length + ' hot spots';
+  }
+);
+
+check('GZ-50-R3', "the smoke reads the fire's warm light just below each puff", () => {
+  expect(
+    /texture\(u_light, gl_FragCoord\.xy \/ u_lightSize - vec2\(0\.0, v_r/.test(PART_FS),
+    'the shader does not read below the puff'
+  );
+  expect(PART_FS.includes('B.r - B.b'), 'the shader does not take only the warm light');
+  expect(PART_FS.includes('u_night'), 'the glow does not grow at night');
+});
+
+check('GZ-50-R4', 'All troops takes squads and vehicles, not drones or squads in buildings', () => {
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  const fpv = g.spawn('fpv', UA, hq.x, hq.y - 100);
+  const ifv = g.spawn('ifv', UA, hq.x + 80, hq.y - 100);
+  const { all, housed } = fieldTroops(g.units, UA);
+  const inside = g.units.filter(u => u.team === UA && !u.dead && u.inside);
+  expect(inside.length > 0 && housed === inside.length, housed + ' left in buildings of ' + inside.length);
+  expect(!all.includes(fpv), 'a drone was taken');
+  expect(all.includes(ifv), 'a vehicle was left out');
+  expect(
+    all.every(u => u.team === UA && !u.def.air && !u.inside),
+    'took something it should not'
+  );
+  expect(
+    all.some(u => u.def.troop),
+    'no squads taken'
+  );
+  return all.length + ' taken, ' + housed + ' left in buildings';
+});
+
+// ================================================================== GZ-51: rain and drones, wet fires
+console.log('GZ-51 rain hits drones by how they are built; rain and snow put fires out');
+
+check(
+  'GZ-51-R1, GZ-51-R2, GZ-51-R3, GZ-51-R6',
+  'rain hurts small radio quads most and leaves the long-range fixed wings alone',
+  () => {
+    const g = quiet();
+    const hq = hqOf(g, UA);
+    const make = (type: string) => g.spawn(type, UA, hq.x, hq.y - 200);
+    const fpv = make('fpv'),
+      fiber = make('fiberFpv'),
+      mavic = make('mavic'),
+      bomber = make('bomber'),
+      tank = make('tank');
+    const geran = g.spawn('geran', RU, 3000, 300);
+    weather(g, 'clear');
+    const dry = { sight: g.visionMul(fpv), hunt: g.huntMul(fpv), speed: g.moveMul(fpv) };
+    for (const u of [fpv, fiber, mavic, bomber, geran])
+      expect(rainOn(g, u.type, u.def) === null, u.type + ' hurt in fair weather');
+    expect(dry.sight === g.visionMul(geran) && dry.hunt === 1 && dry.speed === 1, 'fair weather hurt the drones');
+    weather(g, 'rain');
+    expect(near(g.visionMul(fpv), dry.sight * RAIN_AIR.fpv.sight, 1e-9), 'FPV sight ' + g.visionMul(fpv));
+    expect(g.huntMul(fpv) === RAIN_AIR.fpv.hunt && g.moveMul(fpv) === RAIN_AIR.fpv.speed, 'FPV hunt or speed');
+    expect(RAIN_AIR.fpv.drain > 1.5 && RAIN_AIR.fpv.evade > 0.1, 'an FPV hardly hurt');
+    expect(near(g.visionMul(mavic), 0.5, 1e-9), 'a recon quad sees ' + g.visionMul(mavic));
+    expect(
+      g.visionMul(fiber) > g.visionMul(fpv) && g.visionMul(bomber) > g.visionMul(fpv),
+      'fiber or bomber sees no better than a radio FPV'
+    );
+    expect(rainOn(g, 'fiberFpv', fiber.def)!.drain < RAIN_AIR.fpv.drain, 'a fiber FPV drains as fast as a radio one');
+    expect(g.visionMul(geran) === 1 && g.huntMul(geran) === 1 && g.moveMul(geran) === 1, 'rain slowed a Geran');
+    for (const t of ['liutyi', 'geran', 'geran3', 'geran5', 'gerbera', 'f16']) {
+      const e = RAIN_AIR[t];
+      expect(e.sight === 1 && e.hunt === 1 && e.speed === 1 && e.drain === 1 && e.evade === 0, t + ' hurt by rain');
+    }
+    expect(near(g.visionMul(tank), 0.85, 1e-9), 'the ground sees ' + g.visionMul(tank));
+    // a radio FPV's battery runs down faster in the rain
+    const drain = (kind: 'clear' | 'rain') => {
+      const { g: h, drone: q } = squadAndDrone();
+      weather(h, kind);
+      const b0 = q.batt!;
+      run(h, 5);
+      return b0 - q.batt!;
+    };
+    const dr = drain('clear'),
+      wr = drain('rain');
+    expect(near(wr / dr, RAIN_AIR.fpv.drain, 0.05), 'rain drained ' + (wr / dr).toFixed(2) + ' times as fast');
+    return 'FPV sight ' + RAIN_AIR.fpv.sight + ', battery x' + (wr / dr).toFixed(2) + '; Geran unhurt';
+  }
+);
+
+check('GZ-51-R4', 'rain and snow put a burning field out in about ten seconds, and a wet field does not catch', () => {
+  const out = (kind: 'clear' | 'rain' | 'snow') => {
+    const g = quiet();
+    weather(g, kind);
+    const f = g.resources.find(r => r.kind === 'wheat')!;
+    f.burnT = 60;
+    let t = 0;
+    while (f.burnT > 0 && t < 90) {
+      run(g, 1);
+      t++;
+    }
+    return t;
+  };
+  const dry = out('clear'),
+    rain = out('rain'),
+    snow = out('snow');
+  expect(dry >= 59 && dry <= 61, 'a dry field burned ' + dry + ' s');
+  expect(rain >= 9 && rain <= 11 && snow >= 9 && snow <= 11, 'rain ' + rain + ' s, snow ' + snow + ' s');
+  const g = quiet();
+  weather(g, 'rain');
+  const f = g.resources.find(r => r.kind === 'wheat')!;
+  damageArea(g, f.x, f.y, 40, 80, RU, null);
+  expect(f.burnT <= 0, 'a wet field caught fire');
+  return 'dry ' + dry + ' s, rain ' + rain + ' s, snow ' + snow + ' s';
+});
+
+check('GZ-51-R5', 'a wreck burns six seconds in the wet, twenty dry; buildings only smoulder in the wet', () => {
+  const g = quiet();
+  const w = { t: 8 };
+  weather(g, 'clear');
+  expect(wreckBurning(g, w) && buildingFlames(g), 'not burning in fair weather');
+  for (const k of ['rain', 'snow'] as const) {
+    weather(g, k);
+    expect(!wreckBurning(g, w) && wreckBurning(g, { t: WET.wreckBurn - 1 }), 'a wreck in the ' + k + ' burns wrong');
+    expect(!buildingFlames(g), 'a building flames in the ' + k);
+  }
 });
 
 // ---------------------------------------------------------------- the result

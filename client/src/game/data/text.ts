@@ -20,10 +20,10 @@ export const WEATHER_TEXT: Record<WeatherKind, { label: string; now: string; com
   },
   rain: {
     label: 'Rain',
-    now: 'Rain: batteries drain faster, drones dodge less, everything off the roads slows, and the low ground by the rivers turns to mud',
-    coming: 'Rain in 30 s: keep the drones near home',
+    now: 'Rain: small quads see and hunt far less and drain fast, fiber FPVs and bombers less so, the long-range fixed wings fly on; fires go out, everything off the roads slows, and the low ground by the rivers turns to mud',
+    coming: 'Rain in 30 s: keep the small quads near home',
     effect:
-      'vision 85%, battery drain x1.5, air evasion -10%, off-road speed 80%, and after 20 s mud on the low ground by the rivers: wheels off the road there slow and may bog',
+      'ground vision 85%; small radio quads see 55% as far (recon quads 50%), hunt 60% as far, fly 85% as fast, drain x1.6 and dodge 12% less; fiber FPVs, bombers and Lancets lose less; Liutyi, Gerans and jets are unhurt; fires go out 6x as fast and fields do not catch; off-road speed 80%, and after 20 s mud on the low ground by the rivers: wheels off the road there slow and may bog',
   },
   fog: {
     label: 'Fog',
@@ -35,7 +35,8 @@ export const WEATHER_TEXT: Record<WeatherKind, { label: string; now: string; com
     label: 'Snow',
     now: 'Snow: quadcopters are grounded, fixed wings ice up, and it settles: the deeper it lies, the slower the going',
     coming: 'Snow in 30 s: land the quads',
-    effect: 'quads grounded, vision 70%, battery drain x2, and snow builds on the ground at 12 cm a minute',
+    effect:
+      'quads grounded, vision 70%, battery drain x2, fires go out 6x as fast and fields do not catch, and snow builds on the ground at 12 cm a minute',
   },
 };
 

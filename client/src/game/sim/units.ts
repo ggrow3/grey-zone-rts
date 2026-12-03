@@ -9,6 +9,7 @@ import type { Game } from './game';
 import { IDLE, MOVE, ATTACK } from './orders';
 import { rOf } from './entity';
 import { updateTruck } from './logistics';
+import { rainOn } from './wet';
 import { planRoute, stepMove, moveToward, moveAway } from './movement';
 import { nextPatrol, escortPull, ESCORT_KEEP, ESCORT_LEASH } from './standing';
 import { ride } from './transport';
@@ -113,7 +114,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
       return;
     }
     const diving = (d.kamikaze && u.target && !u.target.dead) || u.ambushed;
-    if (!diving) u.batt -= dt * (g.weather.kind === 'rain' ? 1.5 : g.weather.kind === 'snow' ? 2 : 1);
+    if (!diving) u.batt -= dt * (g.weather.kind === 'snow' ? 2 : rainOn(g, u.type, d)?.drain ?? 1);
     // a bomber with no bombs left goes home like a drone with a flat battery, to rearm during the swap
     const emptyBomber = !!d.bombs && (u.bombs ?? d.bombs) <= 0;
     if (emptyBomber && !u.rearmFrom) u.rearmFrom = { x: u.x, y: u.y };
@@ -325,7 +326,7 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
   if (u.order.kind === 'attack') tgt = u.order.target;
   else if (d.dmg > 0) {
     // a guarding interceptor only looks a short way out; a piloted drone shoots what its pilot brings it to
-    let hunt = d.acquire ? (d.acquire + (g.upgrades[u.team].relay ? 120 : 0)) * (d.air ? g.huntMul() : 1) : range;
+    let hunt = d.acquire ? (d.acquire + (g.upgrades[u.team].relay ? 120 : 0)) * (d.air ? g.huntMul(u) : 1) : range;
     if (mode === 'guard') hunt = Math.min(hunt, PILOT.guardReach);
     if (piloted || u.inside) hunt = range;
     if (u.target && dist(u, u.target) <= Math.max(range, hunt) && g.canSee(u, u.target)) tgt = u.target;
@@ -456,7 +457,7 @@ export function updateKamikaze(g: Game, u: Unit, dt: number) {
     }
     // Hunt mode (and every drone without modes) picks its own targets; Hold and Ambush wait for orders unless attack-moving, and a pilot chooses
     if (d.acquire! > 0 && (mode === 'hunt' || mode === '' || (u.order.kind === 'move' && u.order.amove)) && !piloted) {
-      const reach = (d.acquire! + (g.upgrades[u.team].relay ? 120 : 0)) * g.huntMul();
+      const reach = (d.acquire! + (g.upgrades[u.team].relay ? 120 : 0)) * g.huntMul(u);
       const t = (d.prefer && acquirePreferred(g, u, reach)) || acquireFor(g, u, reach, 0);
       if (t && g.inLink(u, t)) {
         u.target = t;

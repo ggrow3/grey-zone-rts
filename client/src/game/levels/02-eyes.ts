@@ -81,7 +81,7 @@ export const level02: Level = {
     },
     {
       title: 'Batteries',
-      text: 'Select an FPV and read the panel: an FPV flies 70 seconds on a charge, a recon quad 120, a Stingray 80. Rain drains a battery half again as fast and snow twice as fast, and a diving FPV stops draining. At a quarter charge a drone breaks off and flies to its own squad, else the nearest friendly infantry squad, else the drone works; flat with nowhere to land, it falls out of the sky. Keep a squad forward and your drones never fly far to land. Wait for one of your first FPVs to land.',
+      text: 'Select an FPV and read the panel: an FPV flies 70 seconds on a charge, a recon quad 120, a Stingray 80. Rain drains the battery of a small quad 1.6 times as fast (a fiber FPV less) and snow twice as fast, and a diving FPV stops draining. At a quarter charge a drone breaks off and flies to its own squad, else the nearest friendly infantry squad, else the drone works; flat with nowhere to land, it falls out of the sky. Keep a squad forward and your drones never fly far to land. Wait for one of your first FPVs to land.',
       done: g => g.units.some(u => u.team === UA && !u.dead && u.def.air && !!u.landed),
     },
     {

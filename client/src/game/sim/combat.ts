@@ -26,6 +26,7 @@ import type { Unit, Struct, Entity, Projectile } from '../types';
 import type { Game } from './game';
 import { remember } from './entity';
 import { leaveWreck } from './salvage';
+import { rainOn, wet } from './wet';
 
 /** seconds a dropped bomb falls before it bursts */
 const BOMB_FALL = 0.8;
@@ -173,7 +174,7 @@ export function directHit(g: Game, src: Unit, t: Entity, dmg: number, splash: nu
         0.04 * rankOf(t) +
         (src.def.air ? AIR_VS_AIR_EVADE : 0) +
         (g.piloted(t) ? PILOT.evade : 0) -
-        (g.weather.kind === 'rain' ? 0.1 : 0) +
+        (t.isUnit ? (rainOn(g, (t as Unit).type, t.def)?.evade ?? 0) : 0) +
         0 -
         (src.team >= 0 && g.upgrades[src.team].aaRange ? 0.15 : 0),
       0,
@@ -428,7 +429,8 @@ export function damageArea(
     vv = vsVehicle || 1;
   if (dmg >= 30)
     for (const rs of g.resources)
-      if (rs.kind === 'wheat' && rs.burnT <= 0 && hyp(rs.x - x, rs.y - y) < rs.r) {
+      // a field soaked by rain or under snow does not catch
+      if (rs.kind === 'wheat' && rs.burnT <= 0 && !wet(g) && hyp(rs.x - x, rs.y - y) < rs.r) {
         rs.burnT = 60;
         if (rs.owner >= 0) g.notify(rs.owner, 'Wheat field burning');
       }

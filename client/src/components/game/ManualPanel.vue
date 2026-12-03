@@ -377,21 +377,28 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
         </p>
         <h4>Weather and night</h4>
         <p>
-          Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Rain: batteries
-          drain half again as fast, drones dodge 10% less, and anything off the roads slows to 80%. Rain also soaks the
-          ground: after about 20 seconds the low ground within 90 of a river or a reservoir (shown as a brown band) is
-          mud. A wheeled vehicle that leaves the road there loses up to half its speed, and every second it drives
-          through it has up to a 4% chance of bogging down for 8 to 20 seconds; trucks are the usual victims. Tracked
-          vehicles, squads, anything on a road and anything inside a town are spared, and the ground takes two and a
-          half minutes to dry. Fog: everything sees less than half as far, drones hunt half as far, and the computer
-          never launches Gerans into it. Snow: quadcopters are grounded until it stops, fixed wings drain twice as fast,
-          and it settles. Snow on the ground builds at 12 cm a minute up to 30 cm and melts slowly afterwards (not at
-          all at night, fast in rain). At full depth a squad or a wheeled vehicle off the roads loses 40% of its speed,
-          on a road 14%, and tracked vehicles half of that. Vehicles leave tracks in snow 2 cm deep or more; you see a
-          track once one of your units has had eyes on it, so a recon quad over a snowfield reads where the enemy drove,
-          until 5 cm of fresh snow fills it in. Night comes three minutes of every eight: ground units see 60%, drones
-          85% (Thermal cameras remove that), radar posts see farther, and the Russian side moves. Bad weather and
-          darkness are when the enemy attacks; keep the infantry dug in and the air-defence squads awake.
+          Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Rain cuts down
+          the drones by how they are built: small radio quads (FPVs, Stingrays, recon quads) suffer most, with water on
+          the camera, a soaked radio link and wind: they see about half as far, hunt 60% as far, fly 85% as fast, drain
+          1.6 times as fast and dodge 12% less. A fiber-optic FPV has no radio to soak, and a heavy bomber is sealed and
+          flies by thermal sight, so both lose much less; a Lancet's seeker blurs. The Liutyi, the Gerans, the Gerbera
+          and the F-16 fly to their targets by satellite navigation and do not care. On the ground everything sees 85%
+          as far, and anything off the roads slows to 80%. Rain and snow put fires out: a burning field or depot goes
+          out in ten seconds instead of a minute, a wet field does not catch, wrecks burn six seconds instead of twenty,
+          and a building hit hard only smoulders. Rain also soaks the ground: after about 20 seconds the low ground
+          within 90 of a river or a reservoir (shown as a brown band) is mud. A wheeled vehicle that leaves the road
+          there loses up to half its speed, and every second it drives through it has up to a 4% chance of bogging down
+          for 8 to 20 seconds; trucks are the usual victims. Tracked vehicles, squads, anything on a road and anything
+          inside a town are spared, and the ground takes two and a half minutes to dry. Fog: everything sees less than
+          half as far, drones hunt half as far, and the computer never launches Gerans into it. Snow: quadcopters are
+          grounded until it stops, fixed wings drain twice as fast, and it settles. Snow on the ground builds at 12 cm a
+          minute up to 30 cm and melts slowly afterwards (not at all at night, fast in rain). At full depth a squad or a
+          wheeled vehicle off the roads loses 40% of its speed, on a road 14%, and tracked vehicles half of that.
+          Vehicles leave tracks in snow 2 cm deep or more; you see a track once one of your units has had eyes on it, so
+          a recon quad over a snowfield reads where the enemy drove, until 5 cm of fresh snow fills it in. Night comes
+          three minutes of every eight: ground units see 60%, drones 85% (Thermal cameras remove that), radar posts see
+          farther, and the Russian side moves. Bad weather and darkness are when the enemy attacks; keep the infantry
+          dug in and the air-defence squads awake.
         </p>
         <h4>Score</h4>
         <p>
@@ -425,11 +432,19 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           </li>
           <li>wet ground and puddles in rain, snow that covers the open fields before the roads, and ruts in mud;</li>
           <li>blasts that light up the ground, glow, and on High or Ultra send a shock wave through the picture;</li>
-          <li>on Ultra, heat shimmer over fires and wrecks and denser sparks;</li>
+          <li>
+            on High or Ultra, heat haze: the air shimmers and rises over blasts, fires, burning wrecks and the engines
+            of vehicles on the move;
+          </li>
+          <li>smoke lit from below: a column over a fire glows orange on its underside, brightest at night;</li>
+          <li>on Ultra, denser sparks;</li>
           <li>at dawn and dusk on High or Ultra, shafts of sunlight through the gaps in the smoke;</li>
           <li>in rain at night, lightning that lights the whole field and throws hard shadows, then thunder;</li>
           <li>rivers and puddles that mirror fires, lights and lightning;</li>
-          <li>on a fair day, the shadows of clouds drifting over the ground with the wind, more of them as the sky clouds over;</li>
+          <li>
+            on a fair day, the shadows of clouds drifting over the ground with the wind, more of them as the sky clouds
+            over;
+          </li>
           <li>
             at night, illumination flares over the fighting: each hangs under its parachute for about half a minute,
             drifting and sinking, lights a wide circle white and throws shadows that swing as it sways. You can see them
@@ -438,8 +453,8 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
         </ul>
         <p>
           Low draws none of the particles or effects. Without the graphics card, the game draws exactly as before (a
-          lightning flash still shows). Adding <code>?gpu=0</code> to the address turns the card off. F9 shows which
-          one is drawing and how long each frame takes.
+          lightning flash still shows). Adding <code>?gpu=0</code> to the address turns the card off. F9 shows which one
+          is drawing and how long each frame takes.
         </p>
         <p>
           <b>Life on quiet ground</b> (High and Ultra). Where nobody has fought for a while, deer graze at the edges of
@@ -452,8 +467,8 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
         <p>
           The Front start (the default on the home page) begins lean: a headquarters, barracks, drone works, armour
           plant, two radars, twelve rifle squads (three of them inside the headquarters and barracks), two IFVs and a
-          rocket launcher. You can build rifles, FPVs, Mavics and IFVs and the core buildings, and nothing else,
-          until you draft.
+          rocket launcher. You can build rifles, FPVs, Mavics and IFVs and the core buildings, and nothing else, until
+          you draft.
         </p>
         <p>
           <b>Doctrine draft.</b> At 0:00, 4:00, 9:00 and 15:00 a strip of three cards opens at the top. Pick one; the
@@ -461,17 +476,17 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           buildings, research or strikes (Armour fist: tanks and cages; Guns: an artillery depot, howitzers, rocket
           launchers and smoke; Air defence; Electronic warfare; Fiber optics; Night raiders; Engineers; Heavy drones;
           NATO aid and the Robot line for Ukraine; the Strike campaign and Storm assault for Russia). Every card is
-          strong against some cards and weak against others: the card says which. The enemy's cards stay face down
-          until you see what they give (a tank, a depot, a Geran wave), and a card that counters one you know is
-          marked green. Taking a town you have never held opens your next draft at once, though never sooner than two
-          minutes after the last.
+          strong against some cards and weak against others: the card says which. The enemy's cards stay face down until
+          you see what they give (a tank, a depot, a Geran wave), and a card that counters one you know is marked green.
+          Taking a town you have never held opens your next draft at once, though never sooner than two minutes after
+          the last.
         </p>
         <p>
           <b>Supply chain.</b> A town pays and is resupplied only while a road joins it to your headquarters without
-          passing a town the enemy holds, the enemy headquarters or a bridge that is down. A town cut off is greyed
-          with CUT OFF under its name: its warehouse stops filling, no trucks go to it, squads cannot eat from its
-          stores, and it adds nothing to your people. It still counts toward holding every town. Hold Tab for the
-          strategy view: each side's ground, the glowing front line, and your supply links, dashed where they are cut.
+          passing a town the enemy holds, the enemy headquarters or a bridge that is down. A town cut off is greyed with
+          CUT OFF under its name: its warehouse stops filling, no trucks go to it, squads cannot eat from its stores,
+          and it adds nothing to your people. It still counts toward holding every town. Hold Tab for the strategy view:
+          each side's ground, the glowing front line, and your supply links, dashed where they are cut.
         </p>
         <h4>Cutscenes</h4>
         <p>
