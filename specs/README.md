@@ -55,6 +55,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-49](GZ-49-flares-and-cloud-shadows.md) | Illumination flares at night and cloud shadows | 6 | 0 | 5 |
 | [GZ-50](GZ-50-heat-haze-lit-smoke-all-troops.md) | Heat haze, smoke lit from below, and an "All troops" button | 5 | 0 | 5 |
 | [GZ-51](GZ-51-rain-drones-and-wet-fires.md) | Rain hits drones by how they are built; rain and snow put fires out | 6 | 0 | 6 |
+| [GZ-52](GZ-52-advanced-graphics.md) | Lit units and buildings, smoke shadows, a filmic finish, living water and fields | 8 | 0 | 8 |
 
 ## How a requirement is written
 

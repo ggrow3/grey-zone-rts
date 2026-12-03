@@ -450,6 +450,19 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
             drifting and sinking, lights a wide circle white and throws shadows that swing as it sways. You can see them
             from far off, so a flare over the dark is a sign of a fight there.
           </li>
+          <li>
+            on High or Ultra, units and buildings lit by their shape: the sun rounds hulls and helmets and catches roof
+            edges, and a fire beside a tank lights the side that faces it, most of all at night;
+          </li>
+          <li>smoke that casts a drifting shadow on the ground away from the sun, each puff darker on its far side;</li>
+          <li>
+            a filmic finish: fires and flares roll off softly instead of burning out to white, ground beside buildings
+            and woods is shaded, and edges are smoothed;
+          </li>
+          <li>
+            rivers that ripple in the wind, glint in the sun and foam at the banks; gusts running across the wheat and
+            the grass; and spray thrown up by vehicles driving through soaked ground or along a river bank.
+          </li>
         </ul>
         <p>
           Low draws none of the particles or effects. Without the graphics card, the game draws exactly as before (a

@@ -64,6 +64,11 @@ float heightAt(vec2 wp) {
   vec4 m = texture(u_mask, wp / u_world.xy);
   return m.r * 46.0 + m.g * 15.0;
 }
+/** the water's surface: two sets of ripples running with the wind */
+float waveAt(vec2 p) {
+  vec2 d = normalize(u_wind + vec2(0.001));
+  return vnoise(p * 0.11 + d * u_time * 0.35) * 0.6 + vnoise(p * 0.23 - d.yx * u_time * 0.5 + 9.0) * 0.4;
+}
 
 void main() {
   vec2 sp = vec2(v_uv.x, 1.0 - v_uv.y) * u_view;
@@ -132,6 +137,21 @@ void main() {
     float ripple = fbm(wp * 0.025 + vec2(u_time * 0.05, u_time * 0.02)) - fbm(wp * 0.04 - vec2(u_time * 0.035, 0.0));
     float glint = pow(clamp(ripple * 1.3 + 0.5, 0.0, 1.0), 6.0);
     c += w * (u_sunCol * glint * 0.18 + vec3(0.03, 0.04, 0.06) * ripple);
+    if (u_high > 0.5) {
+      // waves: two sets of ripples running with the wind; their slope catches the sun (or the moon) as a sparkle
+      float wh = waveAt(wp), e2 = 0.8;
+      vec3 wn = normalize(vec3(-(waveAt(wp + vec2(e2, 0.0)) - wh) / e2, -(waveAt(wp + vec2(0.0, e2)) - wh) / e2, 1.0));
+      vec3 Lw = normalize(vec3(-u_sun.x, -u_sun.y, 0.25 + u_elev * 2.2));
+      vec3 Hw = normalize(Lw + normalize(vec3(0.0, 0.35, 1.0)));
+      float spec = pow(max(dot(wn, Hw), 0.0), 80.0);
+      c += w * u_sunCol * spec * (0.25 + 0.9 * u_sun.w);
+      // deeper water darker toward the middle, the sky's sheen at the edges
+      c *= 1.0 - 0.16 * smoothstep(0.6, 1.0, m.b);
+      // foam along the shore, coming and going with the waves
+      float shore = smoothstep(0.3, 0.5, m.b) * (1.0 - smoothstep(0.5, 0.75, m.b));
+      float foam = shore * smoothstep(0.5, 0.78, fbm(wp * 0.16 + u_wind * u_time * 0.04 + vec2(u_time * 0.2, 0.0)));
+      c = mix(c, vec3(0.86, 0.9, 0.92) * mix(vec3(1.0), u_sunCol, 0.4), foam * 0.5);
+    }
   }
   // rain: the ground darkens and takes a sheen; puddles stand in the low spots and on the roads
   if (u_wet > 0.01) {
@@ -174,10 +194,42 @@ export const WORLD_FS =
 in vec2 v_uv;
 out vec4 o;
 uniform sampler2D u_tex;
+uniform sampler2D u_norm;    // the shape of units and buildings: normal x, y and height, premultiplied (render/normals.ts)
+uniform sampler2D u_light;   // the light buffer, to light them from the side the fire is on
 uniform vec3 u_sunCol;
+uniform vec4 u_sun;          // shadow dir x, y, length per height, strength
+uniform float u_elev;
+uniform float u_night;
+uniform float u_hasNorm;
+uniform vec2 u_lightTexel;
 void main() {
-  vec4 c = texture(u_tex, vec2(v_uv.x, 1.0 - v_uv.y));
+  vec2 uv = vec2(v_uv.x, 1.0 - v_uv.y);
+  vec4 c = texture(u_tex, uv);
   c.rgb *= mix(vec3(1.0), u_sunCol, 0.3);
+  if (u_hasNorm > 0.5 && c.a > 0.02) {
+    vec4 nm = texture(u_norm, uv);
+    if (nm.a > 0.05) {
+      vec2 nxy = (nm.rg / nm.a) * 2.0 - 1.0;
+      vec3 N = vec3(nxy, sqrt(max(0.0, 1.0 - dot(nxy, nxy))));
+      // the sun rounds the shapes: a flat top keeps the art's own light, a slope toward the sun brightens, away darkens
+      vec3 Ls = normalize(vec3(-u_sun.x, -u_sun.y, 0.25 + u_elev * 2.2));
+      float sunK = (max(dot(N, Ls), 0.0) + 0.35) / (Ls.z + 0.35);
+      float day = min(1.0, u_sun.w * 1.6) * (1.0 - 0.6 * u_night);
+      c.rgb *= mix(1.0, clamp(sunK, 0.5, 1.5), 0.75 * day * nm.a);
+      // fires, flares and headlights light the side that faces them: the light buffer's slope says which way it comes
+      vec2 t = u_lightTexel * 3.0;
+      vec3 Lc = texture(u_light, v_uv).rgb;
+      float gx = dot(texture(u_light, v_uv + vec2(t.x, 0.0)).rgb - texture(u_light, v_uv - vec2(t.x, 0.0)).rgb, vec3(0.33));
+      float gy = dot(texture(u_light, v_uv + vec2(0.0, t.y)).rgb - texture(u_light, v_uv - vec2(0.0, t.y)).rgb, vec3(0.33));
+      vec2 g = vec2(gx, -gy);
+      float gl = length(g);
+      if (gl > 1e-4) {
+        vec3 Lp = normalize(vec3(g / gl, 0.5));
+        float side = max(dot(N, Lp) - Lp.z * N.z, 0.0);
+        c.rgb += Lc * side * c.a * nm.a * (1.2 + 3.2 * u_night) * min(1.0, gl * 20.0);
+      }
+    }
+  }
   o = c;
 }
 `;
@@ -241,7 +293,8 @@ void main() {
 /**
  * a particle per instance: position (world, already lifted by its height), size, opacity, kind, a velocity for
  * streaks, and its age as a share of its life. Kinds: 0 dark smoke, 1 light smoke, 2 fire, 3 spark, 4 debris,
- * 5 dirt, 6 flash, 7 ring, 8 ember, 9 fireball, 10 smoke screen.
+ * 5 dirt, 6 flash, 7 ring, 8 ember, 9 fireball, 10 smoke screen, 11 water spray. With u_shadow set, only the smoke is
+ * drawn, pushed away from the sun, as the density of the shadow it throws on the ground.
  */
 export const PART_VS =
   HEAD +
@@ -250,6 +303,8 @@ layout(location = 0) in vec4 a_p;   // x, y, size, alpha
 layout(location = 1) in vec4 a_k;   // kind, vx, vy, age
 uniform vec3 u_cam;
 uniform vec2 u_view;
+uniform float u_shadow;
+uniform vec4 u_sun;
 out vec2 v_q;
 out float v_a;
 flat out int v_k;
@@ -270,6 +325,8 @@ void main() {
   } else {
     float s = a_p.z * (k == 4 || k == 5 || k == 8 ? 0.5 : 1.0) * (k == 7 ? 1.08 : 1.0);
     wp = a_p.xy + q * s;
+    // the shadow of a puff falls away from the sun, farther the bigger (the higher) it has grown
+    if (u_shadow > 0.5) wp += u_sun.xy * a_p.z * 1.6;
   }
   vec2 sp = (wp - u_cam.xy) * u_cam.z;
   v_q = q;
@@ -295,9 +352,21 @@ out vec4 o;
 uniform sampler2D u_light;  // the light buffer: smoke glows from the fire under it
 uniform vec2 u_lightSize;
 uniform float u_night;
+uniform float u_shadow;     // drawing the smoke's shadow: density only
+uniform vec4 u_sun;         // shadow dir x, y, length per height, strength
+uniform float u_high;
+uniform float u_ultra;
 void main() {
   float d = length(v_q);
   vec4 c = vec4(0.0);
+  if (u_shadow > 0.5) {
+    if ((v_k != 0 && v_k != 1 && v_k != 10) || d >= 1.0) discard;
+    float n = vnoise(v_q * 2.3 + v_s);
+    float f = smoothstep(1.0, 0.0, d + (n - 0.5) * 0.35);
+    float al = (v_k == 0 ? 0.8 : v_k == 1 ? 0.45 : 0.55) * f * v_a;
+    o = vec4(0.0, 0.0, 0.0, al);
+    return;
+  }
   if (v_k == 0 || v_k == 1 || v_k == 10) {
     if (d >= 1.0) discard;
     // a ragged puff: soft, with a little noise in its edge
@@ -305,6 +374,15 @@ void main() {
     float f = smoothstep(1.0, 0.0, d + (n - 0.5) * 0.35);
     vec3 col = v_k == 0 ? vec3(0.15, 0.14, 0.13) : v_k == 1 ? vec3(0.65, 0.63, 0.58) : vec3(0.84, 0.84, 0.81);
     float al = (v_k == 0 ? 0.78 : v_k == 1 ? 0.6 : 0.5) * f;
+    if (u_high > 0.5) {
+      // a volume, not a disc: the side toward the sun lit, the far side in its own shade
+      vec2 toSun = -u_sun.xy / max(length(u_sun.xy), 1e-4);
+      float lit = dot(v_q, toSun) * (1.0 - 0.3 * d);
+      float sunny = min(1.0, u_sun.w * 1.6) * (1.0 - u_night);
+      col *= mix(1.0, 0.82 + 0.3 * (0.5 + 0.5 * lit), sunny);
+      // on Ultra a thick column has a denser, darker heart
+      if (u_ultra > 0.5 && v_k == 0) { col *= 1.0 - 0.3 * f; al = min(1.0, al * (1.0 + 0.25 * f)); }
+    }
     vec3 L = texture(u_light, gl_FragCoord.xy / u_lightSize).rgb;
     col += L * (0.35 + 0.5 * u_night) * (v_k == 0 ? 1.4 : 0.8);
     // lit from below: the fire under a column warms the underside of each puff, orange where it is hot. The light
@@ -340,6 +418,13 @@ void main() {
     vec3 col = mix(vec3(0.35, 0.08, 0.02), vec3(1.0, 0.55, 0.15), smoothstep(0.1, 0.55, f));
     col = mix(col, vec3(1.0, 0.95, 0.8), smoothstep(0.6, 0.95, f) * (1.0 - v_f));
     c = vec4(col * f * 1.6, 0.0) * v_a;
+  } else if (v_k == 11) {
+    // water thrown up by tracks and wheels: a quick white splash, lit like the smoke
+    if (d >= 1.0) discard;
+    float f = smoothstep(1.0, 0.15, d + (vnoise(v_q * 3.0 + v_s) - 0.5) * 0.4);
+    vec3 col = vec3(0.84, 0.88, 0.92) + texture(u_light, gl_FragCoord.xy / u_lightSize).rgb * 0.4;
+    float al = 0.7 * f;
+    c = vec4(col * al, al) * v_a;
   } else if (v_k == 3) {
     c = vec4(vec3(1.0, 0.85, 0.56) * (1.0 - abs(v_q.y)), 0.0) * v_a;
   } else if (v_k == 8) {
@@ -395,6 +480,40 @@ void main() {
 }
 `;
 
+// ------------------------------------------------------------------ smoothing the edges
+/**
+ * FXAA (after Timothy Lottes' FXAA 3.11, the small console version): where the brightness changes sharply, blend
+ * along the edge, so the lines of buildings, roads and hulls do not stair-step.
+ */
+export const FXAA_FS =
+  HEAD +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_tex;
+uniform vec2 u_texel;
+void main() {
+  const vec3 LUMA = vec3(0.299, 0.587, 0.114);
+  vec3 rgbM = texture(u_tex, v_uv).rgb;
+  float lNW = dot(texture(u_tex, v_uv + vec2(-1.0, -1.0) * u_texel).rgb, LUMA);
+  float lNE = dot(texture(u_tex, v_uv + vec2(1.0, -1.0) * u_texel).rgb, LUMA);
+  float lSW = dot(texture(u_tex, v_uv + vec2(-1.0, 1.0) * u_texel).rgb, LUMA);
+  float lSE = dot(texture(u_tex, v_uv + vec2(1.0, 1.0) * u_texel).rgb, LUMA);
+  float lM = dot(rgbM, LUMA);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if (lMax - lMin < max(0.0312, lMax * 0.125)) { o = vec4(rgbM, 1.0); return; }
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), (lNW + lSW) - (lNE + lSE));
+  float reduce = max((lNW + lNE + lSW + lSE) * 0.25 * (1.0 / 8.0), 1.0 / 128.0);
+  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+  dir = clamp(dir * rcp, vec2(-8.0), vec2(8.0)) * u_texel;
+  vec3 a = 0.5 * (texture(u_tex, v_uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture(u_tex, v_uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture(u_tex, v_uv - dir * 0.5).rgb + texture(u_tex, v_uv + dir * 0.5).rgb);
+  float lB = dot(b, LUMA);
+  o = vec4(lB < lMin || lB > lMax ? a : b, 1.0);
+}
+`;
+
 // ------------------------------------------------------------------ the last pass: light, fog, weather, the lens
 export const FINAL_FS =
   HEAD +
@@ -445,6 +564,27 @@ uniform float u_rainNow;
 uniform vec4 u_terr[16];     // Front mode: held towns and headquarters, world x, y, side (0 or 1), weight
 uniform int u_nTerr;
 uniform float u_front;       // how strongly the territory and the front line show, 0 to 1
+uniform sampler2D u_norm;    // units and buildings: normal and height (render/normals.ts), premultiplied
+uniform float u_hasNorm;
+uniform sampler2D u_shade;   // the shadows the smoke throws (alpha)
+uniform float u_shadeOn;
+uniform float u_sunA;        // how strong the sun's shadows are now
+uniform sampler2D u_mask2;   // r wheat fields, g open grassland (world)
+uniform vec2 u_wind;
+uniform float u_hdr;         // the scene holds light brighter than white
+
+/** the height of what stands at this point of the screen: buildings and units from the shape layer */
+float standAt(vec2 uv) {
+  vec4 n = texture(u_norm, uv);
+  return n.a > 0.05 ? n.b / n.a * 48.0 : 0.0;
+}
+
+/** a film's shoulder: below the knee as it was, above it bright light rolls off to white instead of clipping */
+vec3 shoulder(vec3 x) {
+  const float k = 0.78;
+  vec3 over = max(x - k, 0.0);
+  return min(x, vec3(k)) + (1.0 - k) * (1.0 - exp(-over / (1.0 - k)));
+}
 
 vec3 rainLayer(vec2 sp, float cw, float ch, float speed, float len, float dens, float a) {
   vec2 q = vec2(sp.x + sp.y * 0.22, sp.y - u_time * speed);
@@ -520,6 +660,38 @@ void main() {
     col = mix(col, texture(u_dof, uv).rgb, smoothstep(0.07, 0.36, band) * u_focus);
   }
   vec2 wp = u_cam.xy + vec2(uv.x, 1.0 - uv.y) * u_view / u_cam.z;
+
+  if (u_high > 0.5 && wp.y < u_world.z) {
+    vec4 here = texture(u_norm, uv);
+    float stand = u_hasNorm > 0.5 ? 1.0 - smoothstep(0.05, 0.5, here.a) : 1.0;
+    // the shadows of the smoke drifting over the ground and everything on it
+    if (u_shadeOn > 0.5) col *= 1.0 - 0.5 * texture(u_shade, uv).a * u_sunA * (1.0 - u_night);
+    // the ground darkens where something taller stands beside it: round buildings, under vehicles, along the woods
+    float h0 = u_hasNorm > 0.5 ? standAt(uv) : 0.0, occ = 0.0;
+    float c0 = texture(u_mask, wp / u_world.xy).g;
+    int taps = u_ultra > 0.5 ? 12 : 8;
+    float rad = clamp(9.0 * u_cam.z, 5.0, 28.0);
+    for (int i = 0; i < 12; i++) {
+      if (i >= taps) break;
+      float a = float(i) * 6.2832 / float(taps) + 0.4;
+      vec2 o2 = vec2(cos(a), sin(a)) * rad * (0.6 + 0.4 * float(i & 1));
+      if (u_hasNorm > 0.5) occ += clamp((standAt(uv + vec2(o2.x, -o2.y) / u_view) - h0) / 10.0, 0.0, 1.0);
+      float cn = texture(u_mask, (wp + o2 / u_cam.z * 1.6) / u_world.xy).g;
+      occ += clamp((cn - c0) * 1.6, 0.0, 1.0) * 0.7;
+    }
+    col *= 1.0 - 0.42 * clamp(occ / float(taps), 0.0, 1.0);
+    // gusts across the wheat and the grass: bands of sheen running with the wind
+    vec4 fm = texture(u_mask2, wp / u_world.xy);
+    float field = (fm.r + fm.g * 0.45) * stand;
+    if (field > 0.01) {
+      vec2 wd = normalize(u_wind + vec2(0.001));
+      float along = dot(wp, wd) * 0.012 - u_time * 1.1;
+      float gust = fbm(vec2(along, dot(wp, vec2(-wd.y, wd.x)) * 0.004) + vec2(0.0, u_time * 0.05));
+      float bright = smoothstep(0.5, 0.75, gust), dark = smoothstep(0.42, 0.3, gust);
+      float flick = vnoise(wp * 0.35 + wd * u_time * 3.0) - 0.5;
+      col *= 1.0 + field * (0.16 * bright - 0.07 * dark + 0.05 * flick) * (1.0 - 0.6 * u_night);
+    }
+  }
 
   // light: the darkness of the night, with the fires, guns, buildings and headlights lighting it
   vec3 L = texture(u_light, uv).rgb;
@@ -633,6 +805,8 @@ void main() {
   float lum = dot(col, vec3(0.3, 0.59, 0.11));
   col = mix(vec3(lum), col, u_weather == 2 ? 0.85 : u_weather == 1 ? 0.92 : 1.06);
   if (u_weather == 1) col *= vec3(0.94, 0.98, 1.05);
+  // bright fire, flares and lightning roll off to white like film instead of clipping flat
+  if (u_hdr > 0.5) col = shoulder(max(col, 0.0));
   col = clamp(col, 0.0, 1.0);
   col = mix(col, col * col * (3.0 - 2.0 * col), 0.18);
   // the cinema's grade

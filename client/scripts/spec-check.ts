@@ -60,7 +60,9 @@ import { CARDS, DRAFT, cardsFor } from '../src/game/data';
 import { scoreCard, lockedNotice } from '../src/game/sim/front';
 import { Calm } from '../src/game/render/calm';
 import { heatSources, HEAT } from '../src/game/render/heat';
-import { PART_FS } from '../src/game/render/gpu/shaders';
+import { PART_FS, PART_VS, WORLD_FS, GROUND_FS, FINAL_FS, FXAA_FS } from '../src/game/render/gpu/shaders';
+import { bodyNormals, decodeNormal, NORMAL_HEIGHT } from '../src/game/render/normals';
+import { fieldMask, FIELD_SCALE } from '../src/game/render/gpu/masks';
 import { fieldTroops } from '../src/game/troops';
 import { RAIN_AIR, rainOn, WET, wreckBurning, buildingFlames } from '../src/game/sim/wet';
 import { Life, LIFE, villages, villageQuiet, windowLit, birdsMayCross } from '../src/game/render/life';
@@ -5511,6 +5513,91 @@ check('GZ-51-R5', 'a wreck burns six seconds in the wet, twenty dry; buildings o
     expect(!wreckBurning(g, w) && wreckBurning(g, { t: WET.wreckBurn - 1 }), 'a wreck in the ' + k + ' burns wrong');
     expect(!buildingFlames(g), 'a building flames in the ' + k);
   }
+});
+
+// ================================================================== GZ-52: advanced graphics
+console.log('GZ-52 lit units and buildings, smoke shadows, a filmic finish, living water and fields');
+
+check('GZ-52-R1', 'a hull points up in the middle and out at the rim, tallest in the middle; the world pass lights by it', () => {
+  const n = 33,
+    px = bodyNormals(n, n, 0, 0.3, 12),
+    at = (i: number, j: number) => decodeNormal(px, (j * n + i) * 4);
+  const mid = at(16, 16),
+    east = at(30, 16),
+    west = at(2, 16);
+  expect(Math.abs(mid.x) < 0.02 && Math.abs(mid.y) < 0.02 && mid.a > 0.9, 'the middle does not face up');
+  expect(east.x > 0.5 && west.x < -0.5, 'the rim does not face out: ' + east.x.toFixed(2) + ', ' + west.x.toFixed(2));
+  expect(mid.h > east.h && Math.abs(mid.h - 12) < NORMAL_HEIGHT / 255 + 0.01, 'the middle is not tallest');
+  expect(at(0, 0).a === 0, 'a corner outside the body is covered');
+  // turned a quarter, the long axis runs north-south
+  const turned = bodyNormals(n, n, Math.PI / 2, 0.3, 12);
+  expect(decodeNormal(turned, (30 * n + 16) * 4).y > 0.5, 'the hull does not turn with its facing');
+  expect(WORLD_FS.includes('u_norm') && WORLD_FS.includes('u_hasNorm'), 'the world pass does not read the shapes');
+  expect(/Lc \* side/.test(WORLD_FS) && WORLD_FS.includes('u_night'), 'fires do not light the side facing them');
+});
+
+check('GZ-52-R2', 'smoke shadows are pushed away from the sun, and each puff is dark on its far side', () => {
+  expect(PART_VS.includes('u_sun.xy * a_p.z * 1.6'), 'the shadow is not offset from the sun');
+  expect(PART_FS.includes('u_shadow') && PART_FS.includes('-u_sun.xy'), 'puffs are not shaded away from the sun');
+  expect(/u_shadeOn > 0\.5\) col \*= 1\.0 - 0\.5 \* texture\(u_shade/.test(FINAL_FS), 'the shadow is not laid on the scene');
+  expect(FINAL_FS.includes('(1.0 - u_night)'), 'smoke shadows do not fade at night');
+});
+
+check('GZ-52-R3', 'bright light rolls off instead of clipping; ground is shaded beside tall things; edges smoothed', () => {
+  expect(FINAL_FS.includes('vec3 shoulder(vec3 x)') && FINAL_FS.includes('col = shoulder('), 'no highlight shoulder');
+  // the shoulder in JS: unchanged below the knee, under 1 for any light
+  const knee = 0.78,
+    sh = (x: number) => (x <= knee ? x : knee + (1 - knee) * (1 - Math.exp(-(x - knee) / (1 - knee))));
+  expect(sh(0.5) === 0.5 && sh(4) < 1 && sh(1) > sh(0.9), 'the shoulder curve is wrong');
+  expect(/col \*= 1\.0 - 0\.42 \* clamp\(occ/.test(FINAL_FS), 'no ambient occlusion');
+  expect(FXAA_FS.includes('u_texel') && FXAA_FS.includes('lMax - lMin') && FXAA_FS.includes('dir'), 'no FXAA pass');
+});
+
+check('GZ-52-R4', 'water moves in waves with the wind, glints in the sun, and foams at the banks', () => {
+  expect(GROUND_FS.includes('float waveAt(vec2 p)') && GROUND_FS.includes('u_wind'), 'no waves');
+  expect(/pow\(max\(dot\(wn, Hw\), 0\.0\), 80\.0\)/.test(GROUND_FS), 'no sun glint on the waves');
+  expect(GROUND_FS.includes('foam'), 'no foam at the banks');
+});
+
+check('GZ-52-R5', 'the field mask marks the wheat and open grass only; gusts run across it', () => {
+  const w = 40,
+    h = 20,
+    wheat = [{ x: 10 * FIELD_SCALE, y: 10 * FIELD_SCALE, r: 4 * FIELD_SCALE }],
+    open = (x: number) => x < 25 * FIELD_SCALE;
+  const m = fieldMask(w, h, wheat, open),
+    at = (i: number, j: number) => [m[(j * w + i) * 4], m[(j * w + i) * 4 + 1]];
+  expect(at(10, 10)[0] > 200 && at(10, 10)[1] === 0, 'the middle of the wheat is not wheat');
+  expect(at(20, 10)[0] === 0 && at(20, 10)[1] === 200, 'open ground is not grass');
+  expect(at(35, 10)[0] === 0 && at(35, 10)[1] === 0, 'closed ground has grass');
+  expect(at(0, 0)[0] === 0, 'wheat outside its circle');
+  expect(FINAL_FS.includes('u_mask2') && FINAL_FS.includes('gust'), 'no gusts in the final pass');
+});
+
+check('GZ-52-R6, GZ-52-R7, GZ-52-R8', 'spray from a wet moving vehicle only; drawing leaves the game alone; Low throws none', () => {
+  const g = quiet();
+  const hq = hqOf(g, UA);
+  const wetTank = g.spawn('tank', UA, hq.x + 300, hq.y - 300),
+    dryTank = g.spawn('tank', UA, hq.x - 300, hq.y - 300),
+    parked = g.spawn('tank', UA, hq.x, hq.y - 500);
+  wetTank.order = MOVE(wetTank.x + 400, wetTank.y);
+  dryTank.order = MOVE(dryTank.x + 400, dryTank.y);
+  const before = g.hash();
+  const throwFrom = (list: Unit[], on = true) => {
+    const p = new Particles();
+    p.enabled = on;
+    p.cap = 10000;
+    p.spray(list, UA, 0.2, u => u === wetTank || u === parked);
+    return p.size;
+  };
+  expect(throwFrom([wetTank]) > 0, 'no spray from a wet moving tank');
+  expect(throwFrom([dryTank]) === 0, 'spray from a dry tank');
+  expect(throwFrom([parked]) === 0, 'spray from a parked tank');
+  expect(throwFrom([wetTank], false) === 0, 'spray on Low');
+  bodyNormals(24, 24, wetTank.angle, 0.3, 10);
+  fieldMask(8, 8, [], () => true);
+  expect(g.hash() === before, 'drawing changed the game');
+  expect(/if \(u_hdr > 0\.5\) col = shoulder/.test(FINAL_FS), 'the shoulder is not left out without a float scene');
+  expect(/if \(u_hasNorm > 0\.5 && c\.a > 0\.02\)/.test(WORLD_FS), 'the world pass lights without the shape layer');
 });
 
 // ---------------------------------------------------------------- the result

@@ -29,7 +29,7 @@ export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
  * Each volume is a box [x, y, w, h] or a drum [x, y, radius], in units of the building's r, and how tall it stands.
  */
 type Volume = [number, number, number, number] | [number, number, number];
-const VOLUMES: Record<string, { k: number; v: Volume[] }> = {
+export const VOLUMES: Record<string, { k: number; v: Volume[] }> = {
   hq: { k: 0.2, v: [[-0.7, -0.7, 1.4, 1.4]] },
   barracks: {
     k: 0.14,

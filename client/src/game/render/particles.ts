@@ -6,7 +6,7 @@ import type { Effect, Projectile, Struct, Unit, Wreck } from '../types';
 
 type Ctx = CanvasRenderingContext2D;
 
-const K = { SmokeDark: 0, SmokeLight: 1, Fire: 2, Spark: 3, Debris: 4, Dirt: 5, Flash: 6, Ring: 7, Ember: 8 } as const;
+const K = { SmokeDark: 0, SmokeLight: 1, Fire: 2, Spark: 3, Debris: 4, Dirt: 5, Flash: 6, Ring: 7, Ember: 8, Spray: 11 } as const;
 type K = (typeof K)[keyof typeof K];
 
 interface P {
@@ -428,6 +428,33 @@ export class Particles {
     }
   }
 
+  private sprayT = 0;
+  /**
+   * water thrown up from the tracks and wheels of vehicles driving through soaked ground or along a river bank;
+   * `wetAt` says where a vehicle splashes
+   */
+  spray(units: Unit[], PL: number, dt: number, wetAt: (u: Unit) => boolean) {
+    if (!this.enabled) return;
+    this.sprayT -= dt;
+    if (this.sprayT > 0) return;
+    this.sprayT = 0.15;
+    for (const u of units) {
+      if (u.dead || u.def.air || u.def.troop || u.aboard || u.team < 0 || u.order.kind !== 'move') continue;
+      if ((!u.seenBy[PL] && u.team !== PL) || !wetAt(u)) continue;
+      const ca = Math.cos(u.angle),
+        sa = Math.sin(u.angle),
+        r = u.def.r;
+      for (const side of [-1, 1])
+        this.add(K.Spray, u.x - ca * r * 0.3 - sa * side * r * 0.55, u.y - sa * r * 0.3 + ca * side * r * 0.55, {
+          vx: -sa * side * this.rnd(10, 22) - ca * 8,
+          vy: ca * side * this.rnd(10, 22) - sa * 8,
+          s: this.rnd(1.4, 2.4),
+          grow: 7,
+          life: this.rnd(0.35, 0.6),
+        });
+    }
+  }
+
   /** a building burning: a column of smoke from one badly hit, flames from one nearly gone (in dry weather only:
    * rain and snow leave it smouldering) */
   buildings(structs: Struct[], PL: number, dt: number, flames = true) {
@@ -564,9 +591,9 @@ export class Particles {
     c.save();
     // smoke, then what lies on the ground, then everything that glows
     for (const p of this.ps) {
-      if (p.delay > 0 || (p.k !== K.SmokeDark && p.k !== K.SmokeLight)) continue;
+      if (p.delay > 0 || (p.k !== K.SmokeDark && p.k !== K.SmokeLight && p.k !== K.Spray)) continue;
       const f = p.t / p.life;
-      c.globalAlpha = Math.min(1, f * 6) * (1 - f);
+      c.globalAlpha = p.k === K.Spray ? 0.7 * (1 - f) : Math.min(1, f * 6) * (1 - f);
       const s = p.s;
       c.drawImage(p.k === K.SmokeDark ? sp.smokeDark : sp.smokeLight, p.x - s, p.y - s, s * 2, s * 2);
     }

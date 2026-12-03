@@ -1,7 +1,9 @@
 // The graphics setting, kept in the browser between games:
 //   Low draws no particles and no lighting extras, for slower machines;
-//   High draws the particles, the lights at night, the weather layers, cloud shadows, close-up grain and dust;
-//   Ultra adds, on the graphics card, bloom, heat haze, shock waves and denser fire and sparks.
+//   High draws the particles, the lights at night, the weather layers, cloud shadows, close-up grain and dust, and on
+//     the graphics card bloom, heat haze, shock waves, lit units and buildings, smoke shadows, the filmic finish
+//     (highlight shoulder, ambient occlusion, FXAA), moving water and wind in the fields;
+//   Ultra adds a full-size shape layer, more ambient-occlusion taps, dense smoke cores and denser fire and sparks.
 // On machines with WebGL2 the graphics card composes the frame (render/gpu/); GPU.on says it is doing so this frame.
 const KEY = 'greyzone.gfx';
 const GPU_KEY = 'greyzone.gpu';
