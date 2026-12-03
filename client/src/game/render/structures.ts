@@ -626,12 +626,18 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
 export function drawDepot(c: CanvasRenderingContext2D, d: Site) {
   c.save();
   c.translate(d.x, d.y);
-  c.fillStyle =
-    d.owner === UA ? 'rgba(58,134,255,0.18)' : d.owner === RU ? 'rgba(193,18,31,0.18)' : 'rgba(200,200,180,0.12)';
+  // a town cut off from its headquarters (Front mode) is greyed
+  c.fillStyle = d.cut
+    ? 'rgba(120,120,110,0.22)'
+    : d.owner === UA
+      ? 'rgba(58,134,255,0.18)'
+      : d.owner === RU
+        ? 'rgba(193,18,31,0.18)'
+        : 'rgba(200,200,180,0.12)';
   c.beginPath();
   c.arc(0, 0, d.r, 0, Math.PI * 2);
   c.fill();
-  c.strokeStyle = d.owner === UA ? TEAMS[UA].color : d.owner === RU ? TEAMS[RU].color : '#b8b4a0';
+  c.strokeStyle = d.cut ? '#8a8676' : d.owner === UA ? TEAMS[UA].color : d.owner === RU ? TEAMS[RU].color : '#b8b4a0';
   c.lineWidth = 2;
   c.setLineDash([8, 6]);
   c.stroke();
@@ -654,8 +660,13 @@ export function drawDepot(c: CanvasRenderingContext2D, d: Site) {
   c.font = '11px Barlow, sans-serif';
   c.textAlign = 'center';
   c.fillText(d.name, 0, d.r + 15);
+  if (d.cut) {
+    c.font = '700 11px "Barlow Condensed", sans-serif';
+    c.fillStyle = '#e0a030';
+    c.fillText('CUT OFF', 0, d.r + 28);
+  }
   // the warehouse: what the next cash truck will carry, and what a captor loots half of
-  if (d.owner >= 0 && d.stock >= 1) {
+  else if (d.owner >= 0 && d.stock >= 1) {
     c.font = '600 11px "Barlow Condensed", sans-serif';
     c.fillStyle = '#ffd60a';
     c.fillText('warehouse ' + Math.floor(d.stock), 0, d.r + 28);

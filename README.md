@@ -15,6 +15,8 @@ On the graphics card (WebGL2, in nearly every browser and the desktop app) the b
 - the piloted drone's own camera, in daylight, thermal or night vision, breaking up near jammers;
 - god rays at dawn and dusk, lightning and thunder in night storms, and water that mirrors fires and lightning.
 
+**The Front mode** (the default start) is simple to begin and deep to master. Each side starts lean (rifles, FPVs, Mavics and IFVs) and drafts four doctrine cards over the battle, one of three offered at 0:00, 4:00, 9:00 and 15:00, without pausing. Cards unlock tanks, guns, air defence, electronic warfare, fiber drones, raiders, engineers, heavy drones, NATO aid or robots (Ukraine), and strike campaigns or storm assaults (Russia), and each is strong against some cards and weak against others. The enemy's cards stay face down until you see what they give. Towns pay only while a road joins them to the headquarters: take the right town or bridge and the enemy's towns behind it are cut off. Hold Tab for the strategy view with the front line.
+
 Battles open like a film: the camera sinks through the clouds to the front, follows the briefing, and settles on the headquarters. In solo battles the big moments (the first town taken, an F-16 arriving, a Geran wave in sight, the headquarters badly hit) get a few seconds of slow-motion cinema; a click or any key hands the battle back, and "Battle cutscenes" in the menu turns them off.
 
 The Graphics button cycles Low, High and Ultra. Without WebGL2 (or with `?gpu=0`) the game draws on the 2D canvas as before.

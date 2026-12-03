@@ -46,6 +46,8 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-40](GZ-40-nato-f16.md) | Drones for NATO, an F-16 for Ukraine | 9 | 0 | 8 |
 | [GZ-41](GZ-41-battle-graphics-and-sound.md) | Battle graphics and sound | 9 | 0 | 2 |
 | [GZ-42](GZ-42-gpu-graphics.md) | Graphics on the graphics card | 11 | 0 | 6 |
+| [GZ-43](GZ-43-doctrine-draft.md) | The Front mode: doctrine draft | 11 | 0 | 11 |
+| [GZ-44](GZ-44-supply-chain.md) | The Front mode: supply chain | 10 | 0 | 9 |
 | [GZ-45](GZ-45-cinema.md) | Cutscenes, god rays and lightning | 10 | 0 | 7 |
 
 ## How a requirement is written

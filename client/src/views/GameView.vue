@@ -43,6 +43,7 @@ import LegendPanel from '../components/game/LegendPanel.vue';
 import BattleLog from '../components/game/BattleLog.vue';
 import Cutscene from '../components/game/Cutscene.vue';
 import CinemaOverlay from '../components/game/CinemaOverlay.vue';
+import FrontHud from '../components/game/FrontHud.vue';
 import { Director, CINEMA } from '../game/cinema/director';
 import { descent, briefingShot, settle } from '../game/cinema/intros';
 import { Moments } from '../game/cinema/moments';
@@ -620,6 +621,12 @@ function attach() {
       return;
     }
     if (result.value) return;
+    // Front mode: Tab held shows the strategy view (territory, the front line, supply links)
+    if (e.code === 'Tab' && game.front) {
+      renderer.strategy = true;
+      e.preventDefault();
+      return;
+    }
     // flying a drone by hand: C switches its camera between auto, plain, thermal and night vision
     if (e.code === 'KeyC' && controller.view.pilot && !e.ctrlKey && !e.metaKey) {
       msg('Camera: ' + renderer.cycleCam());
@@ -628,8 +635,11 @@ function attach() {
     }
     if (controller.keyDown(e)) e.preventDefault();
   });
+  // Tab released outside the window (Alt+Tab away) would leave the strategy view stuck on
+  on(window, 'blur', () => (renderer.strategy = false));
   on(window, 'keyup', e => {
     if (e.key === 'Alt') e.preventDefault();
+    if (e.code === 'Tab') renderer.strategy = false;
     controller.keyUp(e);
   });
   // a closed tab still gets logged as abandoned: keepalive lets the request outlive the page
@@ -1136,6 +1146,7 @@ function continuePlaying() {
           :tick="hudTick"
           @skip="advanceObjective"
         />
+        <FrontHud v-if="ctl && game.front && !cut && !replay" :ctl="ctl" :tick="hudTick" />
         <CinemaOverlay :hint="momentOn" />
         <Cutscene
           v-if="cut"

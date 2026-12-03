@@ -74,6 +74,10 @@ export interface GpuInput {
   /** a lightning flash, 0 to 1, and the way its light falls */
   flash: number;
   flashDir: [number, number];
+  /** Front mode: held towns and headquarters (x, y, side, weight per point), how many, and how strongly to show */
+  terr: Float32Array;
+  nTerr: number;
+  front: number;
 }
 
 export class GpuFrame {
@@ -476,6 +480,9 @@ export class GpuFrame {
     gl.uniform1f(p.u.u_flash, f.flash);
     gl.uniform1f(p.u.u_wet, f.wet);
     gl.uniform1f(p.u.u_rainNow, f.rain ? 1 : 0);
+    gl.uniform4fv(p.u.u_terr, f.terr);
+    gl.uniform1i(p.u.u_nTerr, f.nTerr);
+    gl.uniform1f(p.u.u_front, f.front);
     gl.uniform3f(p.u.u_cam, cam[0], cam[1], cam[2]);
     gl.uniform2f(p.u.u_view, f.vw, f.vh);
     gl.uniform3f(p.u.u_world, W, H, H_LAND);
