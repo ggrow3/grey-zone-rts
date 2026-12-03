@@ -83,7 +83,7 @@ export const FOOD = {
   /** the headquarters stock at the start, and what its kitchens add a second, for Ukraine and for Russia: Russia's
    * army is fed by rail from its own interior, so its stock starts bigger and fills faster */
   start: [300, 450] as [number, number],
-  kitchens: [1.5, 2.5] as [number, number],
+  kitchens: [1.8, 2.5] as [number, number],
   /** supplies a grain or oil truck brings from a wheat field or gas site (one every grainPeriod seconds), and a supply truck carries to a town */
   grainLoad: 100,
   grainPeriod: 40,

@@ -37,7 +37,7 @@ much as winning fights.
 ### The larder
 
 - **GZ-1-R16** (Event-driven) When a game starts, the game shall put 300 rations in Ukraine's larder.
-- **GZ-1-R20** (Ubiquitous) The game shall add 1.5 rations a second to Ukraine's larder from the headquarters kitchens.
+- **GZ-1-R20** (Ubiquitous) The game shall add 1.8 rations a second to Ukraine's larder from the headquarters kitchens.
 - **GZ-1-R12** (Ubiquitous) The game shall send one grain truck every 40 seconds from each unburnt wheat field a side holds.
 - **GZ-1-R11** (Event-driven) When a grain truck reaches its headquarters, the game shall add 100 rations to the larder, and 150 if the side has researched Logistics, and twice that if a silo stands by its field (GZ-19).
 
@@ -63,7 +63,7 @@ much as winning fights.
 
 ```mermaid
 flowchart LR
-  W["Wheat field<br/>grain truck every 40 s"] -- "100 rations" --> L["Headquarters larder<br/>starts at 300, kitchens add 1.5 a second"]
+  W["Wheat field<br/>grain truck every 40 s"] -- "100 rations" --> L["Headquarters larder<br/>starts at 300, kitchens add 1.8 a second"]
   L -- "squads within 300" --> S1["Squad near the headquarters"]
   L -- "supply truck, up to 100" --> T["Town stores<br/>at most 300"]
   T -- "squads within 120 of the ring" --> S2["Squad at the front"]

@@ -175,7 +175,7 @@ check('GZ-1-R1, GZ-1-R8', 'a squad beside its headquarters refills from the lard
   expect(u.rations! > 99, 'after 5 s it carries ' + u.rations!.toFixed(1));
   run(g, 20, () => (max = Math.max(max, u.rations!)));
   expect(max <= 100 + 1e-9, 'it carried ' + max);
-  expect(g.food[UA] < larder + 25 * 1.5, 'the larder did not pay for it');
+  expect(g.food[UA] < larder + 25 * 1.8, 'the larder did not pay for it');
 });
 
 check('GZ-1-R9', 'a squad beside a held town with stores refills from them', () => {
@@ -191,13 +191,13 @@ check('GZ-1-R9', 'a squad beside a held town with stores refills from them', () 
   expect(town.food! < 200 - 45, 'the stores hold ' + town.food!.toFixed(1));
 });
 
-check('GZ-1-R20, GZ-31-R2', 'the kitchens add 1.5 supplies a second for Ukraine and 2.5 for Russia', () => {
+check('GZ-1-R20, GZ-31-R2', 'the kitchens add 1.8 supplies a second for Ukraine and 2.5 for Russia', () => {
   const g = quiet();
   clearSquads(g, UA);
   clearSquads(g, RU);
   const before = [g.food[UA], g.food[RU]];
   run(g, 10);
-  expect(near(g.food[UA] - before[0], 15, 0.05), "Ukraine's stock grew by " + (g.food[UA] - before[0]).toFixed(3));
+  expect(near(g.food[UA] - before[0], 18, 0.05), "Ukraine's stock grew by " + (g.food[UA] - before[0]).toFixed(3));
   expect(near(g.food[RU] - before[1], 25, 0.05), "Russia's stock grew by " + (g.food[RU] - before[1]).toFixed(3));
 });
 

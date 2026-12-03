@@ -28,7 +28,7 @@ Ukraine is a choice of style and not of difficulty.
 ### Russia's supply line
 
 - **GZ-31-R1** (Event-driven) When a game starts, the game shall put 300 supplies in Ukraine's stock and 450 in Russia's.
-- **GZ-31-R2** (Ubiquitous) The game shall add 1.5 supplies a second to Ukraine's stock and 2.5 a second to Russia's from the headquarters kitchens.
+- **GZ-31-R2** (Ubiquitous) The game shall add 1.8 supplies a second to Ukraine's stock and 2.5 a second to Russia's from the headquarters kitchens.
 
 ### The computer opponent
 

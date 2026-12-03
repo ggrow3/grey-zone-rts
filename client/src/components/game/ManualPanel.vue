@@ -501,7 +501,7 @@ const CONTROLS: [string, string][] = [
           squad; they come slowly, faster with towns and wheat held. Power comes from the grid (below) and charges the
           battery drones. Supplies are one stock at the headquarters, filled by the kitchens and by the grain and oil
           trucks from your wheat fields and gas sites. Russia, fed by rail from its interior, starts with 450 to
-          Ukraine's 300 and its kitchens add 2.5 a second to Ukraine's 1.5. A new squad or vehicle takes 100 from it, a
+          Ukraine's 300 and its kitchens add 2.5 a second to Ukraine's 1.8. A new squad or vehicle takes 100 from it, a
           shell 3, a bomb 10. Squads eat and vehicles burn supplies as they drive, and both refill near the headquarters
           or a town your supply trucks have stocked. Out of supplies a squad fights at 60%, a vehicle crawls, a gun
           waits for shells and a bomber for bombs: cut the trucks and a whole front starves.
