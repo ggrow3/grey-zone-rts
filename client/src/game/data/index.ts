@@ -8,3 +8,5 @@ export * from './rules';
 export * from './barks';
 export * from './text';
 export * from './front';
+export * from './controls';
+export * from './fieldnotes';

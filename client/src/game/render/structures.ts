@@ -31,16 +31,42 @@ export function drawFootprintShadow(c: CanvasRenderingContext2D, s: Struct) {
 type Volume = [number, number, number, number] | [number, number, number];
 const VOLUMES: Record<string, { k: number; v: Volume[] }> = {
   hq: { k: 0.2, v: [[-0.7, -0.7, 1.4, 1.4]] },
-  barracks: { k: 0.14, v: [[-0.95, -0.62, 1.9, 0.54], [-0.95, 0.08, 1.9, 0.54]] },
+  barracks: {
+    k: 0.14,
+    v: [
+      [-0.95, -0.62, 1.9, 0.54],
+      [-0.95, 0.08, 1.9, 0.54],
+    ],
+  },
   droneWorks: { k: 0.24, v: [[-1, -0.8, 1.1, 1.6]] },
   armorPlant: { k: 0.26, v: [[-1, -0.8, 1.4, 1.6]] },
   radar: { k: 0.12, v: [[0, 0, 0.85]] },
-  powerPlant: { k: 0.22, v: [[-1, -0.7, 1.1, 1.4], [0.55, -0.38, 0.34], [0.55, 0.38, 0.34]] },
+  powerPlant: {
+    k: 0.22,
+    v: [
+      [-1, -0.7, 1.1, 1.4],
+      [0.55, -0.38, 0.34],
+      [0.55, 0.38, 0.34],
+    ],
+  },
   generator: { k: 0.14, v: [[-0.9, -0.45, 1.3, 0.9]] },
   aidPost: { k: 0.12, v: [[-1, -0.7, 2, 1.4]] },
   pump: { k: 0.16, v: [[-0.35, -0.85, 0.7, 0.55]] },
-  derrick: { k: 0.2, v: [[0.75, -0.7, 0.28], [0.75, 0.7, 0.28]] },
-  silo: { k: 0.32, v: [[-0.45, -0.35, 0.42], [0.45, -0.35, 0.42], [0, 0.45, 0.42]] },
+  derrick: {
+    k: 0.2,
+    v: [
+      [0.75, -0.7, 0.28],
+      [0.75, 0.7, 0.28],
+    ],
+  },
+  silo: {
+    k: 0.32,
+    v: [
+      [-0.45, -0.35, 0.42],
+      [0.45, -0.35, 0.42],
+      [0, 0.45, 0.42],
+    ],
+  },
   apartments: { k: 0.32, v: [[-1, -0.7, 2, 1.4]] },
   hospital: { k: 0.24, v: [[-1, -0.8, 2, 1.6]] },
   school: { k: 0.2, v: [[-1, -0.6, 2, 1.2]] },
@@ -165,19 +191,16 @@ function hash01(n: number): number {
   return x - Math.floor(x);
 }
 
-/** roofs lit from the north-west: lighter there, darker to the south-east, cached per side and size */
-const ROOF_TONES: [string, string][] = [
-  ['#2f5aa8', '#152d5a'],
-  ['#80232a', '#3c0c10'],
-];
+/** roofs lit from the north-west: lighter there, darker to the south-east, cached per colour and size */
 const roofCache = new Map<string, CanvasGradient>();
 function roof(c: CanvasRenderingContext2D, team: number, r: number): CanvasGradient {
-  const key = team + ':' + Math.round(r);
+  const tones = TEAMS[team].roof,
+    key = tones[0] + ':' + Math.round(r);
   let gr = roofCache.get(key);
   if (!gr) {
     gr = c.createLinearGradient(-r, -r, r, r);
-    gr.addColorStop(0, ROOF_TONES[team][0]);
-    gr.addColorStop(1, ROOF_TONES[team][1]);
+    gr.addColorStop(0, tones[0]);
+    gr.addColorStop(1, tones[1]);
     roofCache.set(key, gr);
   }
   return gr;
