@@ -675,7 +675,8 @@ export class AudioDirector {
       this.thump(o, 45, 26, 1.1, 0.25, t);
     }
     const quiet = now - this.lastBoomAt > 10000;
-    if (!night && g.weather.kind === 'clear' && quiet && now > this.nextBird) {
+    // birdsong only once the guns have been still for a while, like the flocks on the map (render/life.ts)
+    if (!night && g.weather.kind === 'clear' && now - this.lastBoomAt > 45000 && now > this.nextBird) {
       this.nextBird = now + 4000 + Math.random() * 7000;
       const p: Place = { pan: Math.random() * 1.4 - 0.7, gain: 0.5, cutoff: 12000, delay: 0 };
       const o = this.out(p, 0.3, 'amb'),

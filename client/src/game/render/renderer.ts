@@ -17,7 +17,9 @@ import type { Terrain } from '../terrain';
 import { DAY_CYCLE, NIGHT_FROM } from '../sim/constants';
 import { Particles } from './particles';
 import { drawOccupants } from './occupants';
-import { drawBirds, drawDrift } from './ambient';
+import { drawBirds, drawDrift, birdCycle } from './ambient';
+import { Calm } from './calm';
+import { Life, drawLife, villages, villageQuiet, windowLit, birdsMayCross } from './life';
 import { VEH } from './vehicles';
 import { Rng } from '../rng';
 import { mark, end, count, PERF } from '../perf';
@@ -101,6 +103,13 @@ export class Renderer {
   private rutAt = 0;
   private rutLast = new Map<number, { x: number; y: number }>();
   private rutT = 0;
+  /** the memory of the fighting, and the life on quiet ground that keeps away from it: drawing only, one per game */
+  calm = new Calm();
+  life: Life | null = null;
+  private lifeFor: Game | null = null;
+  private birdAt = -1;
+  private birdOk = false;
+  private chimPts: { x: number; y: number }[] = [];
 
   constructor(public tc: TerrainCanvas) {
     this.fog = document.createElement('canvas');
@@ -175,6 +184,13 @@ export class Renderer {
     this.vy0 = cam.y - m;
     this.vx1 = cam.x + vw / cam.z + m;
     this.vy1 = cam.y + vh / cam.z + m;
+    if (this.lifeFor !== g) {
+      this.lifeFor = g;
+      this.calm = new Calm();
+      this.life = new Life(g);
+    }
+    this.calm.ingest(g);
+    if (GFX.high) this.life?.update(g, this.calm, g.gameTime);
     this.fx.enabled = GFX.high;
     this.fx.budget = PERF.budget;
     // the graphics card draws thousands of particles in one call: let the blasts throw more
@@ -333,6 +349,7 @@ export class Renderer {
       for (const u of g.units)
         if (!u.dead && !u.def.air && !u.def.troop && !u.aboard && (u.team === PL || u.seenBy[PL]) && u.order.kind === 'move')
           light(u.x + Math.cos(u.angle) * 16, u.y + Math.sin(u.angle) * 16, 30, 0.55 * night, 1, 0.95, 0.82);
+      this.windows(g, (x, y) => light(x, y, 13, 0.5 * night, 1, 0.78, 0.45));
     }
     // ---- particles: the smoke and debris laid over, then what glows added on
     const P = this.partBuf;
@@ -812,10 +829,33 @@ export class Renderer {
     return (this.puffCv = cv);
   }
 
+  /** the chimneys of the quiet villages in view */
+  private chimneys(g: Game) {
+    const out = this.chimPts;
+    out.length = 0;
+    for (const vl of villages(g))
+      if (this.seen(vl.x, vl.y, vl.r) && villageQuiet(this.calm, vl, g.gameTime)) for (const p of vl.chimneys) out.push(p);
+    return out;
+  }
+
+  /** the lit windows of the quiet villages in view, by night */
+  private windows(g: Game, fn: (x: number, y: number) => void) {
+    if (!GFX.high) return;
+    const t = g.gameTime;
+    villages(g).forEach((vl, i) => {
+      if (!this.seen(vl.x, vl.y, vl.r) || !villageQuiet(this.calm, vl, t)) return;
+      vl.windows.forEach((w, j) => {
+        if (windowLit(i, j, t)) fn(w.x, w.y);
+      });
+    });
+  }
+
   /** ground units, shells in flight, then the aircraft in altitude order, then the effects */
   private drawUnitsAndEffects(ctx: Ctx, g: Game, v: View, now: number) {
     const PL = v.team;
     mark('units');
+    // deer, hares and cattle on quiet ground, under everything that fights
+    if (GFX.high && this.life) drawLife(ctx, this.life.shown(), g.gameTime, v.cam.z, (x, y, r) => this.seen(x, y, r));
     let drawn = 0;
     const low: Unit[] = [],
       high: Unit[] = [];
@@ -843,11 +883,18 @@ export class Renderer {
     this.fx.wrecks(g.wrecks, dt);
     this.fx.trails(g.projectiles, g.units, PL, dt);
     this.fx.buildings(g.structs, PL, dt);
+    if (GFX.high) this.fx.chimneys(this.chimneys(g), dt, (g.weather.kind === 'snow' ? 1.6 : 1) * (SUN.elev < 0.2 ? 1.3 : 1));
     // on the graphics card the particles go up in one buffer (gpuInput)
     if (!GPU.on) this.fx.draw(ctx);
-    // birds over the field on a fair day
-    if (GFX.high && !g.isNight() && (g.weather.kind === 'clear' || g.weather.kind === 'fog'))
-      drawBirds(ctx, this.vx0, this.vy0, this.vx1 - this.vx0, this.vy1 - this.vy0, now, g.effects);
+    // birds over the field on a fair day, crossing only a view that has been quiet for a while
+    if (GFX.high && !g.isNight() && (g.weather.kind === 'clear' || g.weather.kind === 'fog')) {
+      const cyc = birdCycle(now);
+      if (cyc !== this.birdAt) {
+        this.birdAt = cyc;
+        this.birdOk = birdsMayCross(this.calm, this.vx0, this.vy0, this.vx1, this.vy1, g.gameTime);
+      }
+      if (this.birdOk) drawBirds(ctx, this.vx0, this.vy0, this.vx1 - this.vx0, this.vy1 - this.vy0, now, g.effects);
+    }
     count('particles', this.fx.size);
     end('particles');
   }
@@ -1420,6 +1467,7 @@ export class Renderer {
         u.order.kind === 'move'
       )
         lights.push({ x: u.x + Math.cos(u.angle) * 16, y: u.y + Math.sin(u.angle) * 16, r: 30, a: 0.55 });
+    this.windows(g, (x, y) => lights.push({ x, y, r: 13, a: 0.5 }));
     d.globalCompositeOperation = 'destination-out';
     let n = 0;
     for (const L of lights) {

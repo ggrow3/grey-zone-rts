@@ -58,6 +58,9 @@ import { descent, settle } from '../src/game/cinema/intros';
 import { Moments } from '../src/game/cinema/moments';
 import { CARDS, DRAFT, cardsFor } from '../src/game/data';
 import { scoreCard } from '../src/game/sim/front';
+import { Calm } from '../src/game/render/calm';
+import { Life, LIFE, villages, villageQuiet, windowLit, birdsMayCross } from '../src/game/render/life';
+import type { Herd } from '../src/game/render/life';
 import { cutsIfTaken } from '../src/game/sim/supplyline';
 import { updateHold } from '../src/game/sim/goals';
 import { TICKS_PER_TURN, LocalSession } from '../src/game/session';
@@ -4840,6 +4843,180 @@ check('GZ-44-R10', 'the computer counts a town whose capture would cut enemy tow
       }
     }
   expect(false, 'no capture would cut anything off');
+});
+
+// ================================================================== GZ-47: life on quiet ground
+console.log('GZ-47 life on quiet ground');
+
+/** a quiet game, its memory of the fighting and its herds, looked at once at the start */
+function quietLife() {
+  const g = quiet(),
+    calm = new Calm(),
+    life = new Life(g);
+  life.update(g, calm, 0);
+  return { g, calm, life };
+}
+const herdsOf = (life: Life, kind: string) => life.shown().filter(h => h.kind === kind);
+const keyOf = (h: Herd) => h.kind + h.id;
+/** a herd's state now (read fresh, after the checks above narrowed it) */
+const stateOf = (h: Herd): string => h.state;
+/** how far out a point is from a wood's middle, 1 at its edge (woods are ellipses half again as wide as tall) */
+const woodEdge = (g: Game, x: number, y: number) =>
+  Math.min(...g.terrain.forestPx.map(f => Math.hypot((x - f.x) / (f.r * 1.3), (y - f.y) / f.r)));
+
+check('GZ-47-R1', 'a flock crosses only a view nobody has fought in for 45 seconds', () => {
+  const calm = new Calm();
+  expect(birdsMayCross(calm, 1000, 1000, 2000, 1600, 100), 'no flock over ground never fought on');
+  calm.stamp(1500, 1300, 80);
+  expect(!birdsMayCross(calm, 1000, 1000, 2000, 1600, 100), 'a flock crossed 20 s after a blast in view');
+  expect(!birdsMayCross(calm, 1000, 1000, 2000, 1600, 124), 'a flock crossed 44 s after a blast in view');
+  expect(birdsMayCross(calm, 1000, 1000, 2000, 1600, 126), 'no flock 46 s after the blast');
+  calm.stamp(2250, 1300, 200);
+  expect(!birdsMayCross(calm, 1000, 1000, 2000, 1600, 210), 'a blast just outside the view did not keep the flock away');
+});
+
+check('GZ-47-R2', 'deer graze at the edges of quiet woods, and not where there was fighting a minute ago', () => {
+  const { g, life } = quietLife();
+  const deer = herdsOf(life, 'deer');
+  expect(deer.length >= 3, 'only ' + deer.length + ' herds of deer');
+  for (const h of deer) {
+    const e = woodEdge(g, h.x, h.y);
+    expect(e > 0.95 && e < 1.6, 'a herd ' + e.toFixed(2) + ' of the way out from its wood');
+    expect(h.n >= 2 && h.n <= 4, 'a herd of ' + h.n);
+    expect(
+      !g.units.some(
+        u => !u.dead && !u.def.air && !u.def.civ && !u.aboard && u.team >= 0 && Math.hypot(u.x - h.x, u.y - h.y) < LIFE.deer.troopR,
+      ),
+      'a herd beside troops',
+    );
+  }
+  // the same wood with a blast at the start: thirty seconds on, no deer come
+  const h = deer[0],
+    calm = new Calm(),
+    fresh = new Life(g);
+  calm.stamp(h.x, h.y, 0);
+  fresh.update(g, calm, 30);
+  expect(!fresh.herds.get(keyOf(h)), 'deer came 30 s after a blast at their wood');
+  fresh.update(g, calm, 61);
+  expect(fresh.herds.get(keyOf(h))?.state === 'arrive', 'no deer a minute after the blast');
+  return deer.length + ' herds at the start';
+});
+
+check('GZ-47-R3', 'deer bolt into the wood from troops nearby, even an enemy squad nobody has seen', () => {
+  const { g, calm, life } = quietLife();
+  const h = herdsOf(life, 'deer')[0];
+  const sq = g.makeUnit('infantry', RU, h.x + 250, h.y);
+  g.units.push(sq);
+  expect(!sq.seenBy[UA], 'the squad was seen');
+  life.update(g, calm, 0.5);
+  const k = life.herds.get(keyOf(h))!;
+  expect(k.state === 'flee', 'the herd ' + k.state + ' with a hidden squad 250 away');
+  // into the wood: running the way that takes them nearer its middle
+  const x = h.x + Math.cos(k.away) * 20,
+    y = h.y + Math.sin(k.away) * 20;
+  expect(woodEdge(g, x, y) < woodEdge(g, h.x, h.y), 'the herd ran away from its wood');
+  life.update(g, calm, 0.5 + LIFE.deer.fleeT + 0.25);
+  expect(stateOf(k) === 'gone', 'the herd was still ' + k.state);
+  sq.dead = true;
+  life.update(g, calm, 60);
+  expect(stateOf(k) === 'gone', 'the herd came back in the same window');
+  // and a blast nearby sends them off just the same
+  const b = quietLife(),
+    h2 = herdsOf(b.life, 'deer')[0];
+  b.calm.stamp(h2.x + 400, h2.y, 1);
+  b.life.update(b.g, b.calm, 1.25);
+  expect(b.life.herds.get(keyOf(h2))!.state === 'flee', 'deer stayed through a blast 400 away');
+});
+
+check('GZ-47-R4', 'hares sit in the open fields and dart away from troops', () => {
+  const { g, calm, life } = quietLife();
+  const hares = herdsOf(life, 'hare');
+  expect(hares.length >= 2, 'only ' + hares.length + ' hares');
+  for (const h of hares) {
+    expect(g.terrain.coverOf(h.x, h.y) === 'open' && !g.terrain.inWater(h.x, h.y), 'a hare in cover or water');
+    expect(h.n >= 1 && h.n <= 2, h.n + ' hares together');
+  }
+  const h = hares[0];
+  const sq = g.makeUnit('infantry', UA, h.x - 150, h.y);
+  g.units.push(sq);
+  life.update(g, calm, 0.5);
+  const k = life.herds.get(keyOf(h))!;
+  expect(k.state === 'flee', 'the hare ' + k.state);
+  expect(Math.cos(k.away) > 0.9, 'the hare ran toward the squad');
+  return hares.length + ' fields with hares';
+});
+
+check('GZ-47-R5', 'cattle graze by the farms, trot off from troops, and stay away three minutes', () => {
+  const g = quiet(),
+    calm = new Calm(),
+    life = new Life(g);
+  life.update(g, calm, 590);
+  // a farm whose herd would be out in the next window too
+  const next = new Life(g);
+  next.update(g, new Calm(), 600 + LIFE.cattle.away);
+  const h = herdsOf(life, 'cattle').find(c => next.herds.has(keyOf(c)));
+  expect(h, 'no farm with cattle in two windows running');
+  expect(h.n >= 3 && h.n <= 6, 'a herd of ' + h.n);
+  const sq = g.makeUnit('ifv', RU, h.x + 200, h.y);
+  g.units.push(sq);
+  life.update(g, calm, 590.5);
+  expect(h.state === 'flee', 'the cattle ' + h.state);
+  life.update(g, calm, 594);
+  expect(stateOf(h) === 'gone', 'the cattle still ' + h.state);
+  sq.dead = true;
+  life.update(g, calm, 700);
+  expect(life.herds.get(keyOf(h))!.state === 'gone', 'the cattle came back after 106 s');
+  life.update(g, calm, 594 + LIFE.cattle.away + 1);
+  expect(life.herds.get(keyOf(h))!.state === 'arrive', 'the cattle did not come back after three minutes');
+  return herdsOf(life, 'cattle').length + ' herds';
+});
+
+check('GZ-47-R6', 'villages smoke and light their windows only when nobody has fought near them for three minutes', () => {
+  const g = quiet(),
+    calm = new Calm(),
+    vs = villages(g);
+  expect(vs.length >= 10, 'only ' + vs.length + ' villages');
+  expect(!vs.some(v => v.r > 40), 'a big city counted as a village');
+  const v = vs[0];
+  expect(v.chimneys.length >= 1 && v.chimneys.length <= 3 && v.windows.length >= 3 && v.windows.length <= 6, 'chimneys or windows out of range');
+  expect(villageQuiet(calm, v, 10), 'a village never fought near is not quiet');
+  calm.stamp(v.x + 200, v.y, 100);
+  expect(!villageQuiet(calm, v, 279), 'a village was quiet 179 s after a blast 200 away');
+  expect(villageQuiet(calm, v, 281), 'a village stayed dark more than three minutes');
+  let changes = 0,
+    lit = 0,
+    n = 0;
+  for (let j = 0; j < v.windows.length; j++) {
+    let was = windowLit(0, j, 0);
+    for (let t = 0; t <= 3600; t += 30) {
+      const now = windowLit(0, j, t);
+      expect(now === windowLit(0, j, t), 'a window flickered for the same time');
+      if (now !== was) changes++;
+      was = now;
+      lit += now ? 1 : 0;
+      n++;
+    }
+  }
+  expect(changes > 0, 'no window went on or off in an hour');
+  expect(lit / n > 0.4 && lit / n < 0.95, Math.round((lit / n) * 100) + '% of windows lit');
+  return Math.round((lit / n) * 100) + '% of windows lit through an hour';
+});
+
+check('GZ-47-R7, GZ-47-R8', 'the same game and clock give the same life, and the life never changes the game', () => {
+  const g = quiet();
+  run(g, 5);
+  const before = g.hash();
+  const a = { c: new Calm(), l: new Life(g) },
+    b = { c: new Calm(), l: new Life(g) };
+  for (const s of [a, b])
+    for (let t = 0; t < 200; t += 0.25) {
+      if (t === 100) s.c.stamp(2000, 1500, t);
+      s.l.update(g, s.c, t);
+      s.c.ingest(g);
+    }
+  expect(JSON.stringify(a.l.shown()) === JSON.stringify(b.l.shown()), 'two looks at the same game differ');
+  expect(g.hash() === before, 'the life changed the game');
+  return a.l.shown().length + ' herds after 200 s';
 });
 
 // ---------------------------------------------------------------- the result
