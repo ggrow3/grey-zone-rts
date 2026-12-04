@@ -55,15 +55,55 @@ function quad(opts: { body?: string; warhead?: boolean; arm?: number; prop?: num
         c.lineTo(x, y);
       }
       c.stroke();
+      // carbon arms: a lighter weave line down each one
+      c.strokeStyle = 'rgba(120,124,126,0.35)';
+      c.lineWidth = Math.max(0.4, r * 0.04);
+      c.beginPath();
       for (const [x, y] of tips(r)) {
+        c.moveTo(x * 0.25, y * 0.25);
+        c.lineTo(x * 0.9, y * 0.9);
+      }
+      c.stroke();
+      for (const [x, y] of tips(r)) {
+        // a motor: its bell, the windings showing through, a bright shaft cap
         c.fillStyle = FRAME;
         c.beginPath();
-        c.arc(x, y, r * 0.12, 0, TAU);
+        c.arc(x, y, r * 0.13, 0, TAU);
+        c.fill();
+        c.strokeStyle = 'rgba(150,120,70,0.7)';
+        c.lineWidth = Math.max(0.3, r * 0.03);
+        c.beginPath();
+        c.arc(x, y, r * 0.085, 0, TAU);
+        c.stroke();
+        c.fillStyle = 'rgba(220,224,228,0.85)';
+        c.beginPath();
+        c.arc(x - r * 0.02, y - r * 0.02, r * 0.035, 0, TAU);
         c.fill();
       }
       const body = new Path2D();
       body.roundRect(-r * 0.32, -r * 0.22, r * 0.64, r * 0.44, r * 0.08);
       fillPart(c, body, opts.body || DARK, null);
+      // the battery strapped on top, its strap, and the two video antennas leaning back
+      c.fillStyle = '#2c3036';
+      c.beginPath();
+      c.roundRect(-r * 0.22, -r * 0.15, r * 0.36, r * 0.3, r * 0.04);
+      c.fill();
+      c.fillStyle = '#a03a2a';
+      c.fillRect(-r * 0.06, -r * 0.17, r * 0.06, r * 0.34);
+      c.strokeStyle = '#151618';
+      c.lineWidth = Math.max(0.35, r * 0.035);
+      c.beginPath();
+      c.moveTo(-r * 0.3, -r * 0.1);
+      c.lineTo(-r * 0.58, -r * 0.24);
+      c.moveTo(-r * 0.3, r * 0.1);
+      c.lineTo(-r * 0.58, r * 0.24);
+      c.stroke();
+      c.fillStyle = '#2a2c30';
+      for (const sy of [-1, 1]) {
+        c.beginPath();
+        c.arc(-r * 0.6, sy * r * 0.25, r * 0.045, 0, TAU);
+        c.fill();
+      }
       if (opts.warhead) {
         // the warhead strapped to the nose
         c.fillStyle = '#4f5a32';

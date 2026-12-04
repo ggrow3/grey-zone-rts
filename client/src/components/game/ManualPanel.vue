@@ -441,6 +441,14 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
             on High or Ultra, heat haze: the air shimmers and rises over blasts, fires, burning wrecks and the engines
             of vehicles on the move;
           </li>
+          <li>
+            troops and vehicles drawn half as large again, all alike so a tank keeps its size beside a soldier. Each
+            soldier has a helmet with its cover and night-vision mount, arms on the weapon, a plate carrier and a pack
+            (the leader's with a radio), and a dark edge so he reads on any ground. Soldiers stride and sway as they
+            walk, crawl when the squad creeps, flash at the muzzle when they fire (a launcher throws back-blast), and
+            one who falls lies where he stood for a few seconds. On High every unit and drone is painted finer than
+            it is shown, so small parts stay sharp;
+          </li>
           <li>smoke lit from below: a column over a fire glows orange on its underside, brightest at night;</li>
           <li>on Ultra, denser sparks;</li>
           <li>at dawn and dusk on High or Ultra, shafts of sunlight through the gaps in the smoke;</li>

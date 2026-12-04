@@ -6,6 +6,7 @@
 import type { Struct, Unit } from '../types';
 import { drawR } from '../data';
 import { VOLUMES } from './structures';
+import { hasSquadArt, squadLayout } from './soldiers';
 
 /** height in the blue channel: this many world units is full blue */
 export const NORMAL_HEIGHT = 48;
@@ -87,6 +88,17 @@ export function drawUnitNormal(c: CanvasRenderingContext2D, u: Unit) {
     // a size bucket: whole pixels of the sprite, a few sizes only
     px = Math.max(6, Math.min(64, Math.round((r * 2.2) / 2) * 2)),
     tall = vehicle ? Math.round(Math.min(14, r * 0.55)) : 4;
+  if (!vehicle && hasSquadArt(u.type)) {
+    // a squad: a small dome for each soldier standing, where he stands
+    const lay = squadLayout(u, r),
+      ca = Math.cos(u.angle),
+      sa = Math.sin(u.angle),
+      d = lay.size * 2.3,
+      dp = Math.max(6, Math.min(32, Math.round(d / 2) * 2));
+    for (const [x, y] of lay.spots)
+      c.drawImage(sprite(dp, 0, false, 4), u.x + x * ca - y * sa - d / 2, u.y + x * sa + y * ca - d / 2, d, d);
+    return;
+  }
   const sz = vehicle ? r * 2.3 : r * 1.6;
   c.drawImage(sprite(px, u.angle, vehicle, tall), u.x - sz / 2, u.y - sz / 2, sz, sz);
 }

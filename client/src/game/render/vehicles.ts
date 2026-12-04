@@ -603,6 +603,16 @@ function shadeFromNorthWest(s: Ctx, half: number, a: number) {
   s.fillRect(-half - 1, -half - 1, half * 2 + 2, half * 2 + 2);
 }
 
+/**
+ * the pixels a cached sprite is painted at per world unit: the zoom it is seen at times the screen's pixel ratio, half
+ * as many again on High (painted finer than it is shown, so edges and small parts stay crisp when it is scaled down
+ * and turned), in half steps, and never past 1024 pixels across
+ */
+export function artScale(zoom: number, dpr: number, half: number): number {
+  const want = Math.min(8, Math.max(0.5, Math.ceil(zoom * dpr * (GFX.high ? 1.5 : 1) * 2) / 2));
+  return Math.max(0.5, Math.min(want, Math.floor((1024 / (half * 2 + 2)) * 2) / 2));
+}
+
 function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => void) {
   let s = sprites.get(key);
   if (!s) {
@@ -611,6 +621,7 @@ function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => voi
     const cv = document.createElement('canvas');
     cv.width = cv.height = px;
     const c = cv.getContext('2d')!;
+    c.imageSmoothingQuality = 'high';
     c.translate(px / 2, px / 2);
     c.scale(scale, scale);
     paint(c);
@@ -653,12 +664,13 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     c.restore();
   }
   // painted at the zoom it is seen at, in steps, so it stays sharp without repainting every frame
-  const scale = Math.min(4, Math.max(0.5, Math.round(zoom * dpr * 2) / 2)),
+  const half = r * 1.6;
+  const scale = artScale(zoom, dpr, half),
     phase = !far && hull.moving && !air ? Math.floor(now / 60) % 3 : 0,
     colour = u.type === 'civcar' ? u.id % CAR_COLOURS.length : 0,
     base = u.type + '|' + team + '|' + Math.round(r) + '|' + scale + '|' + (far ? 'f' : 'n') + '|' + colour;
   const a: ArtCtx = { u, r, team, turret: 0, moving: hull.moving, now, far, camo: '#000', phase, cages };
-  const half = r * 1.6;
+  c.imageSmoothingQuality = 'high';
   const hs = sprite(base + '|h' + phase, half, scale, s => model.hull(s, { ...a, camo: camo(s, team) }));
   c.save();
   c.rotate(hull.a);
