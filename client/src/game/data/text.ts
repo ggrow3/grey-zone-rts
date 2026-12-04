@@ -64,7 +64,7 @@ export const COUNTERS: [string, string][] = [
   ],
   [
     'Stingray / Yelka interceptor',
-    'beats slow large aircraft (x1.5, Gerans especially); poor against quads (drones dodge other drones); prey for air defense',
+    'beats drones: its seeker camera takes away the extra dodge drones have against other drones, and it is fast enough to catch a Geran-3; best against large aircraft (x1.5); prey for air defense',
   ],
   [
     'FPV, fiber FPV',
@@ -119,7 +119,7 @@ export const STRATEGY: [string, string][] = [
   ],
   [
     'Air defense',
-    'Drones dodge bullets, so guns need volume and research. Jammers do not miss: radio drones inside the bubble fall unless they are fiber-optic. Nets catch FPVs and most Lancets over a spot, blunt the few that get through, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stingrays hunt on their own. Layer them.',
+    'Drones dodge bullets, so guns need volume and research. Jammers do not miss: radio drones inside the bubble slow, strike blind at half strength, and fall unless they are fiber-optic. Nets catch FPVs and most Lancets over a spot, blunt the few that get through, and drones barely scratch them (a quarter damage): it takes guns, armor, or a glide bomb to clear a net. Stingrays hunt on their own. Layer them.',
   ],
   [
     'Ground and cover',

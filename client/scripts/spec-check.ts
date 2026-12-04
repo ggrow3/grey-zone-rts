@@ -17,6 +17,7 @@ import {
   UA,
   RU,
   UNITS,
+  AIR_VS_AIR_EVADE,
   STRUCTS,
   CIV_TYPES,
   FOOD,
@@ -32,8 +33,9 @@ import {
 } from '../src/game/data';
 import type { WeatherKind } from '../src/game/types';
 import type { Struct, Unit } from '../src/game/types';
-import { applyDamage, killUnit, damageArea, destroyStruct, fireAt, acquireFor } from '../src/game/sim/combat';
-import { updateNets } from '../src/game/sim/structures';
+import { applyDamage, killUnit, damageArea, destroyStruct, fireAt, acquireFor, directHit } from '../src/game/sim/combat';
+import { updateNets, updateJamming } from '../src/game/sim/structures';
+import { detonate } from '../src/game/sim/units';
 import { climbMul } from '../src/game/sim/movement';
 import { canHold, capacity } from '../src/game/sim/garrison';
 import { powerLinked } from '../src/game/sim/economy';
@@ -5649,6 +5651,117 @@ check('GZ-52-R6, GZ-52-R7, GZ-52-R8', 'spray from a wet moving vehicle only; dra
   expect(g.hash() === before, 'drawing changed the game');
   expect(/if \(u_hdr > 0\.5\) col = shoulder/.test(FINAL_FS), 'the shoulder is not left out without a float scene');
   expect(/if \(u_hasNorm > 0\.5 && c\.a > 0\.02\)/.test(WORLD_FS), 'the world pass lights without the shape layer');
+});
+
+// ================================================================== GZ-53: stronger jammers
+console.log('GZ-53 stronger jammers');
+
+/** a Russian jammer far from both bases, and a fresh game to put it in */
+function jamScene() {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const jam = g.spawn('jammer', RU, hq.x - 420, hq.y - 420);
+  return { g, jam };
+}
+
+check('GZ-53-R1', 'a radio drone in an enemy bubble loses 50 hp a second, 25 against Frequency hopping', () => {
+  const lost = (hop: boolean) => {
+    const { g, jam } = jamScene();
+    g.upgrades[UA].freqHop = hop;
+    const d = g.spawn('mavic', UA, jam.x + 60, jam.y);
+    const before = d.hp;
+    for (let i = 0; i < Math.round(1 / DT); i++) updateJamming(g, DT);
+    return before - d.hp;
+  };
+  const plain = lost(false),
+    hop = lost(true);
+  expect(near(plain, 50, 0.5), 'lost ' + plain.toFixed(2) + ' in a second');
+  expect(near(hop, 25, 0.5), 'lost ' + hop.toFixed(2) + ' in a second with Frequency hopping');
+  return plain.toFixed(1) + ' a second, ' + hop.toFixed(1) + ' with Frequency hopping';
+});
+
+check('GZ-53-R2', 'a jammed drone flies at 60% of its speed, and at full speed again once out of the bubble', () => {
+  const { g, jam } = jamScene();
+  const d = g.spawn('lancet', UA, jam.x + 60, jam.y);
+  const free = g.moveMul(d);
+  updateJamming(g, DT);
+  const jammed = g.moveMul(d);
+  expect(d.jamT > 0, 'the drone was not jammed');
+  expect(near(jammed / free, 0.6, 1e-6), 'jammed speed share ' + (jammed / free).toFixed(3));
+  d.x = jam.x + 600;
+  for (let i = 0; i < 20; i++) g.tick(DT);
+  expect(d.dead || near(g.moveMul(d), free, 1e-6), 'still slow out of the bubble');
+  return 'speed x' + (jammed / free).toFixed(2) + ' while jammed';
+});
+
+check('GZ-53-R3', "a kamikaze that goes off jammed hits at half strength", () => {
+  const hit = (jammed: boolean) => {
+    const { g, jam } = jamScene();
+    const sq = g.spawn('infantry', RU, jam.x + 300, jam.y + 300);
+    const fpv = g.spawn('fpv', UA, sq.x, sq.y - 4);
+    if (jammed) fpv.jamT = 0.2;
+    const before = sq.hp;
+    detonate(g, fpv, sq);
+    return before - sq.hp;
+  };
+  const clean = hit(false),
+    blind = hit(true);
+  expect(clean > 0 && Math.abs(blind - clean * 0.5) < 1e-6, 'jammed ' + blind + ' of ' + clean);
+  return clean.toFixed(1) + ' clean, ' + blind.toFixed(1) + ' jammed';
+});
+
+check('GZ-53-R4, GZ-53-R5', "fiber FPVs, the jammer's own drones, and anything near a silent jammer are not jammed", () => {
+  const { g, jam } = jamScene();
+  const fiber = g.spawn('fiberFpv', UA, jam.x + 40, jam.y),
+    own = g.spawn('lancet', RU, jam.x - 40, jam.y),
+    radio = g.spawn('mavic', UA, jam.x, jam.y + 40);
+  const hp = [fiber.hp, own.hp, radio.hp];
+  jam.mode = 'silent';
+  for (let i = 0; i < 10; i++) updateJamming(g, DT);
+  expect(radio.hp === hp[2] && radio.jamT <= 0, 'a silent jammer jammed a radio drone');
+  jam.mode = 'emit';
+  for (let i = 0; i < 10; i++) updateJamming(g, DT);
+  expect(fiber.hp === hp[0] && fiber.jamT <= 0, 'a fiber FPV was jammed');
+  expect(own.hp === hp[1] && own.jamT <= 0, "the jammer's own Lancet was jammed");
+  expect(radio.hp < hp[2], 'the emitting jammer did not jam the radio drone');
+  return 'fiber and own untouched; silent jams nothing';
+});
+
+// ================================================================== GZ-54: stronger interceptors
+console.log('GZ-54 stronger interceptors');
+
+check('GZ-54-R1, GZ-54-R2', "an interceptor's shots skip the drones-dodge-drones bonus; another drone's shots do not", () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  const hq = hqOf(g, UA);
+  const hitShare = (srcType: string, tType: string) => {
+    const src = g.spawn(srcType, UA, hq.x - 500, hq.y - 500);
+    const t = g.spawn(tType, RU, src.x + 40, src.y);
+    let hits = 0;
+    for (let i = 0; i < 2000; i++) {
+      t.hp = 1e6;
+      directHit(g, src, t, 1, 0);
+      if (t.hp < 1e6) hits++;
+    }
+    src.dead = t.dead = true;
+    g.units = g.units.filter(u => !u.dead);
+    return hits / 2000;
+  };
+  const fpv = hitShare('interceptor', 'fpv'),
+    geran = hitShare('interceptor', 'geran'),
+    f16 = hitShare('f16', 'fpv');
+  expect(near(fpv, 1 - UNITS.fpv.evade!, 0.04), 'an interceptor hit an FPV ' + fpv);
+  expect(near(geran, 1 - UNITS.geran.evade!, 0.04), 'an interceptor hit a Geran ' + geran);
+  expect(near(f16, 1 - UNITS.fpv.evade! - AIR_VS_AIR_EVADE, 0.04), 'an F-16 hit an FPV ' + f16);
+  return 'interceptor on an FPV ' + fpv + ', on a Geran ' + geran + '; F-16 on an FPV ' + f16;
+});
+
+check('GZ-54-R3', 'an interceptor outruns a Geran-3, and not a Geran-5', () => {
+  expect(UNITS.interceptor.speed === 260, 'interceptor speed ' + UNITS.interceptor.speed);
+  expect(UNITS.interceptor.speed > UNITS.geran3.speed, 'slower than a Geran-3');
+  expect(UNITS.interceptor.speed < UNITS.geran5.speed, 'faster than a Geran-5');
+  return 'interceptor 260, Geran-3 ' + UNITS.geran3.speed + ', Geran-5 ' + UNITS.geran5.speed;
 });
 
 // ---------------------------------------------------------------- the result

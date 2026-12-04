@@ -13,6 +13,7 @@
 import {
   GARRISON,
   WOODS,
+  JAM,
   ACCURACY,
   HEIGHT,
   UA,
@@ -1143,7 +1144,8 @@ export class Game {
   }
   /** ground speed off the roads in the mud */
   moveMul(u: Unit): number {
-    if (u.def.air) return rainOn(this, u.type, u.def)?.speed ?? 1;
+    // a jammed radio drone drifts while its pilot's video breaks up
+    if (u.def.air) return (rainOn(this, u.type, u.def)?.speed ?? 1) * (u.jamT > 0 ? JAM.slow : 1);
     return (
       (!u.onRoad && this.weather.kind === 'rain' ? 0.8 : 1) *
       this.snowMul(u) *

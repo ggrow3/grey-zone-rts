@@ -2,7 +2,7 @@
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
 import { flyToNato, fighterTick } from './nato';
 import { garrisonTick } from './garrison';
-import { DIG_TIME, PILOT, SQUAD_SWAP, MINE, SUPPLY } from '../data';
+import { DIG_TIME, PILOT, SQUAD_SWAP, MINE, SUPPLY, JAM } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
 import type { Game } from './game';
@@ -481,7 +481,8 @@ export function detonate(g: Game, u: Unit, primary: Entity | null) {
       u.x,
       u.y,
       d.splash || 0,
-      d.dmg * (piloted ? PILOT.dmg : 1),
+      // a drone that goes off while jammed strikes blind, off its aim
+      d.dmg * (piloted ? PILOT.dmg : 1) * (u.jamT > 0 && d.jammable ? JAM.blind : 1),
       u.team,
       primary,
       d.vsStruct || 1,

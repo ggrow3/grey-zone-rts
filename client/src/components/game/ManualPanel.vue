@@ -285,11 +285,14 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           any strike; a red ring under every enemy drone you can see marks its zone, and cover or a friendly net stops
           it. An anti-drone net catches 95% of the FPVs and 60% of the Lancets that fly into it, and one that gets
           through goes off on the cable at half strength against whatever stands under it; bombers, Gerans and recon
-          quads fly over. A Road net tunnel strings five nets along the nearest road in one order. Ukraine's armor
+          quads fly over. A Road net tunnel strings five nets along the nearest road in one order. An emitting jammer
+          drowns the radio links of every enemy drone inside its bubble: each loses 50 health a second (25 against
+          Frequency hopping), drifts at 60% of its speed, and a kamikaze that goes off jammed strikes blind at half
+          strength; fiber-optic FPVs fly through untouched. Ukraine's armor
           plant builds assault robots (capture towns, nobody aboard, drones hit them 40% less, cannot dig in) and relay carriers
           (your squads' drones are in control range anywhere within 520 of one). Logistics reform research makes every
-          truck unmanned. Launch rails research lets the drone works build the fixed-wing aircraft, and AI terminal
-          guidance lets interceptors hit other drones as well as guns do. From fifteen minutes in, a jet Geran-5 leads
+          truck unmanned. Launch rails research lets the drone works build the fixed-wing aircraft. Interceptors carry a
+          seeker camera, so drones dodge them no better than they dodge guns, and at 260 they run down a Geran-3. From fifteen minutes in, a jet Geran-5 leads
           each wave.
         </p>
         <h4>The opening</h4>
