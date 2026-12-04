@@ -14,7 +14,7 @@ export interface UnitDef {
   side?: Team;
   /** the silhouette drawn on the map; the list of shapes is in render/shapes.ts */
   shape: string;
-  /** collision and click radius in pixels; the drawn size is r x UNIT_SCALE x sizeMul */
+  /** collision radius in pixels; the drawn and clicked size is r x UNIT_SCALE x sizeMul (x GROUND_SCALE on the ground) */
   r: number;
   /** drawn this much larger again (visual only): the big vehicles read as big */
   sizeMul?: number;
@@ -1061,9 +1061,12 @@ export function strengths(d: UnitDef): { good: string; bad: string } {
 
 /** units are drawn this much larger than their simulation radius (visual only) */
 const UNIT_SCALE = 1.3;
+/** troops and ground vehicles are drawn this much larger again, all by the same amount so a tank keeps its size
+ * beside a soldier (visual only: the game still moves and hits them at their simulation radius) */
+export const GROUND_SCALE = 1.5;
 /** the radius a unit is drawn and clicked at */
 export function drawR(d: UnitDef): number {
-  return d.r * UNIT_SCALE * (d.sizeMul || 1);
+  return d.r * UNIT_SCALE * (d.sizeMul || 1) * (d.air ? 1 : GROUND_SCALE);
 }
 
 /** score: what destroying a unit is worth, scaled by what it cost (a tank is worth five squads); trucks and free units by their toughness */

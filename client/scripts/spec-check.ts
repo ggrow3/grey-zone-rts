@@ -41,7 +41,10 @@ import { canHold, capacity } from '../src/game/sim/garrison';
 import { powerLinked } from '../src/game/sim/economy';
 import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
-import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES, strengths } from '../src/game/data';
+import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES, strengths, drawR, GROUND_SCALE } from '../src/game/data';
+import { squadLayout } from '../src/game/render/soldiers';
+import { artScale } from '../src/game/render/vehicles';
+import { GFX } from '../src/game/render/quality';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
 import { spawnAmmoTruck, spawnTruck, tradeEdge } from '../src/game/sim/logistics';
@@ -5762,6 +5765,52 @@ check('GZ-54-R3', 'an interceptor outruns a Geran-3, and not a Geran-5', () => {
   expect(UNITS.interceptor.speed > UNITS.geran3.speed, 'slower than a Geran-3');
   expect(UNITS.interceptor.speed < UNITS.geran5.speed, 'faster than a Geran-5');
   return 'interceptor 260, Geran-3 ' + UNITS.geran3.speed + ', Geran-5 ' + UNITS.geran5.speed;
+});
+
+// ================================================================== GZ-55: bigger, finer units
+console.log('GZ-55 bigger troops and vehicles, drawn finer, with more soldier animation');
+
+check('GZ-55-R1, GZ-55-R2', 'troops and ground vehicles are drawn half as large again, all alike; drones and aircraft are not', () => {
+  const base = (k: string) => UNITS[k].r * 1.3 * (UNITS[k].sizeMul || 1);
+  for (const k of ['infantry', 'sniper', 'dprk', 'tank', 'ifv', 'truck', 'howitzer'])
+    expect(near(drawR(UNITS[k]), base(k) * 1.5, 1e-9), k + ' drawn at ' + drawR(UNITS[k]));
+  for (const k of ['fpv', 'mavic', 'lancet', 'geran', 'f16'])
+    expect(near(drawR(UNITS[k]), base(k), 1e-9), k + ' drawn at ' + drawR(UNITS[k]));
+  const ratio = drawR(UNITS.tank) / drawR(UNITS.infantry);
+  expect(near(ratio, base('tank') / base('infantry'), 1e-9), 'a tank beside a squad changed to ' + ratio.toFixed(2));
+  return 'ground x' + GROUND_SCALE + ', tank ' + ratio.toFixed(2) + ' times a squad as before';
+});
+
+check('GZ-55-R3', 'on High a sprite is painted half as fine again as it is shown, never past 8 a unit or 1024 pixels', () => {
+  const was = GFX.high;
+  GFX.high = true;
+  const hi = artScale(2, 1, 20),
+    capped = artScale(2.5, 3, 20),
+    big = artScale(2.5, 3, 200);
+  GFX.high = false;
+  const lo = artScale(2, 1, 20);
+  GFX.high = was;
+  expect(hi === 3 && lo === 2, 'High ' + hi + ', Low ' + lo + ' at zoom 2');
+  expect(capped === 8, 'capped at ' + capped);
+  expect(big * 402 <= 1024 + 1e-9, 'a large sprite painted at ' + big);
+  return 'zoom 2: High ' + hi + ', Low ' + lo + '; a 400-pixel hull at ' + big;
+});
+
+check('GZ-55-R4', 'a squad shows fewer soldiers as it loses health, and each one where it stands', () => {
+  const g = quiet();
+  const sq = g.spawn('infantry', UA, 500, 500);
+  const r = drawR(sq.def);
+  const full = squadLayout(sq, r).n;
+  sq.hp = sq.def.hp * 0.3;
+  const hurt = squadLayout(sq, r);
+  sq.hp = 0.01;
+  const last = squadLayout(sq, r).n;
+  expect(full === 4 && hurt.n === 2 && last === 1, 'standing ' + full + ', ' + hurt.n + ', ' + last);
+  expect(hurt.spots.length === 2 && near(hurt.spots[0][0], 0.7 * r, 1e-9), 'spots ' + JSON.stringify(hurt.spots));
+  const before = g.hash();
+  squadLayout(sq, r);
+  expect(g.hash() === before, 'laying out a squad changed the game');
+  return 'four, two, one standing';
 });
 
 // ---------------------------------------------------------------- the result

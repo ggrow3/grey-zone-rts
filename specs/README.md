@@ -58,6 +58,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-52](GZ-52-advanced-graphics.md) | Lit units and buildings, smoke shadows, a filmic finish, living water and fields | 8 | 0 | 8 |
 | [GZ-53](GZ-53-stronger-jammers.md) | Stronger jammers: radio drones bleed faster, drift, and strike blind | 5 | 0 | 5 |
 | [GZ-54](GZ-54-stronger-interceptors.md) | Stronger interceptors: a seeker that drones cannot out-dodge, and a faster airframe | 3 | 0 | 3 |
+| [GZ-55](GZ-55-bigger-finer-units.md) | Bigger troops and vehicles, drawn finer, with more soldier animation | 5 | 0 | 4 |
 
 ## How a requirement is written
 
