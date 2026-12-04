@@ -53,6 +53,7 @@ import { descent, briefingShot, settle } from '../game/cinema/intros';
 import { Moments } from '../game/cinema/moments';
 import DevOverlay from '../components/game/DevOverlay.vue';
 import { PERF, mark, end, count, frameDone } from '../game/perf';
+import { ZOOM } from '../game/zoom';
 
 const props = defineProps<{
   mode: 'level' | 'skirmish' | 'multiplayer';
@@ -891,7 +892,7 @@ function endCutscene() {
   const controller = ctl.value!,
     cam = controller.view.cam,
     was = { ...cam };
-  cam.z = 1;
+  cam.z = ZOOM.base;
   controller.goHome();
   if (team.value === UA) cam.y -= 60;
   else cam.y += 60;
@@ -974,7 +975,7 @@ function checkLevel() {
   controller.view.marker = o.marker ? o.marker(game) : null;
   const cam = controller.view.cam;
   const ctx = {
-    camMoved: Math.abs(cam.x - camStart.x) > 250 || Math.abs(cam.y - camStart.y) > 250 || cam.z !== 1,
+    camMoved: Math.abs(cam.x - camStart.x) > 250 || Math.abs(cam.y - camStart.y) > 250 || cam.z !== ZOOM.base,
     selection: controller.selection,
     formation: controller.formationType,
     groups: Object.values(controller.groups).filter(list => list.length > 0).length,

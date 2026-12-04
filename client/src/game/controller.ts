@@ -23,6 +23,7 @@ import type { Entity, Unit, Struct, Command, Poi, PoiKind } from './types';
 import type { View, Mate } from './render';
 import { parallaxOf, holderOf } from './render';
 import type { Session } from './session';
+import { ZOOM } from './zoom';
 
 /** what the marker wheel is opened on: a spot, or a thing there, or a marker already on the map */
 export interface PoiPick {
@@ -85,7 +86,7 @@ export class Controller {
       team,
       seat: -1,
       mates: [],
-      cam: { x: 0, y: 0, z: 1 },
+      cam: { x: 0, y: 0, z: ZOOM.base },
       vw: 800,
       vh: 600,
       dpr: 1,
@@ -227,7 +228,7 @@ export class Controller {
   zoomAt(factor: number, mx: number, my: number) {
     const { cam } = this.view,
       before = this.toWorld(mx, my);
-    cam.z = clamp(cam.z * factor, 0.25, 2.5);
+    cam.z = clamp(cam.z * factor, ZOOM.min, ZOOM.max);
     cam.x = before.x - mx / cam.z;
     cam.y = before.y - my / cam.z;
     this.clampCam();
@@ -317,7 +318,7 @@ export class Controller {
     v.pilotDive = null;
     this.selection = [u];
     this.zoomBefore = v.cam.z;
-    if (v.cam.z < 1.4) v.cam.z = 1.4;
+    if (v.cam.z < 1.4 * ZOOM.base) v.cam.z = 1.4 * ZOOM.base;
     v.placing = null;
     v.bombardMode = false;
     this.strikeMode = null;

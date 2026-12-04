@@ -104,7 +104,7 @@ export function drawUnitNormal(c: CanvasRenderingContext2D, u: Unit) {
 }
 
 /** a colour holding a normal (x, y) and a height */
-function rgb(nx: number, ny: number, h: number): string {
+export function rgb(nx: number, ny: number, h: number): string {
   const b = Math.round(Math.min(1, h / NORMAL_HEIGHT) * 255);
   return 'rgb(' + Math.round((nx * 0.5 + 0.5) * 255) + ',' + Math.round((ny * 0.5 + 0.5) * 255) + ',' + b + ')';
 }

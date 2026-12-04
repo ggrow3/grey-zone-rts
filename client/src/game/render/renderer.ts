@@ -22,6 +22,7 @@ import { heatSources, HEAT } from './heat';
 import { wreckBurning, buildingFlames, wet, WET } from '../sim/wet';
 import { Calm } from './calm';
 import { drawUnitNormal, drawStructNormal } from './normals';
+import { drawHouses } from './houses';
 import { Life, drawLife, villages, villageQuiet, windowLit, birdsMayCross } from './life';
 import { Flares, FLARE, drawFlares, cloudCover } from './sky';
 import type { FlareNow } from './sky';
@@ -48,6 +49,7 @@ import {
 } from '../data';
 import type { Game } from '../sim';
 import { W, H, H_LAND, MM_W, MM_H } from '../map';
+import { ZOOM } from '../zoom';
 import { clamp } from '../dmath';
 import type { Effect, Unit } from '../types';
 import { TerrainCanvas, poly, drawPipelines } from '../terrainCanvas';
@@ -185,6 +187,11 @@ export class Renderer {
       gpu?.scorch(s.x, s.y, s.r);
     }
     g.scorches = [];
+    for (const f of g.fells) {
+      this.tc.fell(f.x, f.y, f.r, f.a);
+      gpu?.fell(f.x, f.y, f.r, f.a);
+    }
+    g.fells = [];
     sunAt(g.gameTime + g.dayOffset);
     this.storm(g, now);
     if (this.fog.width !== ctx.canvas.width || this.fog.height !== ctx.canvas.height) {
@@ -731,7 +738,9 @@ export class Renderer {
         y0 = clamp(Math.floor(this.vy0), 0, H),
         x1 = clamp(Math.ceil(this.vx1), 0, W),
         y1 = clamp(Math.ceil(this.vy1), 0, H);
-      if (x1 > x0 && y1 > y0) ctx.drawImage(this.tc.terrain, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+      const k = this.tc.res;
+      if (x1 > x0 && y1 > y0)
+        ctx.drawImage(this.tc.terrain, x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k, x0, y0, x1 - x0, y1 - y0);
       this.drawCloseGrain(ctx, v);
       const tiles = !!this.tc.basemap && this.tc.basemapTiles > 0;
       if (tiles) {
@@ -751,6 +760,8 @@ export class Renderer {
         drawPipelines(ctx, g.map);
       }
     }
+    // the towns' houses, drawn again sharp over the baked ground when the camera is close
+    count('house tiles', drawHouses(ctx, g.map, [this.vx0, this.vy0, this.vx1, this.vy1], v.cam.z, v.dpr));
     this.drawMud(ctx, g);
     this.drawSnow(ctx, g, v);
     this.drawRuts(ctx, g);
@@ -913,6 +924,7 @@ export class Renderer {
     n.setTransform(1, 0, 0, 1, 0, 0);
     n.clearRect(0, 0, gpu.normal.width, gpu.normal.height);
     n.setTransform(k * cam.z, 0, 0, k * cam.z, -cam.x * k * cam.z, -cam.y * k * cam.z);
+    drawHouses(n, g.map, [this.vx0, this.vy0, this.vx1, this.vy1], cam.z, v.dpr, true);
     for (const s of g.structs) {
       if (s.team >= 0 && s.team !== PL && !s.known[PL]) continue;
       if (this.seen(s.x, s.y, s.r + 30)) drawStructNormal(n, s);
@@ -1369,7 +1381,7 @@ export class Renderer {
     ctx.stroke();
     ctx.fillText('10 km', 52 + bar / 2, 56);
     ctx.textAlign = 'left';
-    ctx.fillText('zoom ' + cam.z.toFixed(1) + 'x', 52 + bar + 14, 44);
+    ctx.fillText('zoom ' + (cam.z / ZOOM.base).toFixed(1) + 'x', 52 + bar + 14, 44);
     if (this.tc.basemap) {
       ctx.font = '11px Barlow, sans-serif';
       ctx.textAlign = 'left';

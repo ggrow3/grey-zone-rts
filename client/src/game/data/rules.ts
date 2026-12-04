@@ -170,10 +170,15 @@ export const ACCURACY = {
   warnEvery: 12,
 };
 
-/** woods stop vehicles off the road: they go round. A tank in Plow posture goes through at `plowSpeed` of its speed
- * (everywhere, not only in the woods). Squads walk through woods as always */
+/** woods stop every vehicle: only squads walk through them. A vehicle may drive the road through a wood (`roadW` either
+ * side of its middle) and any lane a tank has ploughed. A tank in Plow posture goes through at `plowSpeed` of its speed
+ * (everywhere, not only in the woods), flattening the trees `fellPad` beyond its sides into a lane that stays for the
+ * rest of the game, in squares of `fellCell` */
 export const WOODS = {
   plowSpeed: 0.55,
+  roadW: 20,
+  fellCell: 10,
+  fellPad: 4,
   /** how far ahead a vehicle looks for woods to steer round */
   look: 70,
 };

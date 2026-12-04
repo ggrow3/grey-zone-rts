@@ -44,6 +44,9 @@ import { hitBridges, setBridge } from '../src/game/sim/bridges';
 import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES, strengths, drawR, GROUND_SCALE } from '../src/game/data';
 import { squadLayout } from '../src/game/render/soldiers';
 import { artScale } from '../src/game/render/vehicles';
+import { ZOOM, shotZoom } from '../src/game/zoom';
+import { houseScale, HOUSE_ZOOM, recordHouses, houses } from '../src/game/render/houses';
+import type { House } from '../src/game/render/houses';
 import { GFX } from '../src/game/render/quality';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
@@ -4627,7 +4630,7 @@ console.log('GZ-45 cutscenes, god rays and lightning');
 
 /** a bare camera for the director, 1600 by 900 pixels */
 function cineView() {
-  return { cam: { x: 0, y: 0, z: 1 }, vw: 1600, vh: 900 } as unknown as View;
+  return { cam: { x: 0, y: 0, z: ZOOM.base }, vw: 1600, vh: 900 } as unknown as View;
 }
 const camCentre = (v: View) => ({ x: v.cam.x + v.vw / (2 * v.cam.z), y: v.cam.y + v.vh / (2 * v.cam.z), z: v.cam.z });
 
@@ -4650,7 +4653,7 @@ check(
     for (let t = 0; t < 7; t += 1 / 60) d.step(1 / 60);
     const c = camCentre(v);
     expect(
-      near(c.x, first.x, 1) && near(c.y, first.y, 1) && near(c.z, 0.95, 0.01),
+      near(c.x, first.x, 1) && near(c.y, first.y, 1) && near(c.z, 0.95 * ZOOM.base, 0.01),
       'the descent ends at ' + JSON.stringify(c)
     );
     // the briefing's last word: settle on the headquarters at zoom 1, then nothing shows
@@ -4659,7 +4662,7 @@ check(
     for (let t = 0; t < 4; t += 1 / 60) d.step(1 / 60);
     const h = camCentre(v);
     expect(
-      near(h.x, home.x, 1) && near(h.y, home.y, 1) && near(h.z, 1, 1e-6),
+      near(h.x, home.x, 1) && near(h.y, home.y, 1) && near(h.z, ZOOM.base, 1e-6),
       'the settle ends at ' + JSON.stringify(h)
     );
     expect(d.idle && !d.busy && CINEMA.bars < 0.02 && CINEMA.timeScale > 0.99, 'the look stays on after the settle');
@@ -4746,7 +4749,7 @@ check('GZ-45-R5', 'after a moment the camera eases back to where the player had 
   for (let t = 0; t < 3; t += 1 / 60) d.step(1 / 60);
   const after = camCentre(v);
   expect(
-    near(after.x, before.x, 1) && near(after.y, before.y, 1) && near(after.z, 1, 0.01),
+    near(after.x, before.x, 1) && near(after.y, before.y, 1) && near(after.z, ZOOM.base, 0.01),
     'the camera ended at ' + JSON.stringify(after)
   );
   expect(d.idle && CINEMA.timeScale > 0.99 && CINEMA.focus < 0.02, 'the look is still on');
@@ -5811,6 +5814,136 @@ check('GZ-55-R4', 'a squad shows fewer soldiers as it loses health, and each one
   squadLayout(sq, r);
   expect(g.hash() === before, 'laying out a squad changed the game');
   return 'four, two, one standing';
+});
+
+// ================================================================== GZ-56: towns and buildings drawn finer
+console.log('GZ-56 towns, houses and buildings drawn finer');
+
+check('GZ-56-R1', 'close up, each house is painted at the pixels of the screen, sharper on High, and from the opening view', () => {
+  const was = GFX.high;
+  GFX.high = true;
+  const hi = houseScale(2, 1),
+    far = houseScale(1, 1),
+    top = houseScale(ZOOM.max, 2);
+  GFX.high = false;
+  const lo = houseScale(2, 1);
+  GFX.high = was;
+  expect(hi === 2.5 && lo === 2, 'at zoom 2: High ' + hi + ', Low ' + lo);
+  expect(far >= 1 && top === 4, 'at zoom 1 ' + far + ', at the closest ' + top);
+  expect(HOUSE_ZOOM <= ZOOM.base, 'sharp houses start at zoom ' + HOUSE_ZOOM + ', closer than the opening view');
+  return 'zoom 2: High ' + hi + ', Low ' + lo + '; at most ' + top;
+});
+
+check('GZ-56-R2', 'the houses a town is painted with are kept, one record for each, to be drawn again close up', () => {
+  const map = quiet().map;
+  const list: House[] = [
+    { x: 100, y: 100, w: 12, h: 9, ang: 0.2, col: '#888', park: false, big: false },
+    { x: 140, y: 100, w: 30, h: 30, ang: 0, col: '#777', park: true, big: true },
+  ];
+  const before = houses(map);
+  recordHouses(map, list);
+  const got = houses(map);
+  expect(got.length === 2 && got[1].park, 'kept ' + got.length + ' houses');
+  recordHouses(map, before);
+  return 'two kept';
+});
+
+// ================================================================== GZ-57: a bigger world
+console.log('GZ-57 a bigger world: everything drawn half as large again');
+
+check('GZ-57-R1, GZ-57-R2', 'the battle opens half as close again, the wheel goes half as far in again, and as far out', () => {
+  expect(ZOOM.base === 1.5, 'opening zoom ' + ZOOM.base);
+  expect(ZOOM.max === 2.5 * ZOOM.base && ZOOM.min === 0.25, 'zoom ' + ZOOM.min + ' to ' + ZOOM.max);
+  // the cutscenes: a close shot is half as close again, the whole-front overview is not
+  expect(shotZoom(1.6) === 1.6 * ZOOM.base && shotZoom(0.25) === 0.25, 'shots at ' + shotZoom(1.6) + ', ' + shotZoom(0.25));
+  const v = cineView(),
+    d = new Director(v, () => {});
+  d.play([{ at: { x: 3000, y: 2000 }, z: 3, dur: 1, move: 1 }]);
+  for (let t = 0; t < 1.2; t += 1 / 60) d.step(1 / 60);
+  expect(v.cam.z <= ZOOM.max + 1e-9, 'a shot went in to ' + v.cam.z);
+  return 'opens at ' + ZOOM.base + ', ' + ZOOM.min + ' to ' + ZOOM.max;
+});
+
+check('GZ-57-R3', 'drawing the world bigger does not change the game', () => {
+  const a = quiet(),
+    b = quiet();
+  run(a, 20);
+  run(b, 20);
+  expect(a.hash() === b.hash(), 'two runs differ');
+  return 'the same game';
+});
+
+// ================================================================== GZ-58: only troops go through woods, and ploughed lanes
+console.log('GZ-58 only troops go through woods, unless a tank has ploughed a lane');
+
+check('GZ-58-R1', 'a vehicle on the road through a wood does not leave it for the trees', () => {
+  const g = quiet();
+  clearSquads(g, UA);
+  clearSquads(g, RU);
+  const T = g.terrain;
+  // a wood with a road through it, and a point among its trees well off the road
+  for (const f of T.forestPx) {
+    let p: { x: number; y: number } | null = null;
+    for (let k = 0; k < 60 && !p; k++) {
+      const x = f.x + (k / 60 - 0.5) * f.r * 2;
+      for (const y of [f.y - f.r * 0.4, f.y, f.y + f.r * 0.4])
+        if (!p && T.forestAt(x, y) && T.onRoadAt(x, y)) p = { x, y };
+    }
+    if (!p) continue;
+    let q: { x: number; y: number } | null = null;
+    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]])
+      for (const d of [40, 30])
+        if (!q && g.thickWood(p.x + dx * d, p.y + dy * d)) q = { x: p.x + dx * d, y: p.y + dy * d };
+    if (!q || g.structs.some(s => !s.dead && Math.hypot(s.x - p!.x, s.y - p!.y) < s.r + 30)) continue;
+    const u = g.spawn('ifv', UA, p.x, p.y);
+    g.apply(UA, { kind: 'move', ids: [u.id], x: q.x, y: q.y, formation: 'line' });
+    let among = false;
+    run(g, 20, () => {
+      if (g.thickWood(u.x, u.y)) among = true;
+    });
+    expect(!among, 'the IFV drove off the road into the trees');
+    const sq = g.spawn('infantry', UA, p.x, p.y);
+    g.apply(UA, { kind: 'move', ids: [sq.id], x: q.x, y: q.y, formation: 'line' });
+    run(g, 20);
+    expect(dist(sq, q) < 20, 'a squad sent the same way ended ' + dist(sq, q).toFixed(0) + ' from the point');
+    return 'the IFV stopped ' + dist(u, q).toFixed(0) + ' short, the squad got there';
+  }
+  throw new Error('no wood with a road through it');
+});
+
+check('GZ-58-R2, GZ-58-R3', 'a ploughing tank leaves a lane through the wood that other vehicles drive', () => {
+  const { g, T, f, a, b } = acrossWood();
+  expect(g.felled.size === 0, 'woods were felled before anyone ploughed');
+  const t = g.spawn('tank', UA, a.x, a.y);
+  g.apply(UA, { kind: 'mode', ids: [t.id], mode: 'plow' });
+  g.apply(UA, { kind: 'move', ids: [t.id], x: b.x, y: b.y, formation: 'line' });
+  run(g, 120);
+  expect(dist(t, b) < 40, 'the tank ended ' + dist(t, b).toFixed(0) + ' from the far side');
+  expect(g.felled.size > 0, 'the tank felled nothing');
+  expect(!g.thickWood(f.x, f.y) || Math.abs(t.y - f.y) > 20, 'the middle of the wood on its way still stands');
+  // back the other way along the lane: an IFV and a tank not ploughing drive it, through the wood
+  for (const type of ['ifv', 'tank']) {
+    const u = g.spawn(type, UA, b.x, b.y);
+    g.apply(UA, { kind: 'move', ids: [u.id], x: a.x, y: a.y, formation: 'line' });
+    let inWood = false,
+      among = false;
+    run(g, 120, () => {
+      if (T.forestAt(u.x, u.y)) inWood = true;
+      if (g.thickWood(u.x, u.y)) among = true;
+    });
+    expect(inWood, 'the ' + type + ' went round the wood, not down the lane');
+    expect(!among, 'the ' + type + ' left the lane for the trees');
+    expect(dist(u, a) < 40, 'the ' + type + ' ended ' + dist(u, a).toFixed(0) + ' from the far side');
+    g.removeUnit(u);
+  }
+  // the lane is the same in every game that ploughs the same way
+  const h = acrossWood().g;
+  const t2 = h.spawn('tank', UA, a.x, a.y);
+  h.apply(UA, { kind: 'mode', ids: [t2.id], mode: 'plow' });
+  h.apply(UA, { kind: 'move', ids: [t2.id], x: b.x, y: b.y, formation: 'line' });
+  run(h, 120);
+  expect([...h.felled].join() === [...g.felled].join(), 'the lane differs between two runs');
+  return g.felled.size + ' squares felled';
 });
 
 // ---------------------------------------------------------------- the result

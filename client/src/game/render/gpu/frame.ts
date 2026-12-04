@@ -5,7 +5,7 @@
 import { W, H, H_LAND } from '../../map';
 import type { Terrain } from '../../terrain';
 import type { TerrainCanvas } from '../../terrainCanvas';
-import { scorch as paintScorch, poly, drawPipelines } from '../../terrainCanvas';
+import { scorch as paintScorch, fell as paintFell, poly, drawPipelines } from '../../terrainCanvas';
 import { drawHills, drawLowGround } from '../relief';
 import { bakeMasks, bakeFields } from './masks';
 import { program, texture, target, dropTarget, bindTarget, bindTex } from './gl';
@@ -255,16 +255,16 @@ export class GpuFrame {
   private buildGround() {
     const gl = this.gl,
       max = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number,
-      k = Math.min(1, max / W, max / H);
+      k = Math.min(this.tc.res, max / W, max / H);
     const cv = (this.groundCv ||= document.createElement('canvas'));
     cv.width = Math.floor(W * k);
     cv.height = Math.floor(H * k);
     const c = cv.getContext('2d')!;
     c.setTransform(k, 0, 0, k, 0, 0);
-    c.drawImage(this.tc.terrain, 0, 0);
+    c.drawImage(this.tc.terrain, 0, 0, W, H);
     const tc = this.tc;
     if (tc.basemap && tc.basemapTiles > 0) {
-      c.drawImage(tc.basemap, 0, 0);
+      c.drawImage(tc.basemap, 0, 0, W, H_LAND);
       drawLowGround(c, this.T);
       poly(c, tc.map, tc.map.border, false);
       c.strokeStyle = 'rgba(193,18,31,0.85)';
@@ -284,12 +284,24 @@ export class GpuFrame {
 
   /** a crater stamped into the map: paint it into our copy too, and send up only that patch */
   scorch(x: number, y: number, r: number) {
+    this.stamp(x, y, r, paintScorch);
+  }
+  /** a ploughed lane through the woods, the same way */
+  fell(x: number, y: number, r: number, a = 0) {
+    this.stamp(x, y, r, (c, x, y, r) => paintFell(c, x, y, r, a));
+  }
+  private stamp(
+    x: number,
+    y: number,
+    r: number,
+    paint: (c: CanvasRenderingContext2D, x: number, y: number, r: number) => void
+  ) {
     const cv = this.groundCv;
     if (!cv || !this.groundTex) return;
     const k = this.groundScale,
       c = cv.getContext('2d')!;
     c.setTransform(k, 0, 0, k, 0, 0);
-    paintScorch(c, x, y, r);
+    paint(c, x, y, r);
     const pad = r * 1.6 + 4,
       x0 = Math.max(0, Math.floor((x - pad) * k)),
       y0 = Math.max(0, Math.floor((y - pad) * k)),
