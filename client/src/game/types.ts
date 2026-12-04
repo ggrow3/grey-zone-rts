@@ -491,6 +491,8 @@ export interface Scorch {
   x: number;
   y: number;
   r: number;
+  /** for a ploughed lane: the way the tank was heading, so its tracks run along it */
+  a?: number;
 }
 
 /** one stretch of a vehicle's track in the snow */

@@ -6,6 +6,8 @@ import { paintLand, paintFeatures } from './render/ground';
 import type { LatLon, WorldMap } from './map';
 import { getTerrain } from './terrain';
 import { Rng } from './rng';
+import { GFX } from './render/quality';
+import { ZOOM } from './zoom';
 
 /** a path through lat/lon points, projected onto the map */
 export function poly(t: CanvasRenderingContext2D, map: WorldMap, pts: LatLon[], close: boolean) {
@@ -54,6 +56,87 @@ export function drawPipelines(c: CanvasRenderingContext2D, map: WorldMap) {
       outlinedText(c, pl.name + ' (gas pipeline)', m.x + 70, m.y, 11, '#e0c9a0', true);
     }
   }
+}
+const fellRng = new Rng(0xfe11);
+/**
+ * a patch of woods flattened by a ploughing tank heading `a`: torn earth with the two track ruts along it, crushed
+ * undergrowth heaped ragged at the sides, broken branches, and now and then a snapped trunk
+ */
+export function fell(t: CanvasRenderingContext2D, x: number, y: number, r: number, a = 0) {
+  const R = fellRng,
+    ca = Math.cos(a),
+    sa = Math.sin(a),
+    // across the lane
+    nx = -sa,
+    ny = ca;
+  // crushed green heaped at the sides, ragged
+  for (let i = 0; i < 6; i++) {
+    const side = i & 1 ? 1 : -1,
+      along = (R.next() - 0.5) * r * 0.9,
+      off = side * r * (0.72 + R.next() * 0.25),
+      cx = x + ca * along + nx * off,
+      cy = y + sa * along + ny * off;
+    t.fillStyle = R.next() < 0.5 ? 'rgba(52,70,34,0.75)' : 'rgba(70,84,40,0.7)';
+    t.beginPath();
+    t.arc(cx, cy, r * (0.16 + R.next() * 0.14), 0, Math.PI * 2);
+    t.fill();
+  }
+  // the torn earth
+  const g = t.createRadialGradient(x, y, r * 0.15, x, y, r * 0.85);
+  g.addColorStop(0, 'rgba(92,76,50,0.9)');
+  g.addColorStop(0.75, 'rgba(84,74,48,0.75)');
+  g.addColorStop(1, 'rgba(76,72,46,0)');
+  t.fillStyle = g;
+  t.beginPath();
+  t.arc(x, y, r * 0.85, 0, Math.PI * 2);
+  t.fill();
+  // the two ruts the tracks press in, along the way it drove
+  t.lineCap = 'round';
+  t.strokeStyle = 'rgba(46,38,26,0.55)';
+  t.lineWidth = Math.max(1.2, r * 0.16);
+  for (const side of [-1, 1]) {
+    const ox = nx * side * r * 0.42,
+      oy = ny * side * r * 0.42,
+      h = r * 0.5;
+    t.beginPath();
+    t.moveTo(x + ox - ca * h, y + oy - sa * h);
+    t.lineTo(x + ox + ca * h, y + oy + sa * h);
+    t.stroke();
+  }
+  // broken branches scattered over it
+  t.strokeStyle = 'rgba(58,44,28,0.85)';
+  t.lineWidth = 0.9;
+  for (let i = 0; i < 3; i++) {
+    const bx = x + (R.next() - 0.5) * r * 1.3,
+      by = y + (R.next() - 0.5) * r * 1.3,
+      ba = R.next() * Math.PI,
+      bl = r * (0.15 + R.next() * 0.2);
+    t.beginPath();
+    t.moveTo(bx - Math.cos(ba) * bl, by - Math.sin(ba) * bl);
+    t.lineTo(bx + Math.cos(ba) * bl, by + Math.sin(ba) * bl);
+    t.stroke();
+  }
+  // a snapped trunk pushed aside now and then: bark, and the pale wood where it broke
+  if (R.next() < 0.3) {
+    const side = R.next() < 0.5 ? -1 : 1,
+      ta = a + (R.next() - 0.5) * 0.9,
+      L = r * (0.7 + R.next() * 0.5),
+      cx = x + nx * side * r * 0.6,
+      cy = y + ny * side * r * 0.6,
+      ex = Math.cos(ta) * L * 0.5,
+      ey = Math.sin(ta) * L * 0.5;
+    t.strokeStyle = 'rgba(40,30,20,0.92)';
+    t.lineWidth = 2.6;
+    t.beginPath();
+    t.moveTo(cx - ex, cy - ey);
+    t.lineTo(cx + ex, cy + ey);
+    t.stroke();
+    t.fillStyle = 'rgba(200,174,124,0.9)';
+    t.beginPath();
+    t.arc(cx + ex, cy + ey, 1.3, 0, Math.PI * 2);
+    t.fill();
+  }
+  t.lineCap = 'butt';
 }
 const scorchRng = new Rng(0x5c0c);
 /** a burnt patch with ragged edges: several overlapping blots, darkest in the middle, and a few thrown clods */
@@ -140,14 +223,19 @@ export class TerrainCanvas {
   basemapFailed = 0;
   private basemapGen = 0;
   onMessage: (text: string) => void = () => {};
+  /** canvas pixels to a map unit: on High and Ultra the map is painted half as fine again, for the closer camera */
+  readonly res: number;
 
   constructor(readonly map: WorldMap) {
     const T = getTerrain(map);
     const geo = (lat: number, lon: number) => map.geo(lat, lon);
     this.terrain = document.createElement('canvas');
-    this.terrain.width = W;
-    this.terrain.height = H;
+    this.res = GFX.high ? ZOOM.base : 1;
+    this.terrain.width = Math.round(W * this.res);
+    this.terrain.height = Math.round(H * this.res);
     const t = this.terrain.getContext('2d')!;
+    // painted in map units; the scale stays on the context, so craters and ploughed lanes land in the right place
+    t.setTransform(this.res, 0, 0, this.res, 0, 0);
     const R = new Rng(20220224);
     // fields, hedgerows and woods
     paintLand(t, R, map);
@@ -208,6 +296,11 @@ export class TerrainCanvas {
   scorch(x: number, y: number, r: number) {
     scorch(this.terrain.getContext('2d')!, x, y, r);
     if (this.basemap) scorch(this.basemap.getContext('2d')!, x, y, r);
+  }
+  /** a ploughed lane through the woods, stamped into the map like a crater */
+  fell(x: number, y: number, r: number, a = 0) {
+    fell(this.terrain.getContext('2d')!, x, y, r, a);
+    if (this.basemap) fell(this.basemap.getContext('2d')!, x, y, r, a);
   }
 
   attrib(): string {

@@ -312,13 +312,14 @@ export class Terrain {
     }
   }
 
-  onRoadAt(x: number, y: number): boolean {
+  /** on a road: within `w` of its middle (at most 20, the margin the road grid keeps) */
+  onRoadAt(x: number, y: number, w = 12): boolean {
     const list = this.roadGrid.get(cellKey(Math.floor(x / ROAD_CELL), Math.floor(y / ROAD_CELL)));
     if (!list) return false;
     for (const e of list) {
       const A = this.roadNodes[e.a],
         B = this.roadNodes[e.b];
-      if (distToSeg({ x, y }, A, B) < 12) return true;
+      if (distToSeg({ x, y }, A, B) < w) return true;
     }
     return false;
   }

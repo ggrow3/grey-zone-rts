@@ -4,6 +4,8 @@
 import { W, H, MAP_SCALE, px } from '../map';
 import type { LatLon, WorldMap } from '../map';
 import { Rng } from '../rng';
+import { recordHouses } from './houses';
+import type { House } from './houses';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -371,6 +373,8 @@ export function paintBridges(t: Ctx, bridges: { x: number; y: number }[]) {
 const ROOFS = ['#9b8f7c', '#a7765f', '#7f8584', '#b3a58a', '#8e6b55', '#a39a86', '#6f7472'];
 
 function paintTowns(t: Ctx, R: Rng, map: WorldMap) {
+  // every block baked here is recorded, so it can be drawn again sharp when the camera is close (render/houses.ts)
+  const all: House[] = [];
   for (const [, lat, lon, size0] of map.places) {
     const c = map.geo(lat, lon),
       size = px(size0);
@@ -424,6 +428,7 @@ function paintTowns(t: Ctx, R: Rng, map: WorldMap) {
         });
       }
     for (const b of blocks) {
+      all.push({ x: b.x, y: b.y, w: b.w, h: b.h, ang, col: b.col, park: b.park, big: size0 >= 14 });
       t.save();
       t.translate(b.x, b.y);
       t.rotate(ang);
@@ -451,6 +456,7 @@ function paintTowns(t: Ctx, R: Rng, map: WorldMap) {
       t.restore();
     }
   }
+  recordHouses(map, all);
 }
 
 /** everything below the hills, water and the rest: the fields and the woods */

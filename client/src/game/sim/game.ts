@@ -165,6 +165,10 @@ export class Game {
   swarms: Swarm[] = [];
   /** burn marks for the terrain painter to bake in; emptied by the renderer */
   scorches: Scorch[] = [];
+  /** squares of woods flattened by a ploughing tank (keys of `fellKey`): any vehicle may drive there */
+  felled = new Set<number>();
+  /** lanes of flattened trees for the terrain painter to bake in; emptied by the renderer */
+  fells: Scorch[] = [];
   /** snow on the ground in centimetres, and all that has ever fallen (tracks age by it) */
   snow = 0;
   snowFallen = 0;
@@ -580,6 +584,7 @@ export class Game {
     }
     mix(this.wrecks.length);
     for (const b of this.bridges) if (b.down) mix(b.id + 1);
+    mix(this.felled.size);
     hashFront(this, mix);
     return (h >>> 0).toString(16);
   }
@@ -1073,6 +1078,31 @@ export class Game {
       : { x: u.x + dcos(a) * r, y: u.y + dsin(a) * r };
     return { x: clamp(p.x, 20, W - 20), y: clamp(p.y, 20, H_LAND - 20) };
   }
+  /** standing trees a vehicle cannot drive into: a wood, off its road and off any lane a tank has ploughed */
+  thickWood(x: number, y: number): boolean {
+    return (
+      !!this.terrain.forestAt(x, y) &&
+      !this.felled.has(fellKey(x, y)) &&
+      !this.terrain.onRoadAt(x, y, WOODS.roadW)
+    );
+  }
+  /** a ploughing tank at x, y flattens the trees under it and `fellPad` beyond its sides */
+  fell(x: number, y: number, r: number, a = 0) {
+    const c = WOODS.fellCell,
+      rr = r + WOODS.fellPad;
+    let any = false;
+    for (let cx = Math.floor((x - rr) / c); cx <= Math.floor((x + rr) / c); cx++)
+      for (let cy = Math.floor((y - rr) / c); cy <= Math.floor((y + rr) / c); cy++) {
+        const mx = (cx + 0.5) * c,
+          my = (cy + 0.5) * c;
+        if (hyp(mx - x, my - y) > rr || !this.terrain.forestAt(mx, my)) continue;
+        const k = cx + cy * FELL_ROW;
+        if (this.felled.has(k)) continue;
+        this.felled.add(k);
+        any = true;
+      }
+    if (any) this.fells.push({ x, y, r: rr, a });
+  }
   trenchAt(x: number, y: number): boolean {
     return this.structs.some(st => !st.dead && st.def.trench && hyp(st.x - x, st.y - y) <= 28);
   }
@@ -1323,4 +1353,11 @@ export class Game {
     if (this.funds[team] < def.cost) return 'Not enough funds';
     return null;
   }
+}
+
+/** a row of felled squares: wider than any map in squares */
+const FELL_ROW = 4096;
+/** the felled square a point is in */
+export function fellKey(x: number, y: number): number {
+  return Math.floor(x / WOODS.fellCell) + Math.floor(y / WOODS.fellCell) * FELL_ROW;
 }

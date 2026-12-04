@@ -59,6 +59,9 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-53](GZ-53-stronger-jammers.md) | Stronger jammers: radio drones bleed faster, drift, and strike blind | 5 | 0 | 5 |
 | [GZ-54](GZ-54-stronger-interceptors.md) | Stronger interceptors: a seeker that drones cannot out-dodge, and a faster airframe | 3 | 0 | 3 |
 | [GZ-55](GZ-55-bigger-finer-units.md) | Bigger troops and vehicles, drawn finer, with more soldier animation | 5 | 0 | 4 |
+| [GZ-56](GZ-56-finer-towns-and-buildings.md) | Towns, houses and buildings drawn finer | 3 | 0 | 2 |
+| [GZ-57](GZ-57-bigger-world.md) | A bigger world: everything drawn half as large again | 4 | 0 | 3 |
+| [GZ-58](GZ-58-only-troops-in-woods.md) | Only troops go through woods, unless a tank has ploughed a lane | 3 | 0 | 3 |
 
 ## How a requirement is written
 

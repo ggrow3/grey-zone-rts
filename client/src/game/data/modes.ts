@@ -146,7 +146,7 @@ export const MODE_SETS: Record<string, ModeDef[]> = {
       key: 'plow',
       label: 'Plow',
       short: 'PLOW',
-      desc: 'Pushes straight through woods, flattening the trees, at 55% speed everywhere',
+      desc: 'Pushes straight through woods at 55% speed everywhere, flattening the trees into a lane any vehicle can drive',
     },
   ],
 };

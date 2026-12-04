@@ -93,7 +93,7 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
   if (!u.def.air) {
     const s =
       blockingStruct(g, u, dx / dd, dy / dd, Math.min(dd, 60), tx, ty) ||
-      (woodsStop(g, u) ? blockingWood(g, u, dx / dd, dy / dd, Math.min(dd, WOODS.look), tx, ty) : null);
+      (woodsStop(g, u) && !u.onRoad ? blockingWood(g, u, dx / dd, dy / dd, Math.min(dd, WOODS.look), tx, ty) : null);
     if (s) {
       const ox = u.x - s.x,
         oy = u.y - s.y,
@@ -128,10 +128,12 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
     u.rations = Math.max(0, (u.rations ?? SUPPLY.vehicleMax) - SUPPLY.driveUse * dt);
   const nx = u.x + (dx / dd) * step,
     ny = u.y + (dy / dd) * step;
-  // woods stop a vehicle off the road: it slides along the edge instead of driving in
-  if (woodsStop(g, u) && !g.terrain.onRoadAt(nx, ny) && !g.terrain.forestAt(u.x, u.y)) {
-    const f = g.terrain.forestAt(nx, ny);
-    if (f) {
+  // woods stop a vehicle: it slides along the edge instead of driving in. The road through a wood and a lane a tank
+  // has ploughed are open; one caught among the trees (built there, or its plough lifted) may only work its way out
+  if (woodsStop(g, u) && g.thickWood(nx, ny)) {
+    const f = g.terrain.forestAt(nx, ny)!;
+    const out = g.thickWood(u.x, u.y) && woodDepth(f, nx, ny) < woodDepth(f, u.x, u.y);
+    if (!out) {
       const ox = u.x - f.x,
         oy = u.y - f.y,
         ol = hyp(ox, oy) || 1;
@@ -143,7 +145,7 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
       }
       const px = u.x + sx * step,
         py = u.y + sy * step;
-      if (!g.terrain.forestAt(px, py)) {
+      if (!g.thickWood(px, py)) {
         u.x = px;
         u.y = py;
         u.angle = datan2(sy, sx);
@@ -180,6 +182,8 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
   u.x = nx;
   u.y = ny;
   u.angle = datan2(dy, dx);
+  // a tank ploughing through flattens the trees into a lane that stays
+  if (!u.def.air && !u.def.troop && g.modeOf(u) === 'plow' && g.terrain.forestAt(u.x, u.y)) g.fell(u.x, u.y, u.def.r, u.angle);
 }
 
 /**
@@ -206,14 +210,25 @@ function blockingStruct(g: Game, u: Unit, ux: number, uy: number, ahead: number,
   return best;
 }
 
-/** woods stop this unit: a ground vehicle off the road, unless it is a tank ploughing through */
+/** woods stop this unit: every ground vehicle, unless it is a tank ploughing through. Squads walk through */
 export function woodsStop(g: Game, u: Unit): boolean {
-  return !u.def.air && !u.def.troop && !u.onRoad && g.modeOf(u) !== 'plow';
+  return !u.def.air && !u.def.troop && g.modeOf(u) !== 'plow';
+}
+
+/** how deep a point is in a wood: 0 at its middle, 1 at its edge */
+function woodDepth(f: { x: number; y: number; r: number }, x: number, y: number): number {
+  return 1 - Math.min(1, hyp((x - f.x) / (f.r * 1.3), (y - f.y) / f.r));
 }
 
 /** the nearest wood across the next `ahead` of a vehicle's way, unless it is inside one already or going into one */
 function blockingWood(g: Game, u: Unit, ux: number, uy: number, ahead: number, tx: number, ty: number) {
   if (g.terrain.forestAt(u.x, u.y) || g.terrain.forestAt(tx, ty)) return null;
+  // a straight way through on a ploughed lane or the road: no need to go round
+  if (g.felled.size) {
+    let open = true;
+    for (let d = 6; d <= ahead + 40 && open; d += 6) if (g.thickWood(u.x + ux * d, u.y + uy * d)) open = false;
+    if (open) return null;
+  }
   let best = null as null | { x: number; y: number; r: number },
     bt = Infinity;
   for (const f of g.terrain.forestPx) {

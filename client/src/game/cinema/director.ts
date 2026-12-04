@@ -4,6 +4,7 @@
 // simulation, so lockstep games and replays are unaffected.
 import type { View } from '../render/view';
 import type { Pt } from '../types';
+import { ZOOM, shotZoom } from '../zoom';
 
 /** a colour grade for a shot: 0 none, 1 cinematic (warm highlights, cool shadows), 2 alarm (red), 3 cold night-sight */
 export type Grade = 0 | 1 | 2 | 3;
@@ -89,7 +90,7 @@ export class Director {
 
   private place(x: number, y: number, z: number) {
     const v = this.view;
-    v.cam.z = Math.max(0.25, Math.min(2.5, z));
+    v.cam.z = Math.max(ZOOM.min, Math.min(ZOOM.max, z));
     v.cam.x = x - v.vw / (2 * v.cam.z);
     v.cam.y = y - v.vh / (2 * v.cam.z);
     this.clamp();
@@ -139,7 +140,7 @@ export class Director {
       return;
     }
     const target = this.target(s) || this.centre();
-    if (s.how === 'cut') this.place(target.x, target.y, s.fromZ ?? s.z);
+    if (s.how === 'cut') this.place(target.x, target.y, shotZoom(s.fromZ ?? s.z));
     this.from = this.centre();
     if (s.caption !== undefined) {
       CINEMA.caption = s.caption;
@@ -190,8 +191,9 @@ export class Director {
     const target = this.target(s) || this.last;
     const moveFor = s.dur * (s.move ?? (s.how === 'cut' ? 0 : 0.45));
     const k = moveFor > 0 ? ease(this.t / moveFor) : 1;
-    let z = this.from.z + (s.z - this.from.z) * k;
-    if (this.t > moveFor && s.dolly) z = s.z + s.dolly * (this.t - moveFor);
+    const sz = shotZoom(s.z);
+    let z = this.from.z + (sz - this.from.z) * k;
+    if (this.t > moveFor && s.dolly) z = sz + s.dolly * ZOOM.base * (this.t - moveFor);
     this.place(this.from.x + (target.x - this.from.x) * k, this.from.y + (target.y - this.from.y) * k, z);
     if (this.t >= s.dur) this.next();
   }

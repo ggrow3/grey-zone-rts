@@ -3,7 +3,7 @@ import { UA, RU, TEAMS, STRUCTS } from '../data';
 import type { Struct, Site, Effect, Wreck, Ghost, Bridge } from '../types';
 import { hpBar } from './shapes';
 import { softShadow } from './units';
-import { drawBuildingArt } from './buildings';
+import { drawBuildingArt, grit } from './buildings';
 import { Rng } from '../rng';
 import { GFX } from './quality';
 import { SUN } from './sun';
@@ -74,6 +74,8 @@ export const VOLUMES: Record<string, { k: number; v: Volume[] }> = {
   market: { k: 0.12, v: [[-1, -0.7, 2, 1.4]] },
 };
 const WALL = '#3b3a33';
+/** buildings whose south walls show windows */
+const WINDOWED = new Set(['apartments', 'hospital', 'school', 'market', 'barracks', 'powerPlant']);
 /** the south walls of a building's volumes, drawn before its roof so the roof covers their tops */
 function walls(c: CanvasRenderingContext2D, type: string, r: number, high: boolean) {
   const vol = VOLUMES[type];
@@ -98,6 +100,18 @@ function walls(c: CanvasRenderingContext2D, type: string, r: number, high: boole
     }
     c.fill();
     c.stroke();
+  }
+  // windows along the south walls of the town's buildings: a row of panes, a few with their curtains drawn
+  if (high && WINDOWED.has(type)) {
+    for (const p of vol.v) {
+      if (p.length !== 4) continue;
+      const [x, y, w, hh] = p,
+        base = (y + hh) * r;
+      for (let wx = x * r + 2; wx < (x + w) * r - 2.5; wx += 3.2) {
+        c.fillStyle = (Math.floor(wx * 7.3) & 3) === 0 ? 'rgba(200,190,150,0.6)' : 'rgba(150,175,190,0.55)';
+        c.fillRect(wx, base + h * 0.25, 1.6, Math.max(1, h * 0.45));
+      }
+    }
   }
   if (high) {
     // darker at the foot of the wall, where the ground shades it
@@ -279,55 +293,186 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct, now = 0) {
   walls(c, s.type, r, GFX.high);
   c.lineWidth = 1.5;
   c.strokeStyle = '#5d584c';
+  const box = (x: number, y: number, w: number, h: number, fill: string) => {
+    c.fillStyle = fill;
+    c.fillRect(x, y, w, h);
+    c.strokeRect(x, y, w, h);
+  };
   switch (s.type) {
-    case 'apartments':
-      c.fillStyle = '#c9c2ad';
-      c.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.strokeRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.fillStyle = '#4a4640';
-      for (let i = -2; i <= 2; i++)
-        for (let j = -1; j <= 1; j++) c.fillRect(i * r * 0.36 - 1.5, j * r * 0.42 - 1.5, 3, 3);
+    case 'apartments': {
+      // a block of flats: flat roof behind a parapet, three stair towers, lift rooms, vents and satellite dishes
+      box(-r, -r * 0.7, r * 2, r * 1.4, '#c4bda8');
+      c.strokeStyle = 'rgba(255,250,235,0.5)';
+      c.lineWidth = 0.8;
+      c.strokeRect(-r + 1.2, -r * 0.7 + 1.2, r * 2 - 2.4, r * 1.4 - 2.4);
+      c.strokeStyle = '#5d584c';
+      c.lineWidth = 1.5;
+      grit(c, -r, -r * 0.7, r * 2, r * 1.4);
+      for (const x of [-r * 0.62, 0, r * 0.62]) {
+        box(x - r * 0.14, -r * 0.22, r * 0.28, r * 0.3, '#9e9786');
+        c.fillStyle = 'rgba(255,250,235,0.35)';
+        c.fillRect(x - r * 0.14, -r * 0.22, r * 0.28, 1);
+        c.fillStyle = '#3e3a33';
+        c.fillRect(x - r * 0.05, r * 0.08 - 2, r * 0.1, 2);
+      }
+      c.fillStyle = '#7d7f7c';
+      for (let i = 0; i < 6; i++) c.fillRect(-r * 0.85 + i * r * 0.33, r * 0.35, 2.2, 1.6);
+      c.fillStyle = '#e2dfd4';
+      for (const [x, y] of [
+        [-r * 0.35, -r * 0.45],
+        [r * 0.4, -r * 0.5],
+        [r * 0.8, r * 0.4],
+      ]) {
+        c.beginPath();
+        c.arc(x, y, 1.3, 0, Math.PI * 2);
+        c.fill();
+      }
       break;
-    case 'hospital':
-      c.fillStyle = '#efeadf';
-      c.fillRect(-r, -r * 0.8, r * 2, r * 1.6);
-      c.strokeRect(-r, -r * 0.8, r * 2, r * 1.6);
+    }
+    case 'hospital': {
+      // white roof, the red cross, a helipad and the plant room
+      box(-r, -r * 0.8, r * 2, r * 1.6, '#ece7dc');
+      grit(c, -r, -r * 0.8, r * 2, r * 1.6, 0.7);
       c.fillStyle = '#c1121f';
-      c.fillRect(-r * 0.15, -r * 0.5, r * 0.3, r);
-      c.fillRect(-r * 0.5, -r * 0.15, r, r * 0.3);
-      break;
-    case 'school':
-      c.fillStyle = '#d6c9a5';
-      c.fillRect(-r, -r * 0.6, r * 2, r * 1.2);
-      c.strokeRect(-r, -r * 0.6, r * 2, r * 1.2);
+      c.fillRect(-r * 0.55, -r * 0.4, r * 0.24, r * 0.8);
+      c.fillRect(-r * 0.83, -r * 0.12, r * 0.8, r * 0.24);
+      c.fillStyle = '#5b5e5c';
       c.beginPath();
-      c.moveTo(-r, -r * 0.6);
-      c.lineTo(0, -r * 1.1);
-      c.lineTo(r, -r * 0.6);
+      c.arc(r * 0.5, -r * 0.2, r * 0.36, 0, Math.PI * 2);
+      c.fill();
+      c.strokeStyle = '#f2efe4';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.arc(r * 0.5, -r * 0.2, r * 0.3, 0, Math.PI * 2);
       c.stroke();
+      c.fillStyle = '#f2efe4';
+      c.font = '700 ' + Math.round(r * 0.36) + 'px Barlow, sans-serif';
+      c.textAlign = 'center';
+      c.textBaseline = 'middle';
+      c.fillText('H', r * 0.5, -r * 0.18);
+      c.strokeStyle = '#5d584c';
+      c.lineWidth = 1.5;
+      box(r * 0.25, r * 0.4, r * 0.55, r * 0.28, '#a9a598');
+      c.strokeStyle = 'rgba(40,40,36,0.5)';
+      c.lineWidth = 0.5;
+      c.beginPath();
+      for (let x = r * 0.3; x < r * 0.8; x += 2) {
+        c.moveTo(x, r * 0.42);
+        c.lineTo(x, r * 0.66);
+      }
+      c.stroke();
+      c.strokeStyle = '#5d584c';
+      c.lineWidth = 1.5;
       break;
-    case 'power':
-      c.fillStyle = '#9a978c';
+    }
+    case 'school': {
+      // a pitched roof, lit side and shaded side, with the ridge; the sports ground beside it
+      c.fillStyle = '#7a8a4c';
+      c.fillRect(-r * 1.05, r * 0.62, r * 2.1, r * 0.35);
+      c.strokeStyle = 'rgba(240,236,220,0.6)';
+      c.lineWidth = 0.6;
+      c.strokeRect(-r * 0.9, r * 0.66, r * 1.8, r * 0.27);
+      c.beginPath();
+      c.moveTo(0, r * 0.66);
+      c.lineTo(0, r * 0.93);
+      c.stroke();
+      c.strokeStyle = '#5d584c';
+      c.lineWidth = 1.5;
+      box(-r, -r * 0.6, r * 2, r * 1.2, '#b0543a');
+      c.fillStyle = 'rgba(255,240,220,0.2)';
+      c.fillRect(-r, -r * 0.6, r * 2, r * 0.6);
+      c.fillStyle = 'rgba(0,0,0,0.2)';
+      c.fillRect(-r, 0, r * 2, r * 0.6);
+      c.strokeStyle = 'rgba(40,20,14,0.3)';
+      c.lineWidth = 0.4;
+      c.beginPath();
+      for (let y = -r * 0.55; y < r * 0.6; y += 1.6) {
+        c.moveTo(-r, y);
+        c.lineTo(r, y);
+      }
+      c.stroke();
+      c.strokeStyle = 'rgba(255,230,200,0.6)';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.moveTo(-r, 0);
+      c.lineTo(r, 0);
+      c.stroke();
+      c.strokeStyle = '#5d584c';
+      c.lineWidth = 1.5;
+      break;
+    }
+    case 'power': {
+      // a substation: gravel yard in a fence, three transformers, the busbars, the control hut
+      c.fillStyle = '#8f8b80';
       c.beginPath();
       c.arc(0, 0, r, 0, Math.PI * 2);
       c.fill();
+      grit(c, -r, -r, r * 2, r * 2);
+      c.setLineDash([2, 2]);
+      c.strokeStyle = 'rgba(40,40,36,0.8)';
+      c.lineWidth = 0.8;
       c.stroke();
-      c.strokeStyle = '#ffd60a';
-      c.lineWidth = 2;
+      c.setLineDash([]);
+      c.strokeStyle = '#2e2e2a';
+      c.lineWidth = 0.8;
       c.beginPath();
-      c.moveTo(r * 0.2, -r * 0.7);
-      c.lineTo(-r * 0.3, 0);
-      c.lineTo(r * 0.2, 0);
-      c.lineTo(-r * 0.2, r * 0.7);
+      for (const y of [-r * 0.55, -r * 0.45, -r * 0.35]) {
+        c.moveTo(-r * 0.7, y);
+        c.lineTo(r * 0.7, y);
+      }
       c.stroke();
+      for (const x of [-r * 0.5, 0, r * 0.5]) {
+        c.fillStyle = '#5c6058';
+        c.fillRect(x - r * 0.15, -r * 0.2, r * 0.3, r * 0.4);
+        c.strokeStyle = 'rgba(20,20,16,0.8)';
+        c.strokeRect(x - r * 0.15, -r * 0.2, r * 0.3, r * 0.4);
+        c.strokeStyle = 'rgba(30,30,26,0.55)';
+        c.lineWidth = 0.4;
+        c.beginPath();
+        for (let k = 0; k < 4; k++) {
+          c.moveTo(x - r * 0.15, -r * 0.14 + k * r * 0.1);
+          c.lineTo(x + r * 0.15, -r * 0.14 + k * r * 0.1);
+        }
+        c.stroke();
+        c.lineWidth = 0.8;
+        c.fillStyle = '#c9c2a8';
+        c.beginPath();
+        c.arc(x, -r * 0.45, 1.1, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.strokeStyle = '#5d584c';
+      c.lineWidth = 1.5;
+      box(-r * 0.3, r * 0.35, r * 0.6, r * 0.35, '#a29d8e');
+      c.strokeStyle = '#ffd60a';
+      c.lineWidth = 1.5;
+      c.beginPath();
+      c.moveTo(r * 0.06, r * 0.38);
+      c.lineTo(-r * 0.06, r * 0.52);
+      c.lineTo(r * 0.06, r * 0.52);
+      c.lineTo(-r * 0.06, r * 0.67);
+      c.stroke();
+      c.strokeStyle = '#5d584c';
       break;
-    case 'market':
-      c.fillStyle = '#d9b98a';
-      c.fillRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.strokeRect(-r, -r * 0.7, r * 2, r * 1.4);
-      c.fillStyle = '#b5563a';
-      for (let i = 0; i < 4; i++) c.fillRect(-r + i * r * 0.5, -r * 0.7, r * 0.25, r * 0.4);
+    }
+    case 'market': {
+      // a covered market: the hall, and rows of stalls under striped awnings
+      box(-r, -r * 0.7, r * 2, r * 1.4, '#d2b689');
+      grit(c, -r, -r * 0.7, r * 2, r * 1.4, 0.8);
+      const awn = ['#b5563a', '#3a6a9a', '#c8a030', '#4f7a3a'];
+      for (let row = 0; row < 2; row++)
+        for (let i = 0; i < 5; i++) {
+          const x = -r * 0.9 + i * r * 0.37,
+            y = -r * 0.6 + row * r * 0.42;
+          c.fillStyle = awn[(i + row) % awn.length];
+          c.fillRect(x, y, r * 0.3, r * 0.3);
+          c.fillStyle = 'rgba(255,255,255,0.5)';
+          for (let k = 0; k < 3; k++) c.fillRect(x + k * r * 0.1, y, r * 0.05, r * 0.3);
+          c.fillStyle = 'rgba(0,0,0,0.25)';
+          c.fillRect(x, y + r * 0.27, r * 0.3, r * 0.04);
+        }
+      box(-r * 0.9, r * 0.25, r * 1.8, r * 0.35, '#9c8f74');
       break;
+    }
   }
   if (GFX.high) rims(c, s.type, r);
   damage(c, s.id, r, s.hp / s.def.hp, now);
