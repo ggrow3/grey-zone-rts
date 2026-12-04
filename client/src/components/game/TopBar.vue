@@ -47,7 +47,11 @@ const sky = computed(() => {
       (g().snow >= 1 ? ' · snow ' + Math.round(g().snow) + ' cm' : '') +
       (g().mud >= 0.3 ? ' · mud' : ''),
     sub:
-      (w.warned ? WEATHER_TEXT[w.next].label + ' in ' + left + ' s' : 'for ' + fmtTime(left)) +
+      (g().fixedWeather
+        ? 'all battle'
+        : w.warned
+          ? WEATHER_TEXT[w.next].label + ' in ' + left + ' s'
+          : 'for ' + fmtTime(left)) +
       ' · ' +
       (g().isNight() ? 'dawn' : 'dusk') +
       ' in ' +

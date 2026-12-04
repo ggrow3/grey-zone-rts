@@ -61,7 +61,10 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-55](GZ-55-bigger-finer-units.md) | Bigger troops and vehicles, drawn finer, with more soldier animation | 5 | 0 | 4 |
 | [GZ-56](GZ-56-finer-towns-and-buildings.md) | Towns, houses and buildings drawn finer | 3 | 0 | 2 |
 | [GZ-57](GZ-57-bigger-world.md) | A bigger world: everything drawn half as large again | 4 | 0 | 3 |
-| [GZ-58](GZ-58-only-troops-in-woods.md) | Only troops go through woods, unless a tank has ploughed a lane | 3 | 0 | 3 |
+| [GZ-58](GZ-58-only-troops-in-woods.md) | Only troops go through woods, unless a tank has ploughed a lane | 4 | 0 | 4 |
+| [GZ-59](GZ-59-bot-ploughs-lanes.md) | The computer ploughs lanes through the woods with its tanks | 3 | 0 | 3 |
+| [GZ-60](GZ-60-ragged-craters.md) | Craters of every size and shape | 3 | 0 | 2 |
+| [GZ-61](GZ-61-glare-and-weather-choice.md) | No white-out, and the weather of your choice | 4 | 0 | 3 |
 
 ## How a requirement is written
 

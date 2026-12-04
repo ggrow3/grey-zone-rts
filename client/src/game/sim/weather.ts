@@ -11,6 +11,8 @@ export function rollWeather(g: Game): WeatherKind {
 }
 
 export function updateWeather(g: Game) {
+  // a battle in one weather keeps it
+  if (g.fixedWeather) return;
   const w = g.weather;
   if (!w.warned && w.until - g.gameTime <= 30) {
     w.warned = true;

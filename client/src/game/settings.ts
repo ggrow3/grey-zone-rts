@@ -4,7 +4,7 @@
 import { reactive, ref, watch } from 'vue';
 import { setPalette, TEAMS } from './data';
 import type { PaletteName } from './data';
-import { loadQuality, saveQuality } from './render/quality';
+import { loadQuality, saveQuality, WEATHER_SHOW } from './render/quality';
 import type { Quality } from './render/quality';
 
 const KEY = 'greyzone.settings';
@@ -16,6 +16,8 @@ export interface Settings {
   palette: PaletteName;
   /** short hints the first few times something comes up, and field notes the first time a unit is met */
   hints: boolean;
+  /** how strongly rain, snow and fog are drawn over the field: 1 full, 0.5 light, 0 off (GZ-61) */
+  weatherShow: number;
 }
 
 function clamp01(v: unknown, dflt: number): number {
@@ -29,6 +31,7 @@ function load(): Settings {
     gfx: loadQuality(),
     palette: 'standard',
     hints: true,
+    weatherShow: 1,
   };
   try {
     const j = JSON.parse(localStorage.getItem(KEY) || '{}');
@@ -39,6 +42,7 @@ function load(): Settings {
     }
     if (j.palette === 'colourblind') s.palette = 'colourblind';
     if (j.hints === false) s.hints = false;
+    if (j.weatherShow === 0 || j.weatherShow === 0.5) s.weatherShow = j.weatherShow;
   } catch {
     // no storage, or a broken entry: the defaults
   }
@@ -57,14 +61,19 @@ export function applyPalette() {
 }
 applyPalette();
 saveQuality(settings.gfx);
+WEATHER_SHOW.amount = settings.weatherShow;
 
 watch(
   settings,
   s => {
     applyPalette();
     saveQuality(s.gfx);
+    WEATHER_SHOW.amount = s.weatherShow;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ volume: s.volume, palette: s.palette, hints: s.hints }));
+      localStorage.setItem(
+        KEY,
+        JSON.stringify({ volume: s.volume, palette: s.palette, hints: s.hints, weatherShow: s.weatherShow })
+      );
     } catch {
       // private browsing: the settings last for this visit
     }

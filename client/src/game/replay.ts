@@ -7,6 +7,8 @@ export interface SavedReplay {
   side: number;
   difficulty: number;
   start?: string;
+  /** the battle's weather choice (GZ-61) */
+  weather?: string;
   levelId?: string;
   map?: string;
   /** Date.now() when it was saved */

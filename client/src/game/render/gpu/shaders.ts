@@ -1,5 +1,6 @@
 // The GLSL for the graphics card path (WebGL2, GLSL ES 3.00). Screen positions are in CSS pixels with y down, as on
 // the 2D canvas; world positions are in map units. Canvases uploaded as textures keep their top row at v = 0.
+import { glareGlsl } from '../quality';
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -353,6 +354,7 @@ void main() {
 
 export const PART_FS =
   HEAD +
+  glareGlsl() +
   NOISE +
   `
 in vec2 v_q;
@@ -385,8 +387,9 @@ void main() {
     // a ragged puff: soft, with a little noise in its edge
     float n = vnoise(v_q * 2.3 + v_s);
     float f = smoothstep(1.0, 0.0, d + (n - 0.5) * 0.35);
-    vec3 col = v_k == 0 ? vec3(0.15, 0.14, 0.13) : v_k == 1 ? vec3(0.65, 0.63, 0.58) : vec3(0.84, 0.84, 0.81);
-    float al = (v_k == 0 ? 0.78 : v_k == 1 ? 0.6 : 0.5) * f;
+    // a smoke screen is a mid grey veil, not a white sheet: nine of its puffs overlap, so each is thin
+    vec3 col = v_k == 0 ? vec3(0.15, 0.14, 0.13) : v_k == 1 ? vec3(0.65, 0.63, 0.58) : vec3(0.66, 0.67, 0.66);
+    float al = (v_k == 0 ? 0.78 : v_k == 1 ? 0.6 : GLARE_SMOKE_ALPHA) * f;
     if (u_high > 0.5) {
       // a volume, not a disc: the side toward the sun lit, the far side in its own shade
       vec2 toSun = -u_sun.xy / max(length(u_sun.xy), 1e-4);
@@ -405,6 +408,8 @@ void main() {
     float warm = clamp(B.r - B.b, 0.0, 1.5);
     float under = smoothstep(-0.5, 0.85, v_q.y) * (1.0 - 0.4 * f);
     col += vec3(1.0, 0.5, 0.18) * warm * under * (0.55 + 0.9 * u_night) * (v_k == 0 ? 1.3 : 0.9);
+    // lit smoke may glow, but never past a pale grey: a bank of it near fires and flares does not white out the field
+    col = min(col, vec3(GLARE_SMOKE_MAX));
     c = vec4(col * al, al) * v_a;
   } else if (v_k == 4 || v_k == 5) {
     if (max(abs(v_q.x), abs(v_q.y)) > 1.0) discard;
@@ -530,6 +535,7 @@ void main() {
 // ------------------------------------------------------------------ the last pass: light, fog, weather, the lens
 export const FINAL_FS =
   HEAD +
+  glareGlsl() +
   NOISE +
   `
 in vec2 v_uv;
@@ -548,6 +554,7 @@ uniform float u_time;
 uniform float u_night;
 uniform vec3 u_sunCol;
 uniform int u_weather;       // 0 clear, 1 rain, 2 snow, 3 fog
+uniform float u_wxShow;      // how strongly the weather is drawn, 0 to 1
 uniform float u_high;
 uniform float u_ultra;
 uniform float u_fogOn;
@@ -743,6 +750,8 @@ void main() {
     col += refl * (R * (0.3 + 0.9 * u_night) * fres + skyC * (0.06 + 0.3 * u_flash));
   }
 
+  // the lit battlefield, before anything in the air: the glare guard below keeps it readable
+  vec3 seen = col;
   // light shafts: a low sun through the haze, broken by the smoke
   if (u_rays > 0.001) {
     float r = texture(u_raysTex, uv).r;
@@ -782,7 +791,8 @@ void main() {
     col = mix(col, fogC, fogA);
   }
 
-  // the weather in the air
+  // the weather in the air, as strongly as the player wants it drawn
+  vec3 preAir = col;
   if (u_weather == 1) {
     col = mix(col, vec3(0.157, 0.204, 0.251), 0.18);
     col += rainLayer(sp, 9.0, 120.0, 520.0, 14.0, 0.55, 0.22 * (1.0 + 2.0 * u_flash));
@@ -808,8 +818,22 @@ void main() {
     col = mix(col * mix(vec3(1.0), vec3(1.06, 1.03, 0.97), 1.0 - sh), col * vec3(0.55, 0.6, 0.72), sh * 0.9);
   }
 
-  // glow: fire, flashes and tracers bloom into the air around them
-  if (u_high > 0.5) col += texture(u_bloom, uv).rgb * (u_ultra > 0.5 ? 0.9 : 0.6);
+  col = mix(preAir, col, u_wxShow);
+
+  // glow: fire, flashes and tracers bloom into the air around them. A barrage stacks glow on glow: past a point it
+  // rolls off, and the eye stops down a little under it, so the ground stays readable
+  if (u_high > 0.5) {
+    vec3 bl = texture(u_bloom, uv).rgb * (u_ultra > 0.5 ? 0.9 : 0.6);
+    float bL = dot(bl, vec3(0.3, 0.59, 0.11));
+    col *= 1.0 / (1.0 + GLARE_ADAPT * bL);
+    col += bl / (1.0 + bL / GLARE_BLOOM_MAX);
+  }
+  // the glare guard: weather, haze, light shafts and glow together lift the battlefield only so far
+  {
+    vec3 lift = col - seen;
+    float lL = dot(lift, vec3(0.3, 0.59, 0.11));
+    if (lL > GLARE_AIR) col = seen + lift * (GLARE_AIR / lL);
+  }
 
   // the cloud deck the opening descent falls through: near the camera, so it swells faster than the ground
   if (u_clouds > 0.001) {

@@ -4,7 +4,7 @@ import { useAuth } from '../stores/auth';
 import { LEVELS } from '../game/levels';
 import { factionFacts } from '../game/factions';
 import { MAPS, DEFAULT_MAP } from '../game/maps';
-import { STARTS } from '../game/data';
+import { STARTS, WEATHER_CHOICES } from '../game/data';
 import { hasReplay as replaySaved } from '../game/replay';
 import { loadCampaign, clearCampaign, describeCampaign } from '../game/campaign';
 import { DIFFICULTY } from '../game/difficulty';
@@ -33,6 +33,8 @@ const groups = computed(() => [
   { side: 1, name: 'As Russia', levels: LEVELS.filter(l => l.side === 1) },
 ]);
 const map = ref(DEFAULT_MAP);
+/** the skirmish's weather (GZ-61) */
+const weather = ref('changing');
 /** a first-time visitor is pointed to the first level */
 const firstLevel = LEVELS.find(l => l.id === LEVEL_ONE) || LEVELS[0];
 const newPlayer = computed(() => isNewPlayer() && auth.completedLevels.length === 0);
@@ -194,11 +196,27 @@ onMounted(() => auth.refresh());
             >
           </div>
           <div class="dim" style="font-size: 13px; margin: -4px 0 10px 110px">{{ MAPS[map].blurb }}</div>
+          <div class="row" style="margin: 10px 0">
+            <span class="dim" style="width: 110px">Weather</span>
+            <span class="seg row"
+              ><button
+                v-for="(w, k) in WEATHER_CHOICES"
+                :key="k"
+                type="button"
+                :class="{ on: weather === k }"
+                :title="w.desc"
+                @click="weather = String(k)"
+              >
+                {{ w.label }}
+              </button></span
+            >
+          </div>
+          <div class="dim" style="font-size: 13px; margin: -4px 0 10px 110px">{{ WEATHER_CHOICES[weather].desc }}</div>
           <div class="row">
-            <router-link :to="{ name: 'skirmish', query: { side, diff, start, map } }"
+            <router-link :to="{ name: 'skirmish', query: { side, diff, start, map, weather } }"
               ><button type="button" class="primary">Start skirmish</button></router-link
             >
-            <router-link :to="{ name: 'skirmish', query: { side, diff, start, map, watch: 1 } }"
+            <router-link :to="{ name: 'skirmish', query: { side, diff, start, map, weather, watch: 1 } }"
               ><button
                 type="button"
                 title="Both sides played by the computer; you watch from the chosen side's chair, free to look around and select, and no order of yours is obeyed"

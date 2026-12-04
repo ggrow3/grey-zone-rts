@@ -383,7 +383,10 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
         </p>
         <h4>Weather and night</h4>
         <p>
-          Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Rain cuts down
+          Fronts roll across the whole map every few minutes, announced 30 seconds ahead in the top bar. Before a
+          skirmish you can instead fix the weather for the whole battle (Clear, Rain, Fog or Snow) on the home page, and
+          in Settings, "Weather on screen" turns the falling rain and snow and the fog haze down to Light or Off
+          without changing what the weather does to the battle. Rain cuts down
           the drones by how they are built: small radio quads (FPVs, Stingrays, recon quads) suffer most, with water on
           the camera, a soaked radio link and wind: they see about half as far, hunt 60% as far, fly 85% as fast, drain
           1.6 times as fast and dodge 12% less. A fiber-optic FPV has no radio to soak, and a heavy bomber is sealed and

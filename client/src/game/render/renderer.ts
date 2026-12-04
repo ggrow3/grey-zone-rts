@@ -5,7 +5,7 @@
 import { drawLowGround, drawHills, HillShadows } from './relief';
 
 import { fineGrain, noiseBlots } from './ground';
-import { GFX, GPU } from './quality';
+import { GFX, GPU, GLARE, WEATHER_SHOW } from './quality';
 import { SUN, sunAt } from './sun';
 import { lightningAt } from './lightning';
 import { CINEMA } from '../cinema/director';
@@ -882,8 +882,9 @@ export class Renderer {
     cv.width = cv.height = 64;
     const c = cv.getContext('2d')!;
     const grad = c.createRadialGradient(32, 32, 6.4, 32, 32, 32);
-    grad.addColorStop(0, 'rgba(214,214,206,0.5)');
-    grad.addColorStop(1, 'rgba(214,214,206,0)');
+    // a mid grey veil, thin enough that nine overlapping puffs still let the field show through (GZ-61)
+    grad.addColorStop(0, 'rgba(168,171,168,' + GLARE.smokeAlpha + ')');
+    grad.addColorStop(1, 'rgba(168,171,168,0)');
     c.fillStyle = grad;
     c.fillRect(0, 0, 64, 64);
     return (this.puffCv = cv);
@@ -1438,10 +1439,15 @@ export class Renderer {
         drawDrift(ctx, vw, vh, now);
       }
     }
-    if (k === 'fog') {
+    // the weather in the air, as strongly as the player wants it drawn (GZ-61)
+    const show = WEATHER_SHOW.amount;
+    ctx.globalAlpha = show;
+    if (show <= 0.01) {
+      // drawn off: the field as on a clear day
+    } else if (k === 'fog') {
       ctx.fillStyle = 'rgba(214,218,205,0.34)';
       ctx.fillRect(0, 0, vw, vh);
-      if (high) this.drawBlots(ctx, v, now, 'fog', 0.45, 0.01);
+      if (high) this.drawBlots(ctx, v, now, 'fog', 0.45 * show, 0.01);
       else {
         ctx.fillStyle = 'rgba(214,218,205,0.1)';
         ctx.fillRect(0, 0, vw, vh);
@@ -1477,7 +1483,7 @@ export class Renderer {
           const ph = (now / 600 + i * 0.37) % 1,
             x = (i * 211 + 37) % vw,
             y = (i * 137 + 91) % vh;
-          ctx.globalAlpha = 1 - ph;
+          ctx.globalAlpha = (1 - ph) * show;
           ctx.beginPath();
           ctx.ellipse(x, y, 2 + ph * 7, 1 + ph * 3, 0, 0, Math.PI * 2);
           ctx.stroke();
@@ -1506,6 +1512,7 @@ export class Renderer {
         ctx.fill();
       }
     }
+    ctx.globalAlpha = 1;
   }
 
   /** soft blots of noise laid over the view, fixed to the map and drifting slowly: fog banks or cloud shadows */

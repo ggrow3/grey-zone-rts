@@ -55,6 +55,7 @@ import { hyp, dist, clamp, dsin, dcos } from '../dmath';
 import { rankOf } from './entity';
 import { getTerrain, Terrain } from '../terrain';
 import type {
+  WeatherKind,
   Unit,
   Struct,
   Entity,
@@ -130,6 +131,8 @@ export interface GameOptions {
   scenario?: (g: Game) => void;
   /** skirmish starting conditions: night, winter, or a Russian rush */
   start?: string;
+  /** the weather: 'clear', 'rain', 'fog' or 'snow' for that all battle; anything else, fronts that change */
+  weather?: string;
   /**
    * every building is known to both sides from the start, as in the teaching levels; left out or false, an enemy
    * building must be seen once before it is known
@@ -247,6 +250,8 @@ export class Game {
   // ------------------------------------------------------------------ weather, light, vision
   /** the weather front over the whole map; fronts roll in on their own */
   weather: Weather = { kind: 'clear', until: 150, next: 'clear', warned: false };
+  /** the one weather of a battle played in a fixed weather, or null while fronts come and go */
+  fixedWeather: WeatherKind | null = null;
   /** winter start: snow comes back more often */
   winter = false;
   /** seconds added to the clock for the day cycle: a night start begins in the dark */
@@ -405,6 +410,19 @@ export class Game {
       this.funds[UA] += QUICK.funds;
       this.funds[RU] += QUICK.funds;
       this.holdToWin = QUICK.holdToWin;
+    }
+    // a battle in one weather: that kind from the first second, and no front ever changes it (GZ-61)
+    const fixed = opts.weather;
+    if (fixed === 'clear' || fixed === 'rain' || fixed === 'fog' || fixed === 'snow') {
+      this.fixedWeather = fixed;
+      this.weather = { kind: fixed, until: 1e9, next: fixed, warned: false };
+      // snow grounds the quadcopters, as when a snow front comes in
+      if (fixed === 'snow')
+        for (const u of this.units)
+          if (!u.dead && u.def.air && u.def.electric && !u.def.large) {
+            u.landed = true;
+            u.rechargeT = 5;
+          }
     }
     if (opts.scenario) {
       opts.scenario(this);
