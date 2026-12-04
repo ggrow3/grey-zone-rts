@@ -51,3 +51,29 @@ export function saveGpu(want: boolean) {
     // private browsing: the setting lasts for this game only
   }
 }
+
+/**
+ * limits that keep the battlefield readable under smoke, glow and weather (GZ-61):
+ * - a smoke-screen puff is drawn at `smokeAlpha` and lit smoke never brighter than `smokeMax`;
+ * - the glow of a barrage rolls off past `bloomMax` of brightness, and the scene under it is stopped down by
+ *   `adapt` for each unit of glow;
+ * - weather, haze, light shafts and glow together lift any point of the lit battlefield by at most `air`.
+ */
+export const GLARE = { smokeAlpha: 0.26, smokeMax: 0.86, bloomMax: 0.5, adapt: 0.5, air: 0.38 };
+
+/** the GLARE limits as GLSL constants, for the shaders that use them */
+export function glareGlsl(): string {
+  const line = (name: string, v: number) => 'const float ' + name + ' = ' + v.toFixed(4) + ';';
+  return [
+    line('GLARE_SMOKE_ALPHA', GLARE.smokeAlpha),
+    line('GLARE_SMOKE_MAX', GLARE.smokeMax),
+    line('GLARE_BLOOM_MAX', GLARE.bloomMax),
+    line('GLARE_ADAPT', GLARE.adapt),
+    line('GLARE_AIR', GLARE.air),
+    '',
+  ].join(String.fromCharCode(10));
+}
+
+/** how strongly the weather is drawn over the field, 0 to 1, from the Settings panel (the game's weather is the same
+ * whatever this is: it only changes what the screen shows) */
+export const WEATHER_SHOW = { amount: 1 };

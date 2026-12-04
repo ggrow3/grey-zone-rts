@@ -275,10 +275,10 @@ export class Terrain {
     for (const e of this.roadEdges) {
       const A = this.roadNodes[e.a],
         B = this.roadNodes[e.b];
-      const x0 = Math.floor((Math.min(A.x, B.x) - 20) / ROAD_CELL),
-        x1 = Math.floor((Math.max(A.x, B.x) + 20) / ROAD_CELL);
-      const y0 = Math.floor((Math.min(A.y, B.y) - 20) / ROAD_CELL),
-        y1 = Math.floor((Math.max(A.y, B.y) + 20) / ROAD_CELL);
+      const x0 = Math.floor((Math.min(A.x, B.x) - 32) / ROAD_CELL),
+        x1 = Math.floor((Math.max(A.x, B.x) + 32) / ROAD_CELL);
+      const y0 = Math.floor((Math.min(A.y, B.y) - 32) / ROAD_CELL),
+        y1 = Math.floor((Math.max(A.y, B.y) + 32) / ROAD_CELL);
       for (let cx = x0; cx <= x1; cx++)
         for (let cy = y0; cy <= y1; cy++) {
           const k = cellKey(cx, cy);
@@ -312,7 +312,7 @@ export class Terrain {
     }
   }
 
-  /** on a road: within `w` of its middle (at most 20, the margin the road grid keeps) */
+  /** on a road: within `w` of its middle (at most 32, the margin the road grid keeps) */
   onRoadAt(x: number, y: number, w = 12): boolean {
     const list = this.roadGrid.get(cellKey(Math.floor(x / ROAD_CELL), Math.floor(y / ROAD_CELL)));
     if (!list) return false;

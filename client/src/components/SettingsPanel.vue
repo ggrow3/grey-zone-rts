@@ -61,6 +61,22 @@ function resetHints() {
           >
         </div>
         <div class="row">
+          <span class="lbl">Weather on screen</span>
+          <span class="seg row"
+            ><button type="button" :class="{ on: settings.weatherShow === 1 }" @click="settings.weatherShow = 1">
+              Full</button
+            ><button type="button" :class="{ on: settings.weatherShow === 0.5 }" @click="settings.weatherShow = 0.5">
+              Light</button
+            ><button type="button" :class="{ on: settings.weatherShow === 0 }" @click="settings.weatherShow = 0">
+              Off
+            </button></span
+          >
+          <span class="dim note"
+            >How thickly rain, snow and fog are drawn over the field. The weather still counts in the game: choose the
+            battle's weather on the home page.</span
+          >
+        </div>
+        <div class="row">
           <span class="lbl">Side colours</span>
           <span class="seg row"
             ><button

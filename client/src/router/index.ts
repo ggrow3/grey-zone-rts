@@ -33,6 +33,7 @@ const router = createRouter({
         replay: r.query.replay === '1',
         watch: r.query.watch === '1',
         map: String(r.query.map || 'kharkiv'),
+        weather: String(r.query.weather || 'changing'),
       }),
     },
     {

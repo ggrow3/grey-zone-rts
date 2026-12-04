@@ -45,9 +45,12 @@ import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES, strengths, drawR, G
 import { squadLayout } from '../src/game/render/soldiers';
 import { artScale } from '../src/game/render/vehicles';
 import { ZOOM, shotZoom } from '../src/game/zoom';
+import { scorchShape, SCORCH_REACH } from '../src/game/terrainCanvas';
+import { botPlow, makeBot, woodAhead, BOT_PLOW } from '../src/game/bot';
 import { houseScale, HOUSE_ZOOM, recordHouses, houses } from '../src/game/render/houses';
 import type { House } from '../src/game/render/houses';
-import { GFX } from '../src/game/render/quality';
+import { GFX, GLARE, glareGlsl } from '../src/game/render/quality';
+import { WEATHER_CHOICES } from '../src/game/data/rules';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
 import { spawnAmmoTruck, spawnTruck, tradeEdge } from '../src/game/sim/logistics';
@@ -5944,6 +5947,143 @@ check('GZ-58-R2, GZ-58-R3', 'a ploughing tank leaves a lane through the wood tha
   run(h, 120);
   expect([...h.felled].join() === [...g.felled].join(), 'the lane differs between two runs');
   return g.felled.size + ' squares felled';
+});
+
+check('GZ-58-R4', 'a vehicle caught among standing trees drives out to the nearest edge, then on to its goal', () => {
+  const { g, T, f, b } = acrossWood();
+  // an IFV built in the middle of the wood, a little off its centre, sent to the far side
+  const u = g.spawn('ifv', UA, f.x - f.r * 0.3, f.y + f.r * 0.2);
+  expect(g.thickWood(u.x, u.y), 'the IFV did not start among the trees');
+  g.apply(UA, { kind: 'move', ids: [u.id], x: b.x, y: b.y + f.r * 1.6, formation: 'line' });
+  let out = -1;
+  for (let s = 0; s < 120 && out < 0; s++) {
+    run(g, 0.5);
+    if (!T.forestAt(u.x, u.y)) out = s / 2;
+  }
+  expect(out >= 0, 'the IFV is still in the wood at ' + (u.x | 0) + ', ' + (u.y | 0));
+  let back = false;
+  run(g, 90, () => {
+    if (g.thickWood(u.x, u.y)) back = true;
+  });
+  expect(!back, 'once out, the IFV drove back into the trees');
+  expect(dist(u, { x: b.x, y: b.y + f.r * 1.6 }) < 40, 'the IFV ended ' + dist(u, { x: b.x, y: b.y + f.r * 1.6 }).toFixed(0) + ' from its goal');
+  return 'out in ' + out + ' s, then round to its goal';
+});
+
+// ================================================================== GZ-59: the computer ploughs lanes
+console.log('GZ-59 the computer ploughs lanes through the woods with its tanks');
+
+check('GZ-59-R1, GZ-59-R2', 'a computer tank whose way runs through a wood ploughs across it, then lifts its blade', () => {
+  const { g, T, a, b } = acrossWood();
+  const bot = makeBot(RU, { x: a.x, y: a.y });
+  const t = g.spawn('tank', RU, a.x, a.y);
+  t.order = MOVE(b.x, b.y);
+  let ploughed = false,
+    inWood = false;
+  for (let s = 0; s < 120 && dist(t, b) > 30; s++) {
+    botPlow(g, bot);
+    if (g.modeOf(t) === 'plow') ploughed = true;
+    run(g, 1, () => {
+      if (T.forestAt(t.x, t.y)) inWood = true;
+    });
+  }
+  expect(ploughed && inWood, 'the tank did not plough through the wood');
+  expect(dist(t, b) < 40, 'the tank ended ' + dist(t, b).toFixed(0) + ' from the far side');
+  expect(g.felled.size > 0, 'it left no lane');
+  botPlow(g, bot);
+  expect(g.modeOf(t) === 'mobile', 'past the wood the tank is still in ' + g.modeOf(t));
+  // an IFV on the same way is left alone: only tanks plough
+  const i = g.spawn('ifv', RU, a.x, a.y + 4);
+  i.order = MOVE(b.x, b.y);
+  botPlow(g, bot);
+  expect(g.modeOf(i) !== 'plow', 'the IFV was put on a plough');
+  return g.felled.size + ' squares felled';
+});
+
+check('GZ-59-R3', 'a computer tank with open ground ahead, or a road to follow, keeps to Mobile', () => {
+  const { g, a } = acrossWood();
+  const bot = makeBot(RU, { x: a.x, y: a.y });
+  const t = g.spawn('tank', RU, a.x, a.y);
+  t.order = MOVE(a.x - 300, a.y);
+  expect(woodAhead(g, t, a.x - 300, a.y) < BOT_PLOW.minWood, 'there is wood on the open way');
+  for (let s = 0; s < 5; s++) {
+    botPlow(g, bot);
+    run(g, 1);
+    expect(g.modeOf(t) === 'mobile', 'on open ground the tank went to ' + g.modeOf(t));
+  }
+  const r = g.spawn('tank', RU, a.x, a.y);
+  r.order = MOVE(a.x + 600, a.y);
+  r.path = [{ x: a.x + 10, y: a.y }];
+  botPlow(g, bot);
+  expect(g.modeOf(r) === 'mobile', 'a tank following a road went to ' + g.modeOf(r));
+  return 'Mobile both times';
+});
+
+// ================================================================== GZ-60: craters of every size and shape
+console.log('GZ-60 craters of every size and shape');
+
+check('GZ-60-R1, GZ-60-R2', 'each blast leaves its own size of crater, stretched and turned its own way, the same on both copies', () => {
+  let lo = Infinity,
+    hi = -Infinity,
+    round = 0;
+  const turns = new Set<number>();
+  for (let i = 0; i < 400; i++) {
+    const x = 300 + ((i * 137) % 4000) + 0.25 * i,
+      y = 200 + ((i * 89) % 2500);
+    const a = scorchShape(x, y, 20),
+      b = scorchShape(x, y, 20);
+    expect(a.k === b.k && a.rot === b.rot && a.str === b.str, 'the same blast painted two ways at ' + x + ', ' + y);
+    lo = Math.min(lo, a.k);
+    hi = Math.max(hi, a.k);
+    if (a.str > 0.97) round++;
+    turns.add(Math.floor(a.rot * 4));
+  }
+  expect(lo >= 0.7 && lo < 0.75 && hi <= 1.35 && hi > 1.3, 'sizes from ' + lo.toFixed(2) + ' to ' + hi.toFixed(2));
+  expect(round < 40, round + ' of 400 nearly round');
+  expect(turns.size >= 12, 'turned only ' + turns.size + ' ways');
+  expect(1.35 * 1.5 < SCORCH_REACH, 'the patch sent to the graphics card is too small for the largest crater');
+  return 'sizes ' + lo.toFixed(2) + ' to ' + hi.toFixed(2) + ' times the blast, ' + round + ' of 400 near round';
+});
+
+// ================================================================== GZ-61: no white-out, and the weather of your choice
+console.log('GZ-61 no white-out, and the weather of your choice');
+
+check('GZ-61-R1', 'a battle started with a fixed weather keeps it to the end, whatever fronts would have come', () => {
+  for (const kind of ['clear', 'rain', 'fog', 'snow'] as const) {
+    const g = quiet({ seed: 7, weather: kind });
+    expect(g.fixedWeather === kind && g.weather.kind === kind, kind + ': started as ' + g.weather.kind);
+    for (let i = 0; i < Math.round(900 / DT); i++) {
+      g.tick(DT);
+      if (g.weather.kind !== kind) throw new Error(kind + ' turned to ' + g.weather.kind + ' at ' + g.gameTime.toFixed(0) + ' s');
+    }
+    expect(JSON.parse(JSON.stringify(g.weather)).until > 1e8, kind + ': the weather does not survive being saved');
+  }
+  return 'clear, rain, fog and snow each held for 15 minutes';
+});
+
+check('GZ-61-R2', 'a battle started with changing weather still has fronts roll in', () => {
+  const g = quiet({ seed: 7, weather: 'changing' });
+  expect(g.fixedWeather === null, 'changing weather was fixed');
+  const kinds = new Set<string>([g.weather.kind]);
+  for (let i = 0; i < Math.round(1800 / DT); i++) {
+    g.tick(DT);
+    kinds.add(g.weather.kind);
+  }
+  expect(kinds.size >= 2, 'only ' + [...kinds].join(', ') + ' in half an hour');
+  expect(Object.keys(WEATHER_CHOICES).join(',') === 'changing,clear,rain,fog,snow', 'the choices are ' + Object.keys(WEATHER_CHOICES));
+  return [...kinds].join(', ') + ' in half an hour';
+});
+
+check('GZ-61-R3', 'nine smoke puffs over the same spot never cover it fully, and lit smoke and light stay under white', () => {
+  const cover = 1 - Math.pow(1 - GLARE.smokeAlpha, 9);
+  expect(cover < 0.96, 'nine puffs cover ' + (cover * 100).toFixed(0) + '%');
+  expect(GLARE.smokeMax < 0.9, 'lit smoke reaches ' + GLARE.smokeMax);
+  expect(GLARE.bloomMax <= 0.5 && GLARE.adapt > 0 && GLARE.air <= 0.4, 'bloom ' + GLARE.bloomMax + ', air ' + GLARE.air);
+  const glsl = glareGlsl();
+  for (const name of ['GLARE_SMOKE_ALPHA', 'GLARE_SMOKE_MAX', 'GLARE_BLOOM_MAX', 'GLARE_ADAPT', 'GLARE_AIR'])
+    expect(PART_FS.includes(name) || FINAL_FS.includes(name), name + ' is not used by the shaders');
+  expect(FINAL_FS.includes(glsl) && PART_FS.includes(glsl), 'the shaders do not carry the glare numbers');
+  return 'nine puffs cover ' + (cover * 100).toFixed(0) + '%, lit smoke at most ' + GLARE.smokeMax + ', any glow lifts the scene at most ' + GLARE.air;
 });
 
 // ---------------------------------------------------------------- the result

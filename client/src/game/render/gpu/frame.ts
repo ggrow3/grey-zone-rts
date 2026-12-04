@@ -3,9 +3,10 @@
 // it; then particles, lights, the fog of war, the weather and the lens. The 2D canvas on top keeps the selection,
 // orders and the HUD, and all the input. Drawing only: nothing here touches the simulation.
 import { W, H, H_LAND } from '../../map';
+import { WEATHER_SHOW } from '../quality';
 import type { Terrain } from '../../terrain';
 import type { TerrainCanvas } from '../../terrainCanvas';
-import { scorch as paintScorch, fell as paintFell, poly, drawPipelines } from '../../terrainCanvas';
+import { scorch as paintScorch, fell as paintFell, poly, drawPipelines, SCORCH_REACH } from '../../terrainCanvas';
 import { drawHills, drawLowGround } from '../relief';
 import { bakeMasks, bakeFields } from './masks';
 import { program, texture, target, dropTarget, bindTarget, bindTex } from './gl';
@@ -302,7 +303,7 @@ export class GpuFrame {
       c = cv.getContext('2d')!;
     c.setTransform(k, 0, 0, k, 0, 0);
     paint(c, x, y, r);
-    const pad = r * 1.6 + 4,
+    const pad = r * SCORCH_REACH + 4,
       x0 = Math.max(0, Math.floor((x - pad) * k)),
       y0 = Math.max(0, Math.floor((y - pad) * k)),
       x1 = Math.min(cv.width, Math.ceil((x + pad) * k)),
@@ -604,6 +605,7 @@ export class GpuFrame {
     gl.uniform1f(p.u.u_night, f.sun.night);
     gl.uniform3f(p.u.u_sunCol, f.sun.r, f.sun.g, f.sun.b);
     gl.uniform1i(p.u.u_weather, f.weather);
+    gl.uniform1f(p.u.u_wxShow, WEATHER_SHOW.amount);
     gl.uniform1f(p.u.u_high, f.high ? 1 : 0);
     gl.uniform1f(p.u.u_ultra, f.ultra ? 1 : 0);
     gl.uniform1f(p.u.u_fogOn, f.fogOn ? 1 : 0);

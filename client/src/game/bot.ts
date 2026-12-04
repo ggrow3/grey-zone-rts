@@ -3,7 +3,7 @@ import { fighterBlock, fighterOf } from './sim/nato';
 import { canEnter, capacity, occupants } from './sim/garrison';
 import { NATO, UA, RU, UNITS, STRUCTS, UPGRADES, DIG_TIME, KITS, KIT_TYPES } from './data';
 import type { Kit } from './data';
-import { dist } from './dmath';
+import { dist, hyp } from './dmath';
 import type { Game } from './sim';
 import { MOVE, ATTACK } from './sim';
 import { planRoute } from './sim/movement';
@@ -26,6 +26,10 @@ export const BOT_TRADE = {
   /** Ukraine sends a lot of supplies to NATO each round while its stock is above this and it has no F-16 */
   natoAbove: 650,
 };
+/** the computer's tanks plough their own way: once every `every` seconds, a tank on the move with at least `minWood`
+ * of standing trees on its straight way within the next `look` (and no road to follow) puts its blade on; it takes
+ * it off once no standing tree is left in that stretch */
+export const BOT_PLOW = { every: 1, look: 260, minWood: 40 };
 import { spawnShaheds } from './sim/strikes';
 import { cutsIfTaken } from './sim/supplyline';
 import type { Bot, BotTraits, Unit, Pt } from './types';
@@ -89,6 +93,11 @@ export function updateBot(g: Game, bot: Bot, dt: number) {
   if (bot.spendT <= 0) {
     bot.spendT = 1;
     botSpend(g, bot);
+  }
+  bot.plowT = (bot.plowT ?? 0) - dt;
+  if (bot.plowT <= 0) {
+    bot.plowT = BOT_PLOW.every;
+    botPlow(g, bot);
   }
   bot.attackT += dt;
   const staging = g.units.filter(
@@ -803,6 +812,32 @@ function botSpend(g: Game, bot: Bot) {
     g.food[T] -= supplyPack(bot.pending);
     fac.queue.push(bot.pending);
     bot.pending = weightedPick(g, table);
+  }
+}
+
+/** how much standing wood lies on the straight way from a unit toward a point, within `look` of it */
+export function woodAhead(g: Game, u: Unit, tx: number, ty: number, look = BOT_PLOW.look): number {
+  const dd = hyp(tx - u.x, ty - u.y);
+  if (dd < 1) return 0;
+  const ux = (tx - u.x) / dd,
+    uy = (ty - u.y) / dd;
+  let n = 0;
+  for (let d = 8; d <= Math.min(dd, look); d += 8) if (g.thickWood(u.x + ux * d, u.y + uy * d)) n += 8;
+  return n;
+}
+
+/** a tank on the move whose straight way runs into a wood ploughs a lane through it, then goes back to Mobile */
+export function botPlow(g: Game, bot: Bot) {
+  for (const u of g.units) {
+    if (u.team !== bot.team || u.dead || u.type !== 'tank') continue;
+    const m = g.modeOf(u);
+    if (m === 'hullDown') continue;
+    const across = u.order.kind === 'move' && !(u.path && u.path.length);
+    const wood = across ? woodAhead(g, u, u.order.x, u.order.y) : 0;
+    // the blade goes on for a real stretch of wood, and stays on until no standing tree is left ahead
+    const want = wood >= BOT_PLOW.minWood || (m === 'plow' && wood > 0);
+    if (want && m !== 'plow') u.mode = 'plow';
+    else if (!want && m === 'plow') u.mode = 'mobile';
   }
 }
 

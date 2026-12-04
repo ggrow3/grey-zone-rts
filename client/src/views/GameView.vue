@@ -67,6 +67,8 @@ const props = defineProps<{
   watch?: boolean;
   /** the map for a skirmish; levels bring their own */
   map?: string;
+  /** the skirmish's weather: changing, or one kind all battle */
+  weather?: string;
 }>();
 
 type Panel = 'tech' | 'manual' | 'legend' | 'pause' | 'audio' | 'log' | 'speed' | 'advisor' | 'cinema' | 'troops';
@@ -259,6 +261,7 @@ function setupSolo() {
         scouted: !!l,
         start: saved.start,
         map: saved.map,
+        weather: saved.weather,
       })
     );
     session = new ReplaySession(game, saved.side, saved.commands);
@@ -290,6 +293,7 @@ function setupSolo() {
       scouted: props.mode === 'level',
       start: props.mode === 'level' ? level.value?.start : props.start,
       map: level.value?.map ?? props.map,
+      weather: props.mode === 'level' ? undefined : props.weather,
     })
   );
   session = new LocalSession(game, side);
@@ -1043,6 +1047,7 @@ function keepReplay() {
     at: Date.now(),
     commands: session.record,
     map: game.map.id,
+    weather: props.mode === 'level' ? undefined : props.weather,
   });
 }
 

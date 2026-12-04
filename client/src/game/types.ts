@@ -448,6 +448,8 @@ export interface Bot {
   netted?: string[];
   /** where the announced column is going */
   warnAt?: Pt;
+  /** putting the dozer blade on tanks whose way runs into a wood, and taking it off once through */
+  plowT?: number;
   /** purchases paused while it saves for a road net */
   saving?: boolean;
   /** the personality rolled for this game (see rollTraits in bot.ts) */

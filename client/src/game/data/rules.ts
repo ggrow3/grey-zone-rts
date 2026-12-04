@@ -176,7 +176,7 @@ export const ACCURACY = {
  * rest of the game, in squares of `fellCell` */
 export const WOODS = {
   plowSpeed: 0.55,
-  roadW: 20,
+  roadW: 28,
   fellCell: 10,
   fellPad: 4,
   /** how far ahead a vehicle looks for woods to steer round */
@@ -530,6 +530,15 @@ export const STARTS: Record<string, { label: string; desc: string }> = {
     label: 'Short battle',
     desc: 'Both sides start with 500 more funds, and holding every town wins after 90 seconds instead of three minutes',
   },
+};
+
+/** the skirmish's weather (the `weather` option of a Game): fronts that come and go, or one kind all battle (GZ-61) */
+export const WEATHER_CHOICES: Record<string, { label: string; desc: string }> = {
+  changing: { label: 'Changing', desc: 'Fronts roll in and clear, announced 30 seconds ahead' },
+  clear: { label: 'Clear', desc: 'Clear skies all battle: drones fly and see their best' },
+  rain: { label: 'Rain', desc: 'Rain all battle: small quads half blind, mud on the low ground' },
+  fog: { label: 'Fog', desc: 'Fog all battle: everyone sees less, drones far less' },
+  snow: { label: 'Snow', desc: 'Snow all battle: quadcopters grounded, snow piling up' },
 };
 
 /** the short battle start (Quick battle on the home page): extra funds for both sides and a shorter hold to win */

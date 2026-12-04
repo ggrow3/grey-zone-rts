@@ -126,14 +126,40 @@ export function moveToward(g: Game, u: Unit, tx: number, ty: number, dt: number)
   // a vehicle burns its supplies as it drives
   if (u.team >= 0 && step > 0 && !u.def.troop && FUEL_USERS.has(u.type))
     u.rations = Math.max(0, (u.rations ?? SUPPLY.vehicleMax) - SUPPLY.driveUse * dt);
+  // a vehicle caught among standing trees (built beside a wood, or its plough lifted off the lane) drives straight
+  // out to the nearest edge, whatever its goal; then it goes round like any other
+  if (woodsStop(g, u) && g.thickWood(u.x, u.y)) {
+    const f = nearestEdgeWood(g, u.x, u.y);
+    if (f) {
+      let ex = (u.x - f.x) / 1.69,
+        ey = u.y - f.y;
+      const el = hyp(ex, ey);
+      if (el < 0.01) {
+        ex = 1;
+        ey = 0;
+      } else {
+        ex /= el;
+        ey /= el;
+      }
+      const px = u.x + ex * step,
+        py = u.y + ey * step;
+      if (u.def.air || !g.terrain.waterBlock(u.x, u.y, px, py, g.bridgeState)) {
+        u.x = px;
+        u.y = py;
+        u.angle = datan2(ey, ex);
+      }
+      // not stalled: it is getting out
+      u.stallT = 0;
+      return;
+    }
+  }
   const nx = u.x + (dx / dd) * step,
     ny = u.y + (dy / dd) * step;
   // woods stop a vehicle: it slides along the edge instead of driving in. The road through a wood and a lane a tank
-  // has ploughed are open; one caught among the trees (built there, or its plough lifted) may only work its way out
+  // has ploughed are open
   if (woodsStop(g, u) && g.thickWood(nx, ny)) {
     const f = g.terrain.forestAt(nx, ny)!;
-    const out = g.thickWood(u.x, u.y) && woodDepth(f, nx, ny) < woodDepth(f, u.x, u.y);
-    if (!out) {
+    {
       const ox = u.x - f.x,
         oy = u.y - f.y,
         ol = hyp(ox, oy) || 1;
@@ -215,9 +241,18 @@ export function woodsStop(g: Game, u: Unit): boolean {
   return !u.def.air && !u.def.troop && g.modeOf(u) !== 'plow';
 }
 
-/** how deep a point is in a wood: 0 at its middle, 1 at its edge */
-function woodDepth(f: { x: number; y: number; r: number }, x: number, y: number): number {
-  return 1 - Math.min(1, hyp((x - f.x) / (f.r * 1.3), (y - f.y) / f.r));
+/** of the woods a point is in, the one whose edge is nearest (woods are ellipses half again as wide as tall) */
+function nearestEdgeWood(g: Game, x: number, y: number) {
+  let best: { x: number; y: number; r: number } | null = null,
+    bn = -1;
+  for (const f of g.terrain.forestPx) {
+    const n = hyp((x - f.x) / (f.r * 1.3), (y - f.y) / f.r);
+    if (n <= 1 && n > bn) {
+      bn = n;
+      best = f;
+    }
+  }
+  return best;
 }
 
 /** the nearest wood across the next `ahead` of a vehicle's way, unless it is inside one already or going into one */
