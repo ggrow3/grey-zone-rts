@@ -215,6 +215,14 @@ export const NET = {
   catch: 0.95,
   warheadUnder: 0.5,
 };
+/** what an emitting jammer does to the enemy radio drones (`jammable`) inside its bubble: the hp a second they lose
+ * (halved by Frequency hopping), the share of their speed they keep while jammed (the pilot's video breaks up and the
+ * drone drifts), and how hard a jammed kamikaze's warhead hits (it strikes blind, off its aim) */
+export const JAM = {
+  dps: 50,
+  slow: 0.6,
+  blind: 0.5,
+};
 /** snow on the ground, in centimetres: how it builds, melts, slows what moves, and holds tracks */
 export const SNOW = {
   /** the deepest it lies, and how much falls a second while it snows (so two and a half minutes to the limit) */

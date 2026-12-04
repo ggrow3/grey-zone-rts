@@ -52,7 +52,7 @@ export const level05: Level = {
   objectives: [
     {
       title: 'Spot the bubble',
-      text: 'Queue a recon quad (C at the drone works) and send it north toward Zhuravlyovka. The purple dashed ring is jamming: radio drones inside lose 30 hp a second.',
+      text: 'Queue a recon quad (C at the drone works) and send it north toward Zhuravlyovka. The purple dashed ring is jamming: radio drones inside lose 50 hp a second and drift at 60% speed.',
       done: g => {
         const j = g.find(g.tags.jammer);
         return !!(

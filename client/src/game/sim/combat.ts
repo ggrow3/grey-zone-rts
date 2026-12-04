@@ -173,7 +173,7 @@ export function directHit(g: Game, src: Unit, t: Entity, dmg: number, splash: nu
     const ev = clamp(
       (t.def.evade || 0) +
         0.04 * rankOf(t) +
-        (src.def.air ? AIR_VS_AIR_EVADE : 0) +
+        (src.def.air && !src.def.seeker ? AIR_VS_AIR_EVADE : 0) +
         (g.piloted(t) ? PILOT.evade : 0) -
         (t.isUnit ? (rainOn(g, (t as Unit).type, t.def)?.evade ?? 0) : 0) +
         0 -

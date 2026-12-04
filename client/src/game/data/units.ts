@@ -113,6 +113,8 @@ export interface UnitDef {
   vsStruct?: number;
   vsAirSmall?: number;
   vsAirLarge?: number;
+  /** built to catch drones (a seeker camera and a fast airframe): its shots skip the extra dodge drones have against other drones */
+  seeker?: boolean;
 
   // ---- drone control and power
   /** flown by a squad (Ukraine) until Full autonomy is researched */
@@ -423,7 +425,7 @@ export const UNITS: Record<string, UnitDef> = {
     crew: 0,
     time: 0.2,
     hp: 35,
-    speed: 215,
+    speed: 260,
     evade: 0.4,
     air: true,
     vision: 260,
@@ -434,6 +436,7 @@ export const UNITS: Record<string, UnitDef> = {
     targets: ['air'],
     vsAirSmall: 0.8,
     vsAirLarge: 1.5,
+    seeker: true,
     operated: true,
     link: 650,
     endurance: 80,
@@ -441,7 +444,7 @@ export const UNITS: Record<string, UnitDef> = {
     electric: true,
     jammable: true,
     blurb:
-      'Purpose-built high-speed quad that rams or shoots drones. Patrols on its own. Drones are hard for other drones to hit, so Stingrays need numbers; easy prey for air defense.',
+      'Purpose-built high-speed quad that rams or shoots drones. Patrols on its own. Its seeker camera locks on, so drones dodge it no better than they dodge guns, and it is fast enough to run down a Geran-3. Easy prey for air defense.',
   },
   bomber: {
     friendlyFire: true,
@@ -639,7 +642,8 @@ export const UNITS: Record<string, UnitDef> = {
     vision: 180,
     dmg: 0,
     jam: 190,
-    blurb: 'Disrupts radio-controlled drones inside its radius until they fall. Cannot stop fiber-optic FPVs.',
+    blurb:
+      'Drowns the radio links of enemy drones inside its radius: they lose 50 hp a second, drift at 60% speed, and one that dives strikes blind at half strength. Cannot stop fiber-optic FPVs.',
   },
   ugv: {
     aim: -0.05, // aimed over a video link

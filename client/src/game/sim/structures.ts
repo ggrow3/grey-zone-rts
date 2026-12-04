@@ -1,6 +1,6 @@
 // Buildings each tick: construction, production queues, repair near workshops, hospitals,
 // anti-drone nets, and jamming.
-import { UA, UNITS, NET } from '../data';
+import { UA, UNITS, NET, JAM } from '../data';
 import { dist } from '../dmath';
 import type { Unit, Struct } from '../types';
 import type { Game } from './game';
@@ -154,7 +154,7 @@ export function updateJamming(g: Game, dt: number) {
     for (const j of src) {
       if (j.team === u.team) continue;
       if (dist(u, j) <= j.r + (g.upgrades[j.team].aaRange ? 60 : 0)) {
-        u.hp -= 30 * (g.upgrades[u.team].freqHop ? 0.5 : 1) * dt;
+        u.hp -= JAM.dps * (g.upgrades[u.team].freqHop ? 0.5 : 1) * dt;
         u.jamT = 0.2;
         if (u.hp <= 0) {
           g.stats.jammed[u.team]++;
