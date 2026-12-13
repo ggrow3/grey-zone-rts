@@ -27,7 +27,7 @@ import { drawHouses, HOUSE_ZOOM } from './houses';
 import { Life, drawLife, villages, villageQuiet, windowLit, birdsMayCross } from './life';
 import { Flares, FLARE, drawFlares, cloudCover } from './sky';
 import type { FlareNow } from './sky';
-import { VEH } from './vehicles';
+import { VEH, artScale } from './vehicles';
 import { Rng } from '../rng';
 import { mark, end, count, PERF } from '../perf';
 import {
@@ -474,8 +474,9 @@ export class Renderer {
       this.windows(g, (x, y) => light(x, y, 13, 0.5 * night, 1, 0.78, 0.45));
     }
     // ---- particles: the smoke and debris laid over, then what glows added on
+    // the soft puffs first (smoke, spray and smoke screens: drawn at half size, GZ-68), then the hard bits laid over
     const P = this.partBuf;
-    let nN = this.fx.enabled ? this.fx.pack(P, 0, false, x0, y0, x1, y1) : 0;
+    let nN = this.fx.enabled ? this.fx.pack(P, 0, 'smoke', x0, y0, x1, y1) : 0;
     const put = (x: number, y: number, s: number, a: number, k: number, age: number) => {
       const o = (nN + nA) * PART_STRIDE;
       if (o + PART_STRIDE > P.length || a <= 0) return;
@@ -510,6 +511,8 @@ export class Renderer {
         );
       }
     }
+    const nSmoke = nN;
+    if (this.fx.enabled) nN += this.fx.pack(P, nN, 'solid', x0, y0, x1, y1);
     // the blasts' shock rings
     for (const list of [g.effects, this.localFx])
       for (const e of list)
@@ -518,7 +521,7 @@ export class Renderer {
           put(e.x, e.y, e.r * (0.5 + k), (1 - k) * 1.2, 7, k);
         }
     adding = true;
-    nA = this.fx.enabled ? this.fx.pack(P, nN, true, x0, y0, x1, y1) : 0;
+    nA = this.fx.enabled ? this.fx.pack(P, nN, 'glow', x0, y0, x1, y1) : 0;
     // fireballs, in place of the 2D gradient (effects.ts skips them on this path)
     for (const list of [g.effects, this.localFx])
       for (const e of list)
@@ -588,6 +591,7 @@ export class Renderer {
       heat: this.heatBuf,
       nHeat,
       parts: P,
+      nSmoke,
       nNormal: nN,
       nAdd: nA,
       shocks: S,
@@ -848,7 +852,8 @@ export class Renderer {
     for (const b of g.bridges) if (b.down) drawBridgeDown(ctx, b, BRIDGE.repair);
     for (const d of g.depots) drawDepot(ctx, d);
     if (g.front && this.strategy) this.drawLinks(ctx, g, v);
-    for (const w of g.wrecks) if (g.inVision(v.team, w.x, w.y)) drawWreck(ctx, w, SALVAGE.ttl);
+    const wreckScale = artScale(v.cam.z, PAINT.ratio, 36);
+    for (const w of g.wrecks) if (g.inVision(v.team, w.x, w.y)) drawWreck(ctx, w, SALVAGE.ttl, wreckScale);
     // the grids: own lines in yellow, the enemy's in red, drawn under the buildings
     const PL = v.team;
     for (const T of [PL, 1 - PL]) {

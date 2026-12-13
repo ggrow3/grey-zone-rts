@@ -91,7 +91,7 @@ import { endReport, endScreenStats } from '../src/game/summary';
 import { parseDifficulty, parseSide, DIFFICULTY } from '../src/game/difficulty';
 import { advise } from '../src/game/advisor';
 import { recordCampaign, loadCampaign, applyCampaign, LOSS_PENALTY } from '../src/game/campaign';
-import { STARTS, QUICK, FIELD_NOTES, ABOUT_SOURCES, TEAMS, setPalette } from '../src/game/data';
+import { STARTS, QUICK, FIELD_NOTES, ABOUT_SOURCES, TEAMS, setPalette, TROOP_LOOK, vivid } from '../src/game/data';
 import { throwGrenade } from '../src/game/sim/combat';
 import { Coach, HINTS, unknownNoteUnits } from '../src/game/coach';
 import type { CoachCard, CoachView } from '../src/game/coach';
@@ -4602,11 +4602,12 @@ check(
     expect(capped.size <= 200, capped.size + ' particles over a cap of 200');
     const buf = new Float32Array(many.size * PART_STRIDE);
     many.update(16);
-    const a = many.pack(buf, 0, false, 0, 0, 5000, 5000),
-      b = many.pack(buf, a, true, 0, 0, 5000, 5000);
+    const soft = many.pack(buf, 0, 'smoke', 0, 0, 5000, 5000),
+      a = soft + many.pack(buf, soft, 'solid', 0, 0, 5000, 5000),
+      b = many.pack(buf, a, 'glow', 0, 0, 5000, 5000);
     expect(a > 0 && b > 0 && a + b <= many.size, 'packed ' + a + ' laid over and ' + b + ' glowing of ' + many.size);
     expect(buf[0] > 900 && buf[3] >= 0 && buf[3] <= 1, 'first particle ' + Array.from(buf.slice(0, 8)).join(','));
-    const none = many.pack(buf, 0, false, -900, -900, -800, -800);
+    const none = many.pack(buf, 0, 'smoke', -900, -900, -800, -800) + many.pack(buf, 0, 'solid', -900, -900, -800, -800);
     expect(none === 0, none + ' particles packed outside the view');
     return few.size + ' particles on the 2D canvas, ' + many.size + ' on the graphics card';
   }
@@ -6431,6 +6432,107 @@ check('GZ-67-R5', 'ruts in the mud age by the clock they were stamped with', () 
   expect(/const now = this\.rutClock,/.test(r), 'the ruts are aged by another clock');
   expect(/if \(age >= 1 \|\| age < 0\) continue;/.test(r), 'a rut from ahead of the clock is still drawn');
   return 'one clock';
+});
+
+// ================================================================== GZ-68: explosions, fires and vivid troops
+console.log('GZ-68 smooth through explosions and fires, and troops in vivid colours');
+
+check('GZ-68-R1', 'smoke is drawn at half the screen\'s size and laid over in one pass; debris and rings stay sharp', () => {
+  const fx = new Particles();
+  fx.boom(1000, 1000, 45);
+  fx.update(1);
+  fx.update(120);
+  const buf = new Float32Array(8 * 6000),
+    kinds = (group: 'smoke' | 'solid' | 'glow') => {
+      const n = fx.pack(buf, 0, group, 0, 0, 4000, 4000),
+        out = new Set<number>();
+      for (let i = 0; i < n; i++) out.add(buf[i * 8 + 4]);
+      return out;
+    };
+  const soft = kinds('smoke'),
+    hard = kinds('solid'),
+    glow = kinds('glow');
+  expect(soft.size > 0 && hard.size > 0 && glow.size > 0, 'a blast did not give all three groups');
+  expect([...soft].every(k => k === 0 || k === 1 || k === 11), 'something other than smoke or spray is a soft puff: ' + [...soft]);
+  expect([...hard].every(k => k === 4 || k === 5 || k === 7), 'something other than debris, dirt or a ring is a hard bit: ' + [...hard]);
+  expect([...glow].every(k => k === 2 || k === 3 || k === 6 || k === 8), 'something that does not glow is added as light: ' + [...glow]);
+  const f = renderSrc('gpu/frame.ts'),
+    r = renderSrc('renderer.ts');
+  expect(/this\.smoke = target\(gl, half\(w\), half\(h\)\)/.test(f), 'the smoke layer is not half the screen\'s size');
+  expect(/const halfSmoke = f\.nSmoke > 0 && !f\.ultra/.test(f), 'the smoke is not drawn at half size, or is on Ultra too');
+  expect(/this\.particles\(0, f\.nSmoke, cam, f, this\.smoke!\.w, this\.smoke!\.h\)/.test(f), 'the soft puffs are not drawn into the smoke layer');
+  expect(/bindTex\(gl, pc, 'u_tex', 0, this\.smoke!\.tex\);\s*this\.full\(\);\s*if \(f\.nNormal > f\.nSmoke\) this\.particles\(f\.nSmoke, f\.nNormal - f\.nSmoke, cam, f, w, h\)/.test(f), 'the hard bits are not drawn at full size over the laid smoke');
+  expect(/pack\(P, 0, 'smoke'[\s\S]*?const nSmoke = nN;\s*if \(this\.fx\.enabled\) nN \+= this\.fx\.pack\(P, nN, 'solid'/.test(r), 'the soft puffs are not packed ahead of the hard bits');
+  return soft.size + ' soft, ' + hard.size + ' hard, ' + glow.size + ' glowing kinds';
+});
+
+check('GZ-68-R2', 'a wreck\'s cross and label are one cached picture', () => {
+  const s = renderSrc('structures.ts');
+  const at = s.indexOf('export function drawWreck('),
+    body = s.slice(at).split(/\r?\n\}\r?\n/)[0];
+  expect(at > 0, 'drawWreck is gone');
+  expect((body.match(/drawImage\(/g) || []).length === 1, 'a wreck is not drawn as one picture');
+  expect(/wreckMark\(w\.value, scale\)/.test(body), 'a wreck is not drawn from the cached wreckMark');
+  expect(!/strokeText|fillText|stroke\(\)/.test(body), 'a wreck still draws its text or cross every frame');
+  expect(/const wreckMarks = new Pictures\(/.test(s), 'the wreck marks are not held as pictures');
+  return 'one picture';
+});
+
+/** the lightness (0 to 1) and saturation of a colour #rrggbb, in HSL */
+function hsl(hex: string): { l: number; s: number } {
+  const n = parseInt(hex.slice(1), 16),
+    c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(x => x / 255),
+    max = Math.max(...c),
+    min = Math.min(...c),
+    l = (max + min) / 2;
+  return { l, s: max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1)) };
+}
+
+check('GZ-68-R3', 'the ring under a soldier, vehicle or drone is in its side\'s bright colour, nearly solid, with a tint', () => {
+  const lum = (hex: string) => {
+    const n = parseInt(hex.slice(1), 16);
+    return 0.3 * ((n >> 16) & 255) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255);
+  };
+  try {
+    for (const p of ['standard', 'colourblind'] as const) {
+      setPalette(p);
+      for (const t of [UA, RU])
+        expect(lum(TEAMS[t].bright) > lum(TEAMS[t].color), p + ': side ' + t + '\'s bright ' + TEAMS[t].bright + ' is not lighter than ' + TEAMS[t].color);
+    }
+  } finally {
+    setPalette('standard');
+  }
+  expect(TROOP_LOOK.ring.alpha >= 0.8 && TROOP_LOOK.vehicleRing.alpha >= 0.8 && TROOP_LOOK.airRing.alpha >= 0.7, 'the rings are faint');
+  expect(TROOP_LOOK.tint > 0 && TROOP_LOOK.tint <= 0.3, 'the tint is ' + TROOP_LOOK.tint);
+  const so = renderSrc('soldiers.ts'),
+    ve = renderSrc('vehicles.ts');
+  expect(/c\.fillStyle = TEAMS\[team\]\.bright;\s*c\.fill\(\);[\s\S]{0,300}c\.strokeStyle = TEAMS\[team\]\.bright;/.test(so), 'the squad\'s ring is not the bright colour with a tint');
+  expect(/c\.fillStyle = TEAMS\[team\]\.bright;\s*c\.fill\(\);[\s\S]{0,200}c\.strokeStyle = TEAMS\[team\]\.bright;/.test(ve), 'the vehicle\'s ring is not the bright colour with a tint');
+  expect(/globalAlpha = TROOP_LOOK\.airRing\.alpha;\s*c\.strokeStyle = TEAMS\[team\]\.bright;/.test(ve), 'the aircraft\'s ring is not the bright colour');
+  return TEAMS[UA].bright + ' and ' + TEAMS[RU].bright;
+});
+
+check('GZ-68-R4', 'camouflage, helmets and kit are painted richer than their base colours', () => {
+  const base = hsl('#56603a'),
+    rich = hsl(vivid('#56603a'));
+  expect(TROOP_LOOK.saturate > 1 && TROOP_LOOK.lighten >= 1, 'vivid does not enrich');
+  expect(rich.s > base.s + 0.05 && rich.l > base.l, 'vivid did not make an olive richer: ' + vivid('#56603a'));
+  expect(vivid('#808080') === '#8d8d8d', 'vivid tinted a grey: ' + vivid('#808080'));
+  const so = renderSrc('soldiers.ts'),
+    ve = renderSrc('vehicles.ts');
+  expect(/const CAMO: \[string, string, string\]\[\] = \[[\s\S]*?\]\.map\(t => t\.map\(x => vivid\(x\)\)/.test(ve), 'the camouflage is not painted through vivid');
+  for (const name of ['HELMET', 'CARRIER', 'KIT'])
+    expect(new RegExp('const ' + name + '[^=]*= rich\\(').test(so), name + ' is not painted through vivid');
+  expect(/const LEGS = \[[^\]]*\]\.map\(x => vivid\(x\)\)/.test(so), 'the trousers are not painted through vivid');
+  return vivid('#56603a') + ' from #56603a';
+});
+
+check('GZ-68-R5', 'the tape on a soldier\'s arm is yellow for Ukraine and red for Russia', () => {
+  const [ua, ru] = TROOP_LOOK.tape.map(x => parseInt(x.slice(1), 16)).map(n => [(n >> 16) & 255, (n >> 8) & 255, n & 255]);
+  expect(ua[0] > 200 && ua[1] > 180 && ua[2] < 100, 'Ukraine\'s tape is not yellow: ' + TROOP_LOOK.tape[0]);
+  expect(ru[0] > 200 && ru[1] < 90 && ru[2] < 90, 'Russia\'s tape is not red: ' + TROOP_LOOK.tape[1]);
+  expect(/TROOP_LOOK\.tape\[team\]/.test(renderSrc('soldiers.ts')), 'the tape is not drawn in TROOP_LOOK.tape');
+  return TROOP_LOOK.tape.join(' and ');
 });
 
 // ---------------------------------------------------------------- the result

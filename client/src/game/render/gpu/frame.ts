@@ -21,6 +21,7 @@ import {
   PART_VS,
   PART_FS,
   BLUR_FS,
+  COPY_FS,
   RAYS_FS,
   FINAL_FS,
   AIR_FS,
@@ -55,7 +56,11 @@ export interface GpuInput {
   heat: Float32Array;
   nHeat: number;
   parts: Float32Array;
-  /** particles [0, nNormal) are laid over the scene, [nNormal, nNormal + nAdd) are added as light */
+  /**
+   * particles [0, nNormal) are laid over the scene, [nNormal, nNormal + nAdd) are added as light. The first nSmoke of
+   * those laid over are the soft puffs (smoke, spray, smoke screens), drawn at half the screen's size (GZ-68)
+   */
+  nSmoke: number;
   nNormal: number;
   nAdd: number;
   shocks: Float32Array;
@@ -148,6 +153,8 @@ export class GpuFrame {
   private rays: Target | null = null;
   /** the shadows the smoke throws, and the finished picture before the edges are smoothed */
   private shade: Target | null = null;
+  /** the soft puffs of smoke, drawn at half the screen's size and laid over the scene in one pass (GZ-68) */
+  private smoke: Target | null = null;
   private ldr: Target | null = null;
   /** the slow fields of the air at a quarter size (AIR_FS) */
   private air: Target | null = null;
@@ -207,6 +214,7 @@ export class GpuFrame {
       vision: P(VISION_FS, DISC_VS),
       part: P(PART_FS, PART_VS),
       blur: P(BLUR_FS),
+      copy: P(COPY_FS),
       rays: P(RAYS_FS),
       final: P(FINAL_FS),
       air: P(AIR_FS),
@@ -387,6 +395,7 @@ export class GpuFrame {
       this.dofB,
       this.rays,
       this.shade,
+      this.smoke,
       this.ldr,
       this.air,
     ])
@@ -398,6 +407,7 @@ export class GpuFrame {
     this.hdr = float;
     this.scene = target(gl, w, h, float);
     this.shade = target(gl, quarter(w), quarter(h));
+    this.smoke = target(gl, half(w), half(h));
     this.ldr = target(gl, w, h);
     this.light = target(gl, half(w), half(h), float);
     this.fog = target(gl, quarter(w), quarter(h));
@@ -528,7 +538,21 @@ export class GpuFrame {
     if (f.nNormal + f.nAdd > 0) {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.partBuf);
       gl.bufferData(gl.ARRAY_BUFFER, f.parts.subarray(0, (f.nNormal + f.nAdd) * PART_STRIDE), gl.STREAM_DRAW);
-      if (f.nNormal) this.particles(0, f.nNormal, cam, f, w, h);
+      // smoke is soft and often hundreds of puffs deep in a fight: drawn at a quarter of the pixels, then laid over
+      // the scene in one pass; debris and rings stay sharp, at full size, over it. Ultra keeps it all at full size.
+      const halfSmoke = f.nSmoke > 0 && !f.ultra && !this.skip.has('halfSmoke');
+      if (halfSmoke) {
+        bindTarget(gl, this.smoke, w, h);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        this.particles(0, f.nSmoke, cam, f, this.smoke!.w, this.smoke!.h);
+        bindTarget(gl, this.scene, w, h);
+        const pc = this.pr.copy;
+        gl.useProgram(pc.p);
+        bindTex(gl, pc, 'u_tex', 0, this.smoke!.tex);
+        this.full();
+        if (f.nNormal > f.nSmoke) this.particles(f.nSmoke, f.nNormal - f.nSmoke, cam, f, w, h);
+      } else if (f.nNormal) this.particles(0, f.nNormal, cam, f, w, h);
       if (f.nAdd) {
         gl.blendFunc(gl.ONE, gl.ONE);
         this.particles(f.nNormal, f.nAdd, cam, f, w, h);
