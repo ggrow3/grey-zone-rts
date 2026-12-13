@@ -6322,6 +6322,38 @@ check('GZ-65-R3', 'while the view rests, the spare budget paints ahead what a zo
   return AHEAD.steps + ' steps of ' + AHEAD.step.toFixed(3) + ', out to ' + Math.pow(AHEAD.step, AHEAD.steps).toFixed(1) + '×';
 });
 
+// ================================================================== GZ-66: smooth through a fight in a town
+console.log('GZ-66 smooth through a fight in a town');
+/** the body of the frame's crater stamp */
+const stampSrc = () => {
+  const src = renderSrc('gpu/frame.ts'),
+    at = src.indexOf('  private stamp(');
+  expect(at > 0, 'the stamp was not found');
+  return src.slice(at, src.indexOf('\n  }\n', at));
+};
+
+check('GZ-66-R1', 'a crater shrinks only its own patch for the far copy, never the whole map', () => {
+  const s = stampSrc(),
+    src = renderSrc('gpu/frame.ts');
+  const fromMap = s.match(/drawImage\(cv,[^)]*\)/g) || [];
+  expect(fromMap.length === 1, 'the stamp draws from the whole map ' + fromMap.length + ' times');
+  expect(/drawImage\(cv, x0, y0, x1 - x0, y1 - y0, 0, 0, x1 - x0, y1 - y0\)/.test(s), 'the patch is not copied out at its own size');
+  expect(/fx\.drawImage\(patch, 0, 0, patch\.width, patch\.height, 0, 0, patch\.width \/ F, patch\.height \/ F\)/.test(s), 'the far patch is not shrunk from the patch');
+  expect(!/farCv/.test(src), 'a small copy of the map is still kept to draw from');
+  return 'one copy out of the map; the far patch from it';
+});
+
+check('GZ-66-R2', 'the patch lies on whole texels of the far copy, and goes up to those texels', () => {
+  const s = stampSrc();
+  for (const [v, e] of [['x0', 'x - pad'], ['y0', 'y - pad']] as const)
+    expect(new RegExp(v + ' = Math\\.max\\(0, Math\\.floor\\(\\(\\(' + e.replace(/[-]/g, '\\-') + '\\) \\* k\\) / F\\) \\* F\\)').test(s), v + ' is not on a whole far texel');
+  for (const [v, e] of [['x1', 'x \\+ pad'], ['y1', 'y \\+ pad']] as const)
+    expect(new RegExp(v + ' = Math\\.min\\(cv\\.(width|height), Math\\.ceil\\(\\(\\(' + e + '\\) \\* k\\) / F\\) \\* F\\)').test(s), v + ' is not on a whole far texel');
+  expect(/const F = FAR_GROUND/.test(s), 'the texel is not FAR_GROUND');
+  expect(/texSubImage2D\(gl\.TEXTURE_2D, 0, x0 \/ F, y0 \/ F, gl\.RGBA, gl\.UNSIGNED_BYTE, fp\)/.test(s), 'the far patch does not go up at the patch\'s corner');
+  return 'corners on multiples of ' + FAR_GROUND;
+});
+
 // ---------------------------------------------------------------- the result
 const here = dirname(fileURLToPath(import.meta.url));
 const specs = join(here, '..', '..', 'specs');
