@@ -5,6 +5,7 @@
 // tower and plant on the roof in the cities, parks with trees, and for each the south wall under the roof. The same
 // tiles are painted into the shape picture (render/normals.ts) so the graphics card lights each roof slope by the
 // sun. Drawing only: nothing here touches the game, and it uses its own hash, never a random source.
+import { Pictures } from './pictures';
 import type { WorldMap } from '../map';
 import { rgb } from './normals';
 import { GFX } from './quality';
@@ -225,16 +226,16 @@ function paintHouseNormal(c: Ctx, h: House) {
   }
 }
 
-/** painted tiles, most recently used last */
-const tiles = new Map<string, HTMLCanvasElement | null>();
+/**
+ * painted tiles, most recently used last. A tile waits its turn within the frame's painting budget (GZ-64): the
+ * nearest step already painted stands in, and with none the houses baked into the map show until it is painted
+ */
+const tiles = new Pictures(KEEP * 1024 * 1024);
 function tile(map: WorldMap, tx: number, ty: number, scale: number, normal: boolean): HTMLCanvasElement | null {
-  const k = (normal ? 'n' : 'a') + tx + ',' + ty + '@' + scale;
-  if (tiles.has(k)) {
-    const cv = tiles.get(k)!;
-    tiles.delete(k);
-    tiles.set(k, cv);
-    return cv;
-  }
+  const got = tiles.get((normal ? 'n' : 'a') + tx + ',' + ty, scale, () => paintTile(map, tx, ty, scale, normal), 'skip');
+  return got ? got.cv : null;
+}
+function paintTile(map: WorldMap, tx: number, ty: number, scale: number, normal: boolean): HTMLCanvasElement | null {
   const list = gridOf.get(map)?.get(key(tx, ty));
   let cv: HTMLCanvasElement | null = null;
   if (list && list.length) {
@@ -252,8 +253,6 @@ function tile(map: WorldMap, tx: number, ty: number, scale: number, normal: bool
       c.restore();
     }
   }
-  tiles.set(k, cv);
-  while (tiles.size > KEEP) tiles.delete(tiles.keys().next().value!);
   return cv;
 }
 

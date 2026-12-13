@@ -5,6 +5,7 @@
 // he stood for a few seconds. Each soldier's body is a small cached image painted finer than it is shown; his legs,
 // his walk (stride, sway and bob), crawling when the squad creeps, the muzzle flash and back-blast, and the look
 // about at rest are drawn live. Drawing only: nothing here touches the game.
+import { Pictures } from './pictures';
 import { TEAMS } from '../data';
 import type { Unit } from '../types';
 import { camo } from './vehicles';
@@ -275,12 +276,17 @@ function paintSoldier(c: Ctx, type: string, team: number, weapon: Weapon, s: num
 }
 
 /** one soldier, painted once per type, side, weapon, look and size, with a dark edge all round */
-const sprites = new Map<string, HTMLCanvasElement>();
+const sprites = new Pictures(16e6);
+/**
+ * the soldier's picture at `scale`, and the step it has: while it waits its turn within the frame's painting budget,
+ * the nearest step painted stands in (GZ-64)
+ */
 function soldier(type: string, team: number, weapon: Weapon, size: number, scale: number, variant: number) {
-  const key = type + '|' + team + '|' + weapon + '|' + variant + '|' + Math.round(size * 10) + '|' + scale;
-  let cv = sprites.get(key);
-  if (cv) return cv;
-  if (sprites.size > 600) sprites.clear();
+  const key = type + '|' + team + '|' + weapon + '|' + variant + '|' + Math.round(size * 10);
+  const got = sprites.get(key, scale, () => paintFigure(type, team, weapon, size, scale, variant))!;
+  return { cv: got.cv!, scale: got.step };
+}
+function paintFigure(type: string, team: number, weapon: Weapon, size: number, scale: number, variant: number) {
   const half = size * 2.2,
     px = Math.ceil(half * 2 * scale) + 2,
     body = document.createElement('canvas');
@@ -290,7 +296,7 @@ function soldier(type: string, team: number, weapon: Weapon, size: number, scale
   b.scale(scale, scale);
   paintSoldier(b, type, team, weapon, size, variant);
   // the edge: the figure's outline grown by a pixel or so in a dark tone, the figure on top
-  cv = document.createElement('canvas');
+  const cv = document.createElement('canvas');
   cv.width = cv.height = px;
   const c = cv.getContext('2d')!,
     o = Math.max(1, scale * 0.45);
@@ -300,7 +306,6 @@ function soldier(type: string, team: number, weapon: Weapon, size: number, scale
   c.fillRect(0, 0, px, px);
   c.globalCompositeOperation = 'source-over';
   c.drawImage(body, 0, 0);
-  sprites.set(key, cv);
   return cv;
 }
 
@@ -444,7 +449,8 @@ export function drawSquad(c: Ctx, u: Unit, r: number, now: number, zoom: number,
     const down = Math.min(1, age / 320);
     c.scale(1, 0.75 + 0.25 * down);
     legs(c, size, legColour, 0, false, true);
-    c.drawImage(soldier(u.type, team, f.weapon, size, scale, f.variant), -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+    const fig = soldier(u.type, team, f.weapon, size, scale, f.variant);
+    c.drawImage(fig.cv, -half - 1 / fig.scale, -half - 1 / fig.scale, half * 2 + 2 / fig.scale, half * 2 + 2 / fig.scale);
     c.restore();
   }
   // the side's ring under the squad: a dark edge with the side's colour on it, so the squad reads on any ground
@@ -494,7 +500,7 @@ export function drawSquad(c: Ctx, u: Unit, r: number, now: number, zoom: number,
     if (look + swing) c.rotate(look + swing);
     if (moving || prone) legs(c, size, legColour, phase, moving, prone);
     if (bob * breathe !== 1) c.scale(bob * breathe, bob * breathe);
-    c.drawImage(img, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+    c.drawImage(img.cv, -half - 1 / img.scale, -half - 1 / img.scale, half * 2 + 2 / img.scale, half * 2 + 2 / img.scale);
     // shooting: every rifle flashes, the kit weapons on their own slower beat
     if (fireK > 0 && (w === 'rifle' || w === 'long' || i === 0)) flash(c, w, size, fireK, now);
     c.restore();

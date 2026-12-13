@@ -492,7 +492,9 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           until it can, and sharpens it again when there is room. The top bar, the panels, the selection and the orders
           stay sharp whatever it does. F9 shows the share of the screen's pixels it draws now. Zoomed far out, it
           leaves out what is smaller than a pixel there (the shimmer of hot air, the flicker on the wheat) and reads the
-          ground from a smaller copy of the map, so the wide view runs as smoothly as the close one.
+          ground from a smaller copy of the map, so the wide view runs as smoothly as the close one. Zooming in, the
+          buildings, vehicles, soldiers and houses are painted again for the new size a few at a time: for a moment one
+          may look a touch soft before its sharper picture arrives.
         </p>
         <p>
           <b>Life on quiet ground</b> (High and Ultra). Where nobody has fought for a while, deer graze at the edges of

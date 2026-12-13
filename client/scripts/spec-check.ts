@@ -51,6 +51,7 @@ import { houseScale, HOUSE_ZOOM, recordHouses, houses } from '../src/game/render
 import type { House } from '../src/game/render/houses';
 import { GFX, GLARE, glareGlsl, FAR_ZOOM, FAR_GROUND, FAR_GROUND_ZOOM } from '../src/game/render/quality';
 import { AIR_FS } from '../src/game/render/gpu/shaders';
+import { Pictures, PAINT, paintFrame } from '../src/game/render/pictures';
 import { Resolution, RES_TUNE } from '../src/game/render/resolution';
 import { bodyScale, bodyHalf } from '../src/game/render/structures';
 import { WEATHER_CHOICES } from '../src/game/data/rules';
@@ -6201,6 +6202,73 @@ check('GZ-63-R3', 'zoomed far out, heat haze and the wheat flicker are left out 
   expect(/u_far > 0\.5 \? 4 : 8/.test(FINAL_FS), 'the shading does not halve its samples when far');
   expect(/flick = u_far > 0\.5 \? 0\.0/.test(FINAL_FS), 'the wheat still flickers when far');
   return 'below zoom ' + FAR_ZOOM;
+});
+
+// ================================================================== GZ-64: smooth when zoomed in close
+console.log('GZ-64 smooth when zoomed in close');
+/** a stand-in canvas: the caches only read its size */
+const fakeCv = (n: number) => ({ width: n, height: n }) as unknown as HTMLCanvasElement;
+
+check('GZ-64-R1', 'pictures are painted for the pixels the battlefield is drawn at, not the screen\'s own', () => {
+  const r = renderSrc('renderer.ts'),
+    u = renderSrc('units.ts');
+  expect(/PAINT\.ratio = rp;/.test(r), 'the renderer does not paint for its resolution');
+  expect((r.match(/drawHouses\([^)]*PAINT\.ratio/g) || []).length === 2, 'the houses are painted for the screen');
+  expect(!/v\.dpr/.test(u) && (u.match(/PAINT\.ratio/g) || []).length >= 2, 'vehicles or soldiers are painted for the screen');
+  const was = GFX.high;
+  GFX.high = true;
+  const before = artScale(2.5, 1.5, 20),
+    after = artScale(2.5, 1, 20);
+  GFX.high = was;
+  const share = (after * after) / (before * before);
+  expect(share < 0.5, 'at zoom 2.5, drawn at 1.0 on a 1.5 screen, a vehicle keeps ' + (share * 100).toFixed(0) + '% of its pixels');
+  return 'a vehicle at zoom 2.5: ' + (share * 100).toFixed(0) + '% of the pixels it had';
+});
+
+check('GZ-64-R2', 'past the frame\'s painting time a picture waits, the nearest step painted standing in', () => {
+  const pics = new Pictures(1e9);
+  const tally = { n: 0 },
+    painted = () => tally.n;
+  const paint = (n: number) => () => {
+    tally.n++;
+    const t = performance.now();
+    while (performance.now() - t < 0.2) {
+      /* a picture that takes a moment */
+    }
+    return fakeCv(n);
+  };
+  paintFrame(1);
+  const a = pics.get('tank', 2, paint(40));
+  expect(a?.step === 2 && painted() === 1 && PAINT.spent >= 0.2, 'with time left the step was not painted and counted');
+  pics.get('tank', 4, paint(80));
+  PAINT.spent = PAINT.budget;
+  const b = pics.get('tank', 2.83, paint(56));
+  expect(b?.step === 4 && painted() === 2, 'out of time: stood in with ' + b?.step + ', painted ' + painted());
+  const c = pics.get('tank', 1.5, paint(30));
+  expect(c?.step === 2, 'out of time: the nearer smaller step did not stand in (' + c?.step + ')');
+  expect(pics.nearest('tank', Math.sqrt(8)) === 4, 'a tie did not go to the finer step');
+  const skip = pics.get('house', 2, paint(40), 'skip');
+  expect(skip === undefined && painted() === 2, 'a town block with no step held was painted out of time');
+  const must = pics.get('soldier', 2, paint(20));
+  expect(must?.step === 2 && painted() === 3, 'a soldier with no step held was not painted');
+  paintFrame(1);
+  const d = pics.get('tank', 2.83, paint(56));
+  expect(d?.step === 2.83 && painted() === 4, 'the next frame did not paint the waiting step');
+  return 'a step held stands in; the next frame paints it';
+});
+
+check('GZ-64-R3', 'each kind of picture is held to a number of pixels, the least recently drawn dropped first', () => {
+  const pics = new Pictures(100 * 100 * 3);
+  paintFrame(1);
+  for (const k of ['a', 'b', 'c']) pics.get(k, 1, () => fakeCv(100));
+  pics.get('a', 1, () => fakeCv(100));
+  pics.get('d', 1, () => fakeCv(100));
+  expect(pics.size === 3 && pics.pixels === 30000, 'holds ' + pics.size + ' pictures, ' + pics.pixels + ' pixels');
+  PAINT.spent = PAINT.budget;
+  expect(pics.nearest('b', 1) === undefined, 'the least recently drawn was not the one dropped');
+  expect(pics.nearest('a', 1) === 1 && pics.nearest('c', 1) === 1, 'a picture drawn since was dropped');
+  paintFrame(1);
+  return '3 of 4 kept; the oldest went';
 });
 
 // ---------------------------------------------------------------- the result

@@ -1,4 +1,5 @@
 // Drawing one unit: shadow, body, details, veterancy chevrons, digging animation, posture tag.
+import { PAINT } from './pictures';
 import { TEAMS, DIG_TIME, drawR, modesOf } from '../data';
 import { rankOf } from '../sim';
 import { clamp } from '../dmath';
@@ -194,8 +195,9 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
   }
   if (hasArt(u.type)) {
     // a real vehicle or aircraft: it turns its own hull and turret
-    drawVehicle(c, u, r, now, v ? v.cam.z : 1, !!d.air, v ? v.dpr : 1);
-  } else if (d.troop && drawSquad(c, u, r, now, v ? v.cam.z : 1, v ? v.dpr : 1)) {
+    // painted for the pixels the battlefield is drawn at, not the screen's own (GZ-64)
+    drawVehicle(c, u, r, now, v ? v.cam.z : 1, !!d.air, v ? PAINT.ratio : 1);
+  } else if (d.troop && drawSquad(c, u, r, now, v ? v.cam.z : 1, v ? PAINT.ratio : 1)) {
     // a squad drawn as its soldiers
   } else {
     c.rotate(u.angle);

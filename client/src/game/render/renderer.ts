@@ -2,6 +2,7 @@
 // `render()` is the list of passes in the order they are painted; each pass is a method below.
 // Everything here is visual only: it reads the game and never changes it (except handing scorch
 // marks to the terrain painter).
+import { PAINT, paintFrame } from './pictures';
 import { drawLowGround, drawHills, HillShadows } from './relief';
 
 import { fineGrain, noiseBlots } from './ground';
@@ -174,6 +175,8 @@ export class Renderer {
     const { vw, vh, dpr } = v;
     // a hidden or collapsed stage has no size: drawing into a zero-sized canvas throws
     if (ctx.canvas.width <= 0 || ctx.canvas.height <= 0) return;
+    // a new frame's time for painting pictures; on the card the resolution below sets what they are painted for
+    paintFrame(dpr);
     let cam: Cam = v.cam;
     // shaking a far view would shake the whole front: less of it the farther out
     shake *= Math.min(1, v.cam.z);
@@ -317,6 +320,7 @@ export class Renderer {
     this.resAt = t;
     if (gap > 0) this.res.update(gap / 1000, gap, gpu.gpuMs, dpr);
     const rp = Math.min(this.res.rp, dpr);
+    PAINT.ratio = rp;
     gpu.resize(Math.max(1, Math.round(v.vw * rp)), Math.max(1, Math.round(v.vh * rp)));
     count('resolution %', Math.round((rp / dpr) * 100));
     const w = gpu.wctx;
@@ -776,7 +780,7 @@ export class Renderer {
       }
     }
     // the towns' houses, drawn again sharp over the baked ground when the camera is close
-    count('house tiles', drawHouses(ctx, g.map, [this.vx0, this.vy0, this.vx1, this.vy1], v.cam.z, v.dpr));
+    count('house tiles', drawHouses(ctx, g.map, [this.vx0, this.vy0, this.vx1, this.vy1], v.cam.z, PAINT.ratio));
     this.drawMud(ctx, g);
     this.drawSnow(ctx, g, v);
     this.drawRuts(ctx, g);
@@ -940,7 +944,7 @@ export class Renderer {
     n.setTransform(1, 0, 0, 1, 0, 0);
     n.clearRect(0, 0, gpu.normal.width, gpu.normal.height);
     n.setTransform(k * cam.z, 0, 0, k * cam.z, -cam.x * k * cam.z, -cam.y * k * cam.z);
-    drawHouses(n, g.map, [this.vx0, this.vy0, this.vx1, this.vy1], cam.z, v.dpr, true);
+    drawHouses(n, g.map, [this.vx0, this.vy0, this.vx1, this.vy1], cam.z, PAINT.ratio, true);
     for (const s of g.structs) {
       if (s.team >= 0 && s.team !== PL && !s.known[PL]) continue;
       if (this.seen(s.x, s.y, s.r + 30)) drawStructNormal(n, s);
