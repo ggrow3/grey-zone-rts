@@ -621,7 +621,6 @@ function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => voi
     const cv = document.createElement('canvas');
     cv.width = cv.height = px;
     const c = cv.getContext('2d')!;
-    c.imageSmoothingQuality = 'high';
     c.translate(px / 2, px / 2);
     c.scale(scale, scale);
     paint(c);
@@ -670,7 +669,8 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     colour = u.type === 'civcar' ? u.id % CAR_COLOURS.length : 0,
     base = u.type + '|' + team + '|' + Math.round(r) + '|' + scale + '|' + (far ? 'f' : 'n') + '|' + colour;
   const a: ArtCtx = { u, r, team, turret: 0, moving: hull.moving, now, far, camo: '#000', phase, cages };
-  c.imageSmoothingQuality = 'high';
+  // plain smoothing: the picture is painted half as fine again as it is shown, so the browser's costly filter for
+  // shrinking (which stayed on the canvas for everything after it) bought nothing but frame time (GZ-62)
   const hs = sprite(base + '|h' + phase, half, scale, s => model.hull(s, { ...a, camo: camo(s, team) }));
   c.save();
   c.rotate(hull.a);

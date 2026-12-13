@@ -487,6 +487,12 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           is drawing and how long each frame takes.
         </p>
         <p>
+          The game keeps itself smooth: where the graphics card cannot draw the whole battlefield 60 times a second (a
+          laptop's built-in graphics on a sharp screen, a busy wide view), it draws the battlefield with fewer pixels
+          until it can, and sharpens it again when there is room. The top bar, the panels, the selection and the orders
+          stay sharp whatever it does. F9 shows the share of the screen's pixels it draws now.
+        </p>
+        <p>
           <b>Life on quiet ground</b> (High and Ultra). Where nobody has fought for a while, deer graze at the edges of
           the woods, hares sit in the fields, cattle stand by the farms, and the villages send up chimney smoke and
           light their windows at night. Flocks of birds cross only a quiet sky. When war comes the animals run and the

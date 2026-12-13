@@ -65,6 +65,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-59](GZ-59-bot-ploughs-lanes.md) | The computer ploughs lanes through the woods with its tanks | 3 | 0 | 3 |
 | [GZ-60](GZ-60-ragged-craters.md) | Craters of every size and shape | 3 | 0 | 2 |
 | [GZ-61](GZ-61-glare-and-weather-choice.md) | No white-out, and the weather of your choice | 4 | 0 | 3 |
+| [GZ-62](GZ-62-snappy-on-built-in-graphics.md) | Snappy on a laptop's built-in graphics | 4 | 0 | 4 |
 
 ## How a requirement is written
 

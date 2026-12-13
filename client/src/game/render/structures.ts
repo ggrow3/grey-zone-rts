@@ -290,6 +290,296 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct, now = 0) {
   drawFootprintShadow(c, s);
   c.save();
   c.translate(s.x, s.y);
+  if (!cachedBody(c, s, civBody)) civBody(c, s);
+  damage(c, s.id, r, s.hp / s.def.hp, now);
+  c.fillStyle = 'rgba(232,228,212,0.85)';
+  c.font = '10px Barlow, sans-serif';
+  c.textAlign = 'center';
+  c.fillText(s.def.label, 0, r + 12);
+  if (s.hp < s.def.hp) hpBar(c, -r, -r - 9, r * 2, s.hp / s.def.hp);
+  c.restore();
+}
+
+/** a minefield: a dotted ring in its owner's colour with a mark for each charge left */
+function drawMinefield(c: CanvasRenderingContext2D, s: Struct) {
+  const team = TEAMS[s.team],
+    r = s.r,
+    n = s.charges || 0;
+  c.save();
+  c.translate(s.x, s.y);
+  c.strokeStyle = team.color;
+  c.lineWidth = 1.5;
+  c.setLineDash([3, 4]);
+  c.beginPath();
+  c.arc(0, 0, r, 0, Math.PI * 2);
+  c.stroke();
+  c.setLineDash([]);
+  for (let i = 0; i < n; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4,
+      x = Math.cos(a) * r * 0.5,
+      y = Math.sin(a) * r * 0.5;
+    c.fillStyle = '#ffaa5a';
+    c.strokeStyle = '#2a2621';
+    c.lineWidth = 1;
+    c.beginPath();
+    c.arc(x, y, 3, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+  }
+  c.font = '500 9px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.fillStyle = 'rgba(232,228,212,0.85)';
+  c.fillText('mines', 0, r + 10);
+  c.restore();
+}
+
+export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
+  if (s.civ) return drawCiv(c, s, now);
+  if (s.def.mine) return drawMinefield(c, s);
+  drawFootprintShadow(c, s);
+  const team = TEAMS[s.team],
+    r = s.r;
+  c.save();
+  c.translate(s.x, s.y);
+  if (!cachedBody(c, s, structBody, now)) structBody(c, s, now);
+  if (s.build >= 1 && (s.type === 'hq' || s.type === 'barracks')) flag(c, s.team, r * 0.78, -r * 0.82, now, s.id);
+  if (s.build < 1) scaffold(c, r);
+  else if (!s.def.trench && !s.def.pylon) damage(c, s.id, r, s.hp / s.def.hp, now);
+  c.fillStyle = 'rgba(232,228,212,0.92)';
+  c.font = '11px Barlow, sans-serif';
+  c.textAlign = 'center';
+  if (!s.def.trench && !s.def.pylon) c.fillText(s.def.label, 0, r + 14);
+  if (s.build < 1) {
+    c.fillStyle = '#000';
+    c.fillRect(-r, -r - 10, r * 2, 5);
+    c.fillStyle = team.stroke;
+    c.fillRect(-r, -r - 10, r * 2 * s.build, 5);
+  } else if (s.hp < s.def.hp) hpBar(c, -r, -r - 10, r * 2, s.hp / s.def.hp);
+  c.restore();
+}
+
+export function drawDepot(c: CanvasRenderingContext2D, d: Site) {
+  c.save();
+  c.translate(d.x, d.y);
+  // a town cut off from its headquarters (Front mode) is greyed
+  c.fillStyle = d.cut
+    ? 'rgba(120,120,110,0.22)'
+    : d.owner === UA
+      ? 'rgba(58,134,255,0.18)'
+      : d.owner === RU
+        ? 'rgba(193,18,31,0.18)'
+        : 'rgba(200,200,180,0.12)';
+  c.beginPath();
+  c.arc(0, 0, d.r, 0, Math.PI * 2);
+  c.fill();
+  c.strokeStyle = d.cut ? '#8a8676' : d.owner === UA ? TEAMS[UA].color : d.owner === RU ? TEAMS[RU].color : '#b8b4a0';
+  c.lineWidth = 2;
+  c.setLineDash([8, 6]);
+  c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = '#6a6455';
+  c.fillRect(-14, -9, 12, 18);
+  c.fillRect(2, -9, 12, 18);
+  c.strokeStyle = '#3a3730';
+  c.lineWidth = 1;
+  c.strokeRect(-14, -9, 12, 18);
+  c.strokeRect(2, -9, 12, 18);
+  if (d.cap > 0 && d.capTeam >= 0) {
+    c.strokeStyle = TEAMS[d.capTeam].color;
+    c.lineWidth = 4;
+    c.beginPath();
+    c.arc(0, 0, d.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (d.cap / 5));
+    c.stroke();
+  }
+  c.fillStyle = 'rgba(232,228,212,0.9)';
+  c.font = '11px Barlow, sans-serif';
+  c.textAlign = 'center';
+  c.fillText(d.name, 0, d.r + 15);
+  if (d.cut) {
+    c.font = '700 11px "Barlow Condensed", sans-serif';
+    c.fillStyle = '#e0a030';
+    c.fillText('CUT OFF', 0, d.r + 28);
+  }
+  // the warehouse: what the next cash truck will carry, and what a captor loots half of
+  else if (d.owner >= 0 && d.stock >= 1) {
+    c.font = '600 11px "Barlow Condensed", sans-serif';
+    c.fillStyle = '#ffd60a';
+    c.fillText('warehouse ' + Math.floor(d.stock), 0, d.r + 28);
+  }
+  c.restore();
+}
+
+export function drawResource(c: CanvasRenderingContext2D, rs: Site, fx: Effect[]) {
+  c.save();
+  c.translate(rs.x, rs.y);
+  const col = rs.owner === UA ? TEAMS[UA].color : rs.owner === RU ? TEAMS[RU].color : '#b8b4a0';
+  if (rs.kind === 'wheat') {
+    c.fillStyle = rs.burnT > 0 ? 'rgba(120,60,20,0.55)' : 'rgba(214,176,74,0.45)';
+    c.beginPath();
+    c.arc(0, 0, rs.r, 0, Math.PI * 2);
+    c.fill();
+    c.save();
+    c.clip();
+    c.strokeStyle = rs.burnT > 0 ? 'rgba(60,30,10,0.5)' : 'rgba(150,115,40,0.55)';
+    c.lineWidth = 1;
+    for (let k = -rs.r; k <= rs.r; k += 8) {
+      c.beginPath();
+      c.moveTo(-rs.r, k);
+      c.lineTo(rs.r, k);
+      c.stroke();
+    }
+    c.restore();
+    if (rs.burnT > 0 && drawRng.next() < 0.3)
+      fx.push({
+        kind: 'caught',
+        x: rs.x + (drawRng.next() * 2 - 1) * rs.r * 0.7,
+        y: rs.y + (drawRng.next() * 2 - 1) * rs.r * 0.7,
+        t: 0,
+        dur: 0.9,
+      });
+  } else {
+    c.fillStyle = 'rgba(90,84,70,0.5)';
+    c.beginPath();
+    c.arc(0, 0, rs.r, 0, Math.PI * 2);
+    c.fill();
+    c.strokeStyle = '#2a2621';
+    c.fillStyle = '#6b6555';
+    c.lineWidth = 2;
+    if (rs.name.includes('depot')) {
+      for (const dx of [-14, 14]) {
+        c.beginPath();
+        c.arc(dx, 0, 11, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+      }
+    } else {
+      c.beginPath();
+      c.moveTo(-10, 14);
+      c.lineTo(-3, -14);
+      c.lineTo(3, -14);
+      c.lineTo(10, 14);
+      c.closePath();
+      c.fill();
+      c.stroke();
+      c.beginPath();
+      c.moveTo(-14, -8);
+      c.lineTo(14, -12);
+      c.stroke();
+    }
+  }
+  c.strokeStyle = col;
+  c.lineWidth = 2;
+  c.setLineDash([8, 6]);
+  c.beginPath();
+  c.arc(0, 0, rs.r, 0, Math.PI * 2);
+  c.stroke();
+  c.setLineDash([]);
+  if (rs.cap > 0 && rs.capTeam >= 0) {
+    c.strokeStyle = TEAMS[rs.capTeam].color;
+    c.lineWidth = 4;
+    c.beginPath();
+    c.arc(0, 0, rs.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (rs.cap / 5));
+    c.stroke();
+  }
+  c.fillStyle = 'rgba(232,228,212,0.9)';
+  c.font = '11px Barlow, sans-serif';
+  c.textAlign = 'center';
+  c.fillText(rs.name + (rs.burnT > 0 ? ' (burning)' : ''), 0, rs.r + 15);
+  c.restore();
+}
+
+/** a wreck: a burnt cross that fades as it rusts, with what it is worth */
+export function drawWreck(c: CanvasRenderingContext2D, w: Wreck, ttl: number) {
+  const k = Math.min(1, w.t / ttl);
+  c.save();
+  c.translate(w.x, w.y);
+  c.globalAlpha = 0.9 - 0.5 * k;
+  c.lineCap = 'round';
+  for (const [color, width] of [
+    ['#2a2621', 4],
+    ['#8a7a58', 1.5],
+  ] as const) {
+    c.strokeStyle = color;
+    c.lineWidth = width;
+    c.beginPath();
+    c.moveTo(-8, -6);
+    c.lineTo(8, 6);
+    c.moveTo(-8, 6);
+    c.lineTo(8, -6);
+    c.stroke();
+  }
+  c.font = '600 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(12,14,10,0.9)';
+  c.strokeText('salvage ' + w.value, 0, 9);
+  c.fillStyle = '#e0c9a0';
+  c.fillText('salvage ' + w.value, 0, 9);
+  c.restore();
+}
+
+/** a building last seen standing and destroyed out of sight: a dashed outline and its name, until someone looks */
+export function drawGhost(c: CanvasRenderingContext2D, gh: Ghost) {
+  const team = TEAMS[gh.team],
+    r = gh.r;
+  c.save();
+  c.translate(gh.x, gh.y);
+  c.globalAlpha = 0.55;
+  c.strokeStyle = team.color;
+  c.lineWidth = 1.5;
+  c.setLineDash([4, 4]);
+  c.strokeRect(-r, -r, r * 2, r * 2);
+  c.setLineDash([]);
+  c.font = '500 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.fillStyle = '#d8d4c2';
+  c.fillText((STRUCTS[gh.type]?.label || 'Building') + ' (last seen)', 0, r + 3);
+  c.restore();
+}
+
+/** a bridge that is down: the span broken over the painted one, and the engineers' progress when they are at work */
+export function drawBridgeDown(c: CanvasRenderingContext2D, b: Bridge, repairOf: number) {
+  c.save();
+  c.translate(b.x, b.y);
+  c.fillStyle = '#3b6f8a';
+  c.fillRect(-10, -6, 20, 12);
+  c.strokeStyle = '#2a2621';
+  c.lineWidth = 2.5;
+  c.beginPath();
+  c.moveTo(-10, -5);
+  c.lineTo(-3, 2);
+  c.moveTo(10, 5);
+  c.lineTo(3, -2);
+  c.stroke();
+  c.strokeStyle = '#ff6b6b';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  c.arc(0, 0, 15, 0, Math.PI * 2);
+  c.stroke();
+  c.font = '600 10px "Barlow Condensed", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'top';
+  c.lineWidth = 3;
+  c.lineJoin = 'round';
+  c.strokeStyle = 'rgba(12,14,10,0.9)';
+  c.strokeText('bridge down', 0, 18);
+  c.fillStyle = '#ffb0a8';
+  c.fillText('bridge down', 0, 18);
+  if (b.repairT < repairOf) {
+    c.fillStyle = '#000';
+    c.fillRect(-12, -22, 24, 4);
+    c.fillStyle = '#8bc34a';
+    c.fillRect(-12, -22, 24 * (1 - Math.max(0, b.repairT) / repairOf), 4);
+  }
+  c.restore();
+}
+
+/** a town building's walls, roof and rims at the origin: the same every frame, so it is painted once (GZ-62) */
+function civBody(c: CanvasRenderingContext2D, s: Struct) {
+  const r = s.r;
   walls(c, s.type, r, GFX.high);
   c.lineWidth = 1.5;
   c.strokeStyle = '#5d584c';
@@ -475,56 +765,12 @@ export function drawCiv(c: CanvasRenderingContext2D, s: Struct, now = 0) {
     }
   }
   if (GFX.high) rims(c, s.type, r);
-  damage(c, s.id, r, s.hp / s.def.hp, now);
-  c.fillStyle = 'rgba(232,228,212,0.85)';
-  c.font = '10px Barlow, sans-serif';
-  c.textAlign = 'center';
-  c.fillText(s.def.label, 0, r + 12);
-  if (s.hp < s.def.hp) hpBar(c, -r, -r - 9, r * 2, s.hp / s.def.hp);
-  c.restore();
 }
 
-/** a minefield: a dotted ring in its owner's colour with a mark for each charge left */
-function drawMinefield(c: CanvasRenderingContext2D, s: Struct) {
-  const team = TEAMS[s.team],
-    r = s.r,
-    n = s.charges || 0;
-  c.save();
-  c.translate(s.x, s.y);
-  c.strokeStyle = team.color;
-  c.lineWidth = 1.5;
-  c.setLineDash([3, 4]);
-  c.beginPath();
-  c.arc(0, 0, r, 0, Math.PI * 2);
-  c.stroke();
-  c.setLineDash([]);
-  for (let i = 0; i < n; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4,
-      x = Math.cos(a) * r * 0.5,
-      y = Math.sin(a) * r * 0.5;
-    c.fillStyle = '#ffaa5a';
-    c.strokeStyle = '#2a2621';
-    c.lineWidth = 1;
-    c.beginPath();
-    c.arc(x, y, 3, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-  }
-  c.font = '500 9px "Barlow Condensed", sans-serif';
-  c.textAlign = 'center';
-  c.fillStyle = 'rgba(232,228,212,0.85)';
-  c.fillText('mines', 0, r + 10);
-  c.restore();
-}
-
-export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
-  if (s.civ) return drawCiv(c, s, now);
-  if (s.def.mine) return drawMinefield(c, s);
-  drawFootprintShadow(c, s);
+/** a building's roof, walls, art and rims at the origin */
+function structBody(c: CanvasRenderingContext2D, s: Struct, now = 0) {
   const team = TEAMS[s.team],
     r = s.r;
-  c.save();
-  c.translate(s.x, s.y);
   c.fillStyle = s.team === UA || s.team === RU ? roof(c, s.team, r) : team.dark;
   c.strokeStyle = team.color;
   c.lineWidth = 2;
@@ -775,237 +1021,71 @@ export function drawStruct(c: CanvasRenderingContext2D, s: Struct, now = 0) {
     }
   c.setLineDash([]);
   if (s.build >= 1 && GFX.high) rims(c, s.type, r);
-  if (s.build >= 1 && (s.type === 'hq' || s.type === 'barracks')) flag(c, s.team, r * 0.78, -r * 0.82, now, s.id);
-  if (s.build < 1) scaffold(c, r);
-  else if (!s.def.trench && !s.def.pylon) damage(c, s.id, r, s.hp / s.def.hp, now);
-  c.fillStyle = 'rgba(232,228,212,0.92)';
-  c.font = '11px Barlow, sans-serif';
-  c.textAlign = 'center';
-  if (!s.def.trench && !s.def.pylon) c.fillText(s.def.label, 0, r + 14);
-  if (s.build < 1) {
-    c.fillStyle = '#000';
-    c.fillRect(-r, -r - 10, r * 2, 5);
-    c.fillStyle = team.stroke;
-    c.fillRect(-r, -r - 10, r * 2 * s.build, 5);
-  } else if (s.hp < s.def.hp) hpBar(c, -r, -r - 10, r * 2, s.hp / s.def.hp);
-  c.restore();
 }
 
-export function drawDepot(c: CanvasRenderingContext2D, d: Site) {
-  c.save();
-  c.translate(d.x, d.y);
-  // a town cut off from its headquarters (Front mode) is greyed
-  c.fillStyle = d.cut
-    ? 'rgba(120,120,110,0.22)'
-    : d.owner === UA
-      ? 'rgba(58,134,255,0.18)'
-      : d.owner === RU
-        ? 'rgba(193,18,31,0.18)'
-        : 'rgba(200,200,180,0.12)';
-  c.beginPath();
-  c.arc(0, 0, d.r, 0, Math.PI * 2);
-  c.fill();
-  c.strokeStyle = d.cut ? '#8a8676' : d.owner === UA ? TEAMS[UA].color : d.owner === RU ? TEAMS[RU].color : '#b8b4a0';
-  c.lineWidth = 2;
-  c.setLineDash([8, 6]);
-  c.stroke();
-  c.setLineDash([]);
-  c.fillStyle = '#6a6455';
-  c.fillRect(-14, -9, 12, 18);
-  c.fillRect(2, -9, 12, 18);
-  c.strokeStyle = '#3a3730';
-  c.lineWidth = 1;
-  c.strokeRect(-14, -9, 12, 18);
-  c.strokeRect(2, -9, 12, 18);
-  if (d.cap > 0 && d.capTeam >= 0) {
-    c.strokeStyle = TEAMS[d.capTeam].color;
-    c.lineWidth = 4;
-    c.beginPath();
-    c.arc(0, 0, d.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (d.cap / 5));
-    c.stroke();
-  }
-  c.fillStyle = 'rgba(232,228,212,0.9)';
-  c.font = '11px Barlow, sans-serif';
-  c.textAlign = 'center';
-  c.fillText(d.name, 0, d.r + 15);
-  if (d.cut) {
-    c.font = '700 11px "Barlow Condensed", sans-serif';
-    c.fillStyle = '#e0a030';
-    c.fillText('CUT OFF', 0, d.r + 28);
-  }
-  // the warehouse: what the next cash truck will carry, and what a captor loots half of
-  else if (d.owner >= 0 && d.stock >= 1) {
-    c.font = '600 11px "Barlow Condensed", sans-serif';
-    c.fillStyle = '#ffd60a';
-    c.fillText('warehouse ' + Math.floor(d.stock), 0, d.r + 28);
-  }
-  c.restore();
+// ------------------------------------------------------------------ painted once (GZ-62)
+// A building's body (roof, walls, its art, the rims) was drawn stroke by stroke every frame: on a laptop's built-in
+// graphics the 75 or so buildings in a wide view cost about 9 ms a frame. A finished building that does not move is
+// painted once into a picture, at the zoom it is seen at in steps, and that picture is drawn after. What
+// changes stays live: the shadow (it follows the sun), flags, damage and smoke, the label and the health bar.
+
+/** buildings whose art moves (spinning dish, blinking lights, rising steam) and is drawn live */
+const ANIMATED = new Set(['droneWorks', 'radar', 'powerPlant']);
+/** painted bodies, least recently drawn first, and the pixels they hold */
+const bodies = new Map<string, HTMLCanvasElement>();
+let bodyPixels = 0;
+/** the most pixels the pictures may hold together (about 100 MB); past it the least recently drawn go */
+export const BODY_PIXELS = 24e6;
+/** the pictures in use; off draws every body live, to compare */
+export const BODIES = { on: true };
+
+/**
+ * how finely a body is painted for `px` canvas pixels a world unit: a quarter finer than shown, in steps of the square
+ * root of two (so zooming repaints a building only now and then), at most 1024 pixels across
+ */
+export function bodyScale(px: number, half: number): number {
+  const want = Math.pow(2, Math.ceil(Math.log2(Math.max(0.125, px * 1.25)) * 2) / 2);
+  return Math.max(0.125, Math.min(want, 1024 / (half * 2)));
 }
 
-export function drawResource(c: CanvasRenderingContext2D, rs: Site, fx: Effect[]) {
-  c.save();
-  c.translate(rs.x, rs.y);
-  const col = rs.owner === UA ? TEAMS[UA].color : rs.owner === RU ? TEAMS[RU].color : '#b8b4a0';
-  if (rs.kind === 'wheat') {
-    c.fillStyle = rs.burnT > 0 ? 'rgba(120,60,20,0.55)' : 'rgba(214,176,74,0.45)';
-    c.beginPath();
-    c.arc(0, 0, rs.r, 0, Math.PI * 2);
-    c.fill();
-    c.save();
-    c.clip();
-    c.strokeStyle = rs.burnT > 0 ? 'rgba(60,30,10,0.5)' : 'rgba(150,115,40,0.55)';
-    c.lineWidth = 1;
-    for (let k = -rs.r; k <= rs.r; k += 8) {
-      c.beginPath();
-      c.moveTo(-rs.r, k);
-      c.lineTo(rs.r, k);
-      c.stroke();
-    }
-    c.restore();
-    if (rs.burnT > 0 && drawRng.next() < 0.3)
-      fx.push({
-        kind: 'caught',
-        x: rs.x + (drawRng.next() * 2 - 1) * rs.r * 0.7,
-        y: rs.y + (drawRng.next() * 2 - 1) * rs.r * 0.7,
-        t: 0,
-        dur: 0.9,
-      });
+/** the half-width of the picture a building's body needs: room for its rims, a trench's zigzag, a net's canopy */
+export function bodyHalf(s: Struct): number {
+  return (s.def.netR ? s.def.netR + 8 : Math.max(s.r * 1.8, 24)) + 4;
+}
+
+/** draw the building's body from its picture (the caller has translated to it); false where it is drawn live */
+function cachedBody<T extends unknown[]>(
+  c: CanvasRenderingContext2D,
+  s: Struct,
+  paint: (c: CanvasRenderingContext2D, s: Struct, ...rest: T) => void,
+  ...rest: T
+): boolean {
+  if (!BODIES.on || s.build < 1 || ANIMATED.has(s.type)) return false;
+  const m = c.getTransform(),
+    half = bodyHalf(s),
+    scale = bodyScale(Math.hypot(m.a, m.b), half),
+    key = s.type + '|' + s.team + '|' + Math.round(s.r * 4) + '|' + scale.toFixed(3) + '|' + (GFX.high ? 1 : 0) + (s.civ ? 'c' : '');
+  let cv = bodies.get(key);
+  if (cv) {
+    // most recently drawn last
+    bodies.delete(key);
+    bodies.set(key, cv);
   } else {
-    c.fillStyle = 'rgba(90,84,70,0.5)';
-    c.beginPath();
-    c.arc(0, 0, rs.r, 0, Math.PI * 2);
-    c.fill();
-    c.strokeStyle = '#2a2621';
-    c.fillStyle = '#6b6555';
-    c.lineWidth = 2;
-    if (rs.name.includes('depot')) {
-      for (const dx of [-14, 14]) {
-        c.beginPath();
-        c.arc(dx, 0, 11, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-      }
-    } else {
-      c.beginPath();
-      c.moveTo(-10, 14);
-      c.lineTo(-3, -14);
-      c.lineTo(3, -14);
-      c.lineTo(10, 14);
-      c.closePath();
-      c.fill();
-      c.stroke();
-      c.beginPath();
-      c.moveTo(-14, -8);
-      c.lineTo(14, -12);
-      c.stroke();
+    cv = document.createElement('canvas');
+    const n = Math.ceil(half * 2 * scale);
+    cv.width = cv.height = n;
+    const b = cv.getContext('2d')!;
+    b.translate(n / 2, n / 2);
+    b.scale(scale, scale);
+    paint(b, s, ...rest);
+    bodies.set(key, cv);
+    bodyPixels += n * n;
+    for (const [k, old] of bodies) {
+      if (bodyPixels <= BODY_PIXELS || old === cv) break;
+      bodyPixels -= old.width * old.height;
+      bodies.delete(k);
     }
   }
-  c.strokeStyle = col;
-  c.lineWidth = 2;
-  c.setLineDash([8, 6]);
-  c.beginPath();
-  c.arc(0, 0, rs.r, 0, Math.PI * 2);
-  c.stroke();
-  c.setLineDash([]);
-  if (rs.cap > 0 && rs.capTeam >= 0) {
-    c.strokeStyle = TEAMS[rs.capTeam].color;
-    c.lineWidth = 4;
-    c.beginPath();
-    c.arc(0, 0, rs.r + 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (rs.cap / 5));
-    c.stroke();
-  }
-  c.fillStyle = 'rgba(232,228,212,0.9)';
-  c.font = '11px Barlow, sans-serif';
-  c.textAlign = 'center';
-  c.fillText(rs.name + (rs.burnT > 0 ? ' (burning)' : ''), 0, rs.r + 15);
-  c.restore();
-}
-
-/** a wreck: a burnt cross that fades as it rusts, with what it is worth */
-export function drawWreck(c: CanvasRenderingContext2D, w: Wreck, ttl: number) {
-  const k = Math.min(1, w.t / ttl);
-  c.save();
-  c.translate(w.x, w.y);
-  c.globalAlpha = 0.9 - 0.5 * k;
-  c.lineCap = 'round';
-  for (const [color, width] of [
-    ['#2a2621', 4],
-    ['#8a7a58', 1.5],
-  ] as const) {
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.beginPath();
-    c.moveTo(-8, -6);
-    c.lineTo(8, 6);
-    c.moveTo(-8, 6);
-    c.lineTo(8, -6);
-    c.stroke();
-  }
-  c.font = '600 10px "Barlow Condensed", sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'top';
-  c.lineWidth = 3;
-  c.lineJoin = 'round';
-  c.strokeStyle = 'rgba(12,14,10,0.9)';
-  c.strokeText('salvage ' + w.value, 0, 9);
-  c.fillStyle = '#e0c9a0';
-  c.fillText('salvage ' + w.value, 0, 9);
-  c.restore();
-}
-
-/** a building last seen standing and destroyed out of sight: a dashed outline and its name, until someone looks */
-export function drawGhost(c: CanvasRenderingContext2D, gh: Ghost) {
-  const team = TEAMS[gh.team],
-    r = gh.r;
-  c.save();
-  c.translate(gh.x, gh.y);
-  c.globalAlpha = 0.55;
-  c.strokeStyle = team.color;
-  c.lineWidth = 1.5;
-  c.setLineDash([4, 4]);
-  c.strokeRect(-r, -r, r * 2, r * 2);
-  c.setLineDash([]);
-  c.font = '500 10px "Barlow Condensed", sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'top';
-  c.fillStyle = '#d8d4c2';
-  c.fillText((STRUCTS[gh.type]?.label || 'Building') + ' (last seen)', 0, r + 3);
-  c.restore();
-}
-
-/** a bridge that is down: the span broken over the painted one, and the engineers' progress when they are at work */
-export function drawBridgeDown(c: CanvasRenderingContext2D, b: Bridge, repairOf: number) {
-  c.save();
-  c.translate(b.x, b.y);
-  c.fillStyle = '#3b6f8a';
-  c.fillRect(-10, -6, 20, 12);
-  c.strokeStyle = '#2a2621';
-  c.lineWidth = 2.5;
-  c.beginPath();
-  c.moveTo(-10, -5);
-  c.lineTo(-3, 2);
-  c.moveTo(10, 5);
-  c.lineTo(3, -2);
-  c.stroke();
-  c.strokeStyle = '#ff6b6b';
-  c.lineWidth = 1.5;
-  c.beginPath();
-  c.arc(0, 0, 15, 0, Math.PI * 2);
-  c.stroke();
-  c.font = '600 10px "Barlow Condensed", sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'top';
-  c.lineWidth = 3;
-  c.lineJoin = 'round';
-  c.strokeStyle = 'rgba(12,14,10,0.9)';
-  c.strokeText('bridge down', 0, 18);
-  c.fillStyle = '#ffb0a8';
-  c.fillText('bridge down', 0, 18);
-  if (b.repairT < repairOf) {
-    c.fillStyle = '#000';
-    c.fillRect(-12, -22, 24, 4);
-    c.fillStyle = '#8bc34a';
-    c.fillRect(-12, -22, 24 * (1 - Math.max(0, b.repairT) / repairOf), 4);
-  }
-  c.restore();
+  c.drawImage(cv, -half, -half, half * 2, half * 2);
+  return true;
 }
