@@ -220,14 +220,24 @@ function cage(c: Ctx, rad: number) {
 // ---------------------------------------------------------------- ground vehicles
 /**
  * a model: the hull, and a turret that turns on its own about a pivot `pivot`·r ahead of the hull's centre; `live` is
- * drawn every frame over the turret (a radar that spins). Hull and turret are painted once into cached images
+ * drawn every frame over the turret (a radar that spins). Hull and turret are painted once into cached images.
+ * `spin` draws an aircraft's rotors or propeller with the blades at `ang`: it is painted into the airframe's picture
+ * at SPIN.steps blade positions, so a drone is one picture a frame (GZ-67)
  */
 export interface Model {
   hull: Art;
   turret?: Art;
   pivot?: number;
   live?: Art;
+  spin?: (c: Ctx, a: ArtCtx, ang: number) => void;
 }
+
+/**
+ * the blades of rotors and propellers: they turn a radian every `rate` ms, and are painted at `steps` positions over
+ * half a turn (a blade looks the same half a turn on). At 60 frames a second the live blades jumped about as far a
+ * frame as one step, so the cached ones turn as they did (GZ-67)
+ */
+export const SPIN = { rate: 22, steps: 4 };
 
 /** the common tracked vehicle: tracks and hull, a turret drawn by `top`, and an optional engine deck */
 function tracked(L: number, W: number, cut: number, top: Art, deck?: Art, live?: Art): Model {
@@ -617,9 +627,9 @@ export function artScale(zoom: number, dpr: number, half: number): number {
   return Math.max(0.5, Math.min(want, Math.floor((1024 / (half * 2 + 2)) * 2) / 2));
 }
 
-/** the sprite `key` at `scale` (or, while it waits to be painted, at the nearest step painted), and the step it has */
-function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => void) {
-  const got = sprites.get(key, scale, () => {
+/** a canvas `half`·2 world units across at `scale`, its origin in the middle, painted by `paint` */
+function canvasFor(half: number, scale: number, paint: (c: Ctx) => void) {
+  return () => {
     const px = Math.ceil(half * 2 * scale) + 2;
     const cv = document.createElement('canvas');
     cv.width = cv.height = px;
@@ -628,8 +638,24 @@ function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => voi
     c.scale(scale, scale);
     paint(c);
     return cv;
-  })!;
+  };
+}
+
+/** the sprite `key` at `scale` (or, while it waits to be painted, at the nearest step painted), and the step it has */
+function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => void) {
+  const got = sprites.get(key, scale, canvasFor(half, scale, paint))!;
   return { cv: got.cv!, half, scale: got.step };
+}
+
+/** the same, or undefined while the frame's painting budget is spent and no step of it has been painted yet */
+function spriteIfRoom(key: string, half: number, scale: number, paint: (c: Ctx) => void) {
+  const got = sprites.get(key, scale, canvasFor(half, scale, paint), 'skip');
+  return got && { cv: got.cv!, half, scale: got.step };
+}
+
+/** draw a sprite centred on the origin at its world size */
+function put(c: Ctx, s: { cv: HTMLCanvasElement; half: number; scale: number }) {
+  c.drawImage(s.cv, -s.half - 1 / s.scale, -s.half - 1 / s.scale, s.half * 2 + 2 / s.scale, s.half * 2 + 2 / s.scale);
 }
 
 /**
@@ -672,9 +698,27 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     colour = u.type === 'civcar' ? u.id % CAR_COLOURS.length : 0,
     base = u.type + '|' + team + '|' + Math.round(r) + '|' + (far ? 'f' : 'n') + '|' + colour;
   const a: ArtCtx = { u, r, team, turret: 0, moving: hull.moving, now, far, camo: '#000', phase, cages };
-  // plain smoothing: the picture is painted half as fine again as it is shown, so the browser's costly filter for
-  // shrinking (which stayed on the canvas for everything after it) bought nothing but frame time (GZ-62)
-  const hs = sprite(base + '|h' + phase, half, scale, s => model.hull(s, { ...a, camo: camo(s, team) }));
+  // a little roundness: the hull lit from the north-west whichever way it faces, from one of eight cached lightings
+  const rich = GFX.high && !far,
+    q = Math.round(((hull.a % TAU) + TAU) % TAU / (TAU / 8)) % 8,
+    paintHull = (s: Ctx) => model.hull(s, { ...a, camo: camo(s, team) }),
+    lit = () =>
+      sprite(base + '|L' + q, half, scale, s => {
+        paintHull(s);
+        shadeFromNorthWest(s, half, (q * TAU) / 8);
+      });
+  // an aircraft with rotors or a propeller: the airframe, its lighting and its blades in one picture, at the blade
+  // position this frame shows; drawn the old way, piece by piece, while its picture waits for the painting budget
+  let whole: ReturnType<typeof spriteIfRoom>;
+  if (model.spin) {
+    const turn = (((now / SPIN.rate + u.id) % Math.PI) + Math.PI) % Math.PI,
+      k = Math.min(SPIN.steps - 1, Math.floor(turn / (Math.PI / SPIN.steps)));
+    whole = spriteIfRoom(base + '|S' + (rich ? q : '-') + k, half, scale, s => {
+      paintHull(s);
+      if (rich) put(s, lit());
+      model.spin!(s, a, (k * Math.PI) / SPIN.steps);
+    });
+  }
   c.save();
   c.rotate(hull.a);
   if (!air && hull.moving && !far) {
@@ -687,16 +731,12 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     const b = bankOf(u, now);
     if (b > 0.01) c.scale(1, 1 - b);
   }
-  c.drawImage(hs.cv, -half - 1 / hs.scale, -half - 1 / hs.scale, half * 2 + 2 / hs.scale, half * 2 + 2 / hs.scale);
-  // a little roundness: the hull lit from the north-west whichever way it faces, from one of eight cached lightings
-  const rich = GFX.high && !far;
-  if (rich) {
-    const q = Math.round(((hull.a % TAU) + TAU) % TAU / (TAU / 8)) % 8;
-    const ls = sprite(base + '|L' + q, half, scale, s => {
-      model.hull(s, { ...a, camo: camo(s, team) });
-      shadeFromNorthWest(s, half, (q * TAU) / 8);
-    });
-    c.drawImage(ls.cv, -half - 1 / ls.scale, -half - 1 / ls.scale, half * 2 + 2 / ls.scale, half * 2 + 2 / ls.scale);
+  if (whole) put(c, whole);
+  else {
+    // plain smoothing: the picture is painted half as fine again as it is shown, so the browser's costly filter for
+    // shrinking (which stayed on the canvas for everything after it) bought nothing but frame time (GZ-62)
+    put(c, sprite(base + '|h' + phase, half, scale, paintHull));
+    if (rich) put(c, lit());
   }
   // damage on the hull: scorches below 75% health, more and a broken track below 50%, fire below 25%
   if (!air && !far) hullDamage(c, u, r, now);
@@ -711,7 +751,8 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     c.fillStyle = '#2a2b26';
     for (let k = -bw; k < bw; k += r * 0.16) c.fillRect(bx + r * 0.14, k, r * 0.06, r * 0.08);
   }
-  if (model.turret || model.live) {
+  const spinLive = !!model.spin && !whole;
+  if (model.turret || model.live || spinLive) {
     c.translate((model.pivot || 0) * r, 0);
     c.rotate(u.angle - hull.a);
     if (model.turret && rich) {
@@ -745,6 +786,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
       );
       c.drawImage(ts.cv, -half - 1 / ts.scale, -half - 1 / ts.scale, half * 2 + 2 / ts.scale, half * 2 + 2 / ts.scale);
     }
+    if (spinLive) model.spin!(c, a, now / SPIN.rate + u.id);
     if (model.live) model.live(c, a);
   }
   c.restore();

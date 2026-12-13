@@ -120,6 +120,8 @@ export class Renderer {
   private rutAt = 0;
   private rutLast = new Map<number, { x: number; y: number }>();
   private rutT = 0;
+  /** the frame clock the ruts were stamped with: they age by it too, never by performance.now() (GZ-67) */
+  private rutClock = 0;
   /** the memory of the fighting, and the life on quiet ground that keeps away from it: drawing only, one per game */
   calm = new Calm();
   life: Life | null = null;
@@ -731,6 +733,7 @@ export class Renderer {
   // ================================================================== ruts in the mud (drawing only)
   /** every half second, a short rut behind each ground vehicle on the move, while the ground is soft */
   private recordRuts(g: Game, now: number) {
+    this.rutClock = now;
     if (now - this.rutT < 500) return;
     this.rutT = now;
     if (g.mud < MUD.soft * 0.6) {
@@ -761,13 +764,13 @@ export class Renderer {
   /** the ruts, dark and wet, fading over three minutes and as the ground dries */
   private drawRuts(ctx: Ctx, g: Game) {
     if (!this.rutN || g.mud < 0.05) return;
-    const now = performance.now(),
+    const now = this.rutClock,
       R = this.ruts,
       paths = [new Path2D(), new Path2D(), new Path2D()];
     for (let i = 0; i < this.rutN; i++) {
       const o = i * 6,
         age = (now - R[o + 5]) / 180000;
-      if (age >= 1) continue;
+      if (age >= 1 || age < 0) continue;
       const ax = R[o],
         ay = R[o + 1],
         bx = R[o + 2],

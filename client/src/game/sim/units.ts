@@ -2,7 +2,7 @@
 // fire missions, target acquisition, carrying out its order, shooting, and (for kamikaze drones) the dive.
 import { flyToNato, fighterTick } from './nato';
 import { garrisonTick } from './garrison';
-import { DIG_TIME, PILOT, SQUAD_SWAP, MINE, SUPPLY, JAM } from '../data';
+import { DIG_TIME, PILOT, SQUAD_SWAP, MINE, SUPPLY, JAM, SEEK } from '../data';
 import { hyp, dist, datan2 } from '../dmath';
 import type { Unit, Entity } from '../types';
 import type { Game } from './game';
@@ -330,7 +330,9 @@ export function updateUnit(g: Game, u: Unit, dt: number) {
     if (mode === 'guard') hunt = Math.min(hunt, PILOT.guardReach);
     if (piloted || u.inside) hunt = range;
     if (u.target && dist(u, u.target) <= Math.max(range, hunt) && g.canSee(u, u.target)) tgt = u.target;
-    else tgt = acquireFor(g, u, u.order.kind === 'idle' || u.order.amove ? hunt : range, minR);
+    // with nothing in its sights it looks for something on its own tick of every SEEK.every (GZ-67)
+    else if ((g.ticks + u.id) % SEEK.every === 0)
+      tgt = acquireFor(g, u, u.order.kind === 'idle' || u.order.amove ? hunt : range, minR);
     if (tgt && mode === 'guard' && u.post && dist(tgt, u.post) > PILOT.guardReach + 60) tgt = null;
   }
   u.target = tgt;
@@ -455,8 +457,14 @@ export function updateKamikaze(g: Game, u: Unit, dt: number) {
       const lead = escortPull(u, ESCORT_KEEP);
       if (lead) moveToward(g, u, lead.x, lead.y, dt);
     }
-    // Hunt mode (and every drone without modes) picks its own targets; Hold and Ambush wait for orders unless attack-moving, and a pilot chooses
-    if (d.acquire! > 0 && (mode === 'hunt' || mode === '' || (u.order.kind === 'move' && u.order.amove)) && !piloted) {
+    // Hunt mode (and every drone without modes) picks its own targets; Hold and Ambush wait for orders unless attack-moving, and a pilot chooses.
+    // It looks on its own tick of every SEEK.every (GZ-67)
+    if (
+      d.acquire! > 0 &&
+      (mode === 'hunt' || mode === '' || (u.order.kind === 'move' && u.order.amove)) &&
+      !piloted &&
+      (g.ticks + u.id) % SEEK.every === 0
+    ) {
       const reach = (d.acquire! + (g.upgrades[u.team].relay ? 120 : 0)) * g.huntMul(u);
       const t = (d.prefer && acquirePreferred(g, u, reach)) || acquireFor(g, u, reach, 0);
       if (t && g.inLink(u, t)) {

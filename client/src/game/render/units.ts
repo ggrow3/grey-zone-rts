@@ -1,5 +1,5 @@
 // Drawing one unit: shadow, body, details, veterancy chevrons, digging animation, posture tag.
-import { PAINT } from './pictures';
+import { PAINT, Pictures } from './pictures';
 import { TEAMS, DIG_TIME, drawR, modesOf } from '../data';
 import { rankOf } from '../sim';
 import { clamp } from '../dmath';
@@ -8,7 +8,7 @@ import { altOf, parallaxOf } from './view';
 import type { View } from './view';
 import { shapePath, shapeDetail } from './shapes';
 import { GFX } from './quality';
-import { hasArt, drawVehicle } from './vehicles';
+import { hasArt, drawVehicle, artScale } from './vehicles';
 import { drawSquad } from './soldiers';
 import { SUN } from './sun';
 // the drones and Gerans register their airframes
@@ -28,6 +28,32 @@ export function softShadow(): HTMLCanvasElement {
   c.fillStyle = gr;
   c.fillRect(0, 0, 64, 64);
   return (shadowSprite = cv);
+}
+
+/**
+ * an aircraft's shadow: the soft blot and its own outline under it, painted once for each shape, size and height and
+ * drawn as one picture. Filled live, a drone's outline (a body and a disc for every rotor) was the dearest thing in
+ * a sky full of drones on a laptop's graphics (GZ-67)
+ */
+const airShadows = new Pictures(4e6);
+function airShadow(shape: string, r: number, alt: number, scale: number) {
+  const half = r * 1.5;
+  const got = airShadows.get(shape + '|' + alt + '|' + r.toFixed(2), scale, () => {
+    const px = Math.ceil(half * 2 * scale) + 2,
+      cv = document.createElement('canvas');
+    cv.width = cv.height = px;
+    const c = cv.getContext('2d')!;
+    c.translate(px / 2, px / 2);
+    c.scale(scale, scale);
+    c.globalAlpha = alt === 2 ? 0.35 : 0.5;
+    c.drawImage(softShadow(), -r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
+    c.globalAlpha = alt === 2 ? 0.12 : 0.2;
+    c.fillStyle = '#000';
+    shapePath(c, shape, r * (alt === 2 ? 0.85 : 1));
+    c.fill();
+    return cv;
+  })!;
+  return { cv: got.cv!, half, scale: got.step };
 }
 
 export const SHADOW_OFF = [
@@ -141,14 +167,12 @@ export function drawUnit(c: CanvasRenderingContext2D, u: Unit, now = 0, v?: View
     c.translate(u.x + SUN.dx * lift * 0.6, u.y + SUN.dy * lift * 0.6);
   }
   if (alt) {
-    // a blurred blot under the drone's own outline: the higher it flies, the softer and fainter
-    c.globalAlpha = (alt === 2 ? 0.35 : 0.5) * sk;
-    c.drawImage(softShadow(), -r * 1.3, -r * 1.3, r * 2.6, r * 2.6);
+    // a blurred blot under the drone's own outline: the higher it flies, the softer and fainter (the blot is round,
+    // so it turns with the outline in one picture)
+    const sh = airShadow(d.shape, r, alt, artScale(v ? v.cam.z : 1, v ? PAINT.ratio : 1, r * 1.5));
     c.rotate(u.angle);
-    c.globalAlpha = (alt === 2 ? 0.12 : 0.2) * sk;
-    c.fillStyle = '#000';
-    shapePath(c, d.shape, r * (alt === 2 ? 0.85 : 1));
-    c.fill();
+    c.globalAlpha = sk;
+    c.drawImage(sh.cv, -sh.half - 1 / sh.scale, -sh.half - 1 / sh.scale, sh.half * 2 + 2 / sh.scale, sh.half * 2 + 2 / sh.scale);
   } else {
     // stretched along the sun's line: long at dawn and dusk, short at noon
     c.rotate(Math.atan2(SUN.dy, SUN.dx));

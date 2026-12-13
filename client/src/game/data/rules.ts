@@ -398,6 +398,12 @@ export const GRENADE = {
 export const AIR_VS_AIR_EVADE = 0.25;
 /** seconds a squad stands still to dig a trench */
 export const DIG_TIME = 5;
+/**
+ * a hunting drone with nothing to strike looks for a target every `every` ticks, not every tick: 15 times a second,
+ * each drone on its own tick by its id. Looking means weighing every unit on the map, and with hundreds of drones in
+ * the sky it was half the simulation's time (GZ-67); a target is found at most 50 ms later than before
+ */
+export const SEEK = { every: 4 };
 /** the kill zone: troops and trucks in the open under the eye of an armed enemy drone bleed this many hp a second */
 export const KILLZONE = {
   troop: 1.5,
