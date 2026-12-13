@@ -125,7 +125,6 @@ export class GpuFrame {
    * reaches over several of its texels, scattered over a 130 MB picture, and the card spends the frame waiting on its
    * memory. The small copy holds the same ground in a twelfth of the room.
    */
-  private farCv: HTMLCanvasElement | null = null;
   private farTex: WebGLTexture | null = null;
   private maskTex: WebGLTexture;
   private worldTex: WebGLTexture;
@@ -298,7 +297,7 @@ export class GpuFrame {
     if (this.groundTex) gl.deleteTexture(this.groundTex);
     // no mipmaps: rebuilding them for a 5000-pixel map on every crater stalls the frame; the shader smooths far views
     this.groundTex = texture(gl, cv, 1, 1, false);
-    const fc = (this.farCv ||= document.createElement('canvas'));
+    const fc = document.createElement('canvas');
     fc.width = Math.ceil(cv.width / FAR_GROUND);
     fc.height = Math.ceil(cv.height / FAR_GROUND);
     const fx = fc.getContext('2d')!;
@@ -329,11 +328,13 @@ export class GpuFrame {
       c = cv.getContext('2d')!;
     c.setTransform(k, 0, 0, k, 0, 0);
     paint(c, x, y, r);
-    const pad = r * SCORCH_REACH + 4,
-      x0 = Math.max(0, Math.floor((x - pad) * k)),
-      y0 = Math.max(0, Math.floor((y - pad) * k)),
-      x1 = Math.min(cv.width, Math.ceil((x + pad) * k)),
-      y1 = Math.min(cv.height, Math.ceil((y + pad) * k));
+    // the patch it touched, on whole texels of the far copy too
+    const F = FAR_GROUND,
+      pad = r * SCORCH_REACH + 4,
+      x0 = Math.max(0, Math.floor(((x - pad) * k) / F) * F),
+      y0 = Math.max(0, Math.floor(((y - pad) * k) / F) * F),
+      x1 = Math.min(cv.width, Math.ceil(((x + pad) * k) / F) * F),
+      y1 = Math.min(cv.height, Math.ceil(((y + pad) * k) / F) * F);
     if (x1 <= x0 || y1 <= y0) return;
     const patch = document.createElement('canvas');
     patch.width = x1 - x0;
@@ -343,23 +344,17 @@ export class GpuFrame {
     gl.bindTexture(gl.TEXTURE_2D, this.groundTex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, gl.RGBA, gl.UNSIGNED_BYTE, patch);
-    // and the far copy: the same patch, shrunk, on whole texels of it
-    const fc = this.farCv;
-    if (!fc || !this.farTex) return;
-    const F = FAR_GROUND,
-      fx0 = Math.floor(x0 / F),
-      fy0 = Math.floor(y0 / F),
-      fx1 = Math.min(fc.width, Math.ceil(x1 / F)),
-      fy1 = Math.min(fc.height, Math.ceil(y1 / F));
-    const fx = fc.getContext('2d')!;
-    fx.imageSmoothingQuality = 'high';
-    fx.drawImage(cv, fx0 * F, fy0 * F, (fx1 - fx0) * F, (fy1 - fy0) * F, fx0, fy0, fx1 - fx0, fy1 - fy0);
+    if (!this.farTex) return;
+    // and the far copy: that patch shrunk, never the map itself. Shrinking finely from the whole 130 MB map made the
+    // browser build its smaller copies all over again, 80 to 120 ms on built-in graphics for every crater (GZ-66)
     const fp = document.createElement('canvas');
-    fp.width = fx1 - fx0;
-    fp.height = fy1 - fy0;
-    fp.getContext('2d')!.drawImage(fc, fx0, fy0, fp.width, fp.height, 0, 0, fp.width, fp.height);
+    fp.width = Math.ceil(patch.width / F);
+    fp.height = Math.ceil(patch.height / F);
+    const fx = fp.getContext('2d')!;
+    fx.imageSmoothingQuality = 'high';
+    fx.drawImage(patch, 0, 0, patch.width, patch.height, 0, 0, patch.width / F, patch.height / F);
     gl.bindTexture(gl.TEXTURE_2D, this.farTex);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, fx0, fy0, gl.RGBA, gl.UNSIGNED_BYTE, fp);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0 / F, y0 / F, gl.RGBA, gl.UNSIGNED_BYTE, fp);
   }
 
   // ------------------------------------------------------------------ sizes
