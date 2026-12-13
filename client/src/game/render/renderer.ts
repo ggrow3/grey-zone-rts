@@ -5,7 +5,7 @@
 import { drawLowGround, drawHills, HillShadows } from './relief';
 
 import { fineGrain, noiseBlots } from './ground';
-import { GFX, GPU, GLARE, WEATHER_SHOW } from './quality';
+import { GFX, GPU, GLARE, WEATHER_SHOW, FAR_ZOOM } from './quality';
 import { SUN, sunAt } from './sun';
 import { lightningAt } from './lightning';
 import { CINEMA } from '../cinema/director';
@@ -478,8 +478,9 @@ export class Renderer {
         S[nS * 4 + 3] = Math.pow(1 - k, 1.5) * Math.min(1, e.r / 40) * Math.min(1.5, z);
         nS++;
       }
-    // hot air over blasts, fires, burning wrecks and the engines of vehicles on the move (render/heat.ts)
-    if (high)
+    // hot air over blasts, fires, burning wrecks and the engines of vehicles on the move (render/heat.ts); zoomed far
+    // out its shimmer is under a pixel, and every pixel of the screen would still loop over it (GZ-63)
+    if (high && z >= FAR_ZOOM)
       for (const h of heatSources(g, PL, (x, y, r) => this.seen(x, y, r))) {
         Hz[nH * 4] = (h.x - cam.x) * z;
         Hz[nH * 4 + 1] = (h.y - cam.y) * z;
@@ -530,6 +531,7 @@ export class Renderer {
       nShock: nS,
       hazes: Hz,
       nHaze: nH,
+      far: z < FAR_ZOOM,
       shake: shake,
       mode,
       noise,

@@ -1,6 +1,6 @@
 // The GLSL for the graphics card path (WebGL2, GLSL ES 3.00). Screen positions are in CSS pixels with y down, as on
 // the 2D canvas; world positions are in map units. Canvases uploaded as textures keep their top row at v = 0.
-import { glareGlsl } from '../quality';
+import { glareGlsl, FAR_GROUND_ZOOM } from '../quality';
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -60,10 +60,12 @@ export const GROUND_FS =
   HEAD +
   NOISE +
   `
+const float FAR_GROUND_ZOOM = ${FAR_GROUND_ZOOM.toFixed(3)};
 in vec2 v_uv;
 out vec4 o;
 uniform sampler2D u_ground;   // the painted map, W x H world units
 uniform sampler2D u_mask;     // r hill height, g canopy, b water, a road
+uniform sampler2D u_groundFar; // the same map at a third of the size, for far views (GZ-63)
 uniform vec3 u_cam;           // x, y, zoom
 uniform vec2 u_view;          // CSS pixels
 uniform vec3 u_world;         // W, H, H_LAND
@@ -93,9 +95,15 @@ void main() {
   // the crowns of the woods stir in the wind
   vec2 sway = u_high > 0.5 ? m.g * u_wind * 0.08 * vec2(sin(u_time * 1.3 + wp.y * 0.05), cos(u_time * 1.1 + wp.x * 0.05)) : vec2(0.0);
   vec2 guv = (wp + sway) / u_world.xy;
-  vec3 c = texture(u_ground, guv).rgb;
-  // far out, four taps a screen pixel apart stand in for the mipmaps the map does not have
-  if (u_cam.z < 0.85) {
+  vec3 c;
+  // far out, the small copy of the map: two taps half a screen pixel apart smooth it, and the card reads a twelfth
+  // of the memory the full map would cost it (GZ-63)
+  if (u_cam.z < FAR_GROUND_ZOOM) {
+    vec2 px = 0.25 / (u_cam.z * u_world.xy);
+    c = (texture(u_groundFar, guv + px).rgb + texture(u_groundFar, guv - px).rgb) * 0.5;
+  } else c = texture(u_ground, guv).rgb;
+  // nearer, four taps a screen pixel apart stand in for the mipmaps the map does not have
+  if (u_cam.z >= FAR_GROUND_ZOOM && u_cam.z < 0.85) {
     vec2 px = 0.35 / (u_cam.z * u_world.xy);
     c = (c + texture(u_ground, guv + px).rgb + texture(u_ground, guv - px).rgb + texture(u_ground, guv + vec2(px.x, -px.y)).rgb) * 0.25;
   }
@@ -533,6 +541,41 @@ void main() {
 `;
 
 // ------------------------------------------------------------------ the last pass: light, fog, weather, the lens
+/**
+ * the slow fields of the air, at a quarter of the screen's size (GZ-63): each changes over tens to hundreds of map
+ * units, so a quarter-size picture, smoothed up, looks the same as working them out for every pixel, at a sixteenth of
+ * the cost. r the cloud shadows (fog banks in fog), g the fog of war's drifting edge, b the fog's colour, a the gusts
+ * over the fields. The final pass reads them back.
+ */
+export const AIR_FS =
+  HEAD +
+  NOISE +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform vec3 u_cam;
+uniform vec2 u_view;
+uniform float u_time;
+uniform vec2 u_wind;
+uniform vec2 u_windDrift;
+uniform int u_weather;
+void main() {
+  vec2 wp = u_cam.xy + vec2(v_uv.x, 1.0 - v_uv.y) * u_view / u_cam.z;
+  float sky;
+  if (u_weather == 3) sky = fbm(wp * 0.004 + u_windDrift * 0.6);
+  else {
+    vec2 cp = wp * 0.0013 + u_windDrift * 2.4;
+    sky = fbm(cp) * 0.7 + fbm(cp * 2.7 + 5.0) * 0.3;
+  }
+  float edge = fbm(wp * 0.012 + vec2(u_time * 0.02, u_time * 0.012));
+  float tint = fbm(wp * 0.004 + u_time * 0.01);
+  vec2 wd = normalize(u_wind + vec2(0.001));
+  float along = dot(wp, wd) * 0.012 - u_time * 1.1;
+  float gust = fbm(vec2(along, dot(wp, vec2(-wd.y, wd.x)) * 0.004) + vec2(0.0, u_time * 0.05));
+  o = vec4(sky, edge, tint, gust);
+}
+`;
+
 export const FINAL_FS =
   HEAD +
   glareGlsl() +
@@ -546,6 +589,7 @@ uniform sampler2D u_fog;
 uniform sampler2D u_bloom;
 uniform sampler2D u_hills;   // ground hills hide from every eye, in world cells
 uniform sampler2D u_heat;
+uniform sampler2D u_air;     // the slow fields of the air, a quarter size (AIR_FS)
 uniform vec3 u_cam;
 uniform vec2 u_view;
 uniform vec3 u_world;        // W, H, H_LAND
@@ -562,6 +606,7 @@ uniform vec4 u_shock[16];    // screen x, y, radius (px), strength
 uniform int u_nShock;
 uniform vec4 u_haze[24];     // screen x, y, radius (px), strength
 uniform int u_nHaze;
+uniform float u_far;         // zoomed far out: leave out detail under a pixel (GZ-63)
 uniform float u_shake;
 uniform int u_mode;          // 0 plain, 1 thermal, 2 night vision
 uniform float u_static;      // analogue video noise, 0 to 1
@@ -680,6 +725,7 @@ void main() {
     col = mix(col, texture(u_dof, uv).rgb, smoothstep(0.07, 0.36, band) * u_focus);
   }
   vec2 wp = u_cam.xy + vec2(uv.x, 1.0 - uv.y) * u_view / u_cam.z;
+  vec4 air = texture(u_air, uv);
 
   if (u_high > 0.5 && wp.y < u_world.z) {
     vec4 here = texture(u_norm, uv);
@@ -689,7 +735,7 @@ void main() {
     // the ground darkens where something taller stands beside it: round buildings, under vehicles, along the woods
     float h0 = u_hasNorm > 0.5 ? standAt(uv) : 0.0, occ = 0.0;
     float c0 = texture(u_mask, wp / u_world.xy).g;
-    int taps = u_ultra > 0.5 ? 12 : 8;
+    int taps = u_ultra > 0.5 ? 12 : u_far > 0.5 ? 4 : 8;
     float rad = clamp(9.0 * u_cam.z, 5.0, 28.0);
     for (int i = 0; i < 12; i++) {
       if (i >= taps) break;
@@ -705,10 +751,9 @@ void main() {
     float field = (fm.r + fm.g * 0.45) * stand;
     if (field > 0.01) {
       vec2 wd = normalize(u_wind + vec2(0.001));
-      float along = dot(wp, wd) * 0.012 - u_time * 1.1;
-      float gust = fbm(vec2(along, dot(wp, vec2(-wd.y, wd.x)) * 0.004) + vec2(0.0, u_time * 0.05));
+      float gust = air.a;
       float bright = smoothstep(0.5, 0.75, gust), dark = smoothstep(0.42, 0.3, gust);
-      float flick = vnoise(wp * 0.35 + wd * u_time * 3.0) - 0.5;
+      float flick = u_far > 0.5 ? 0.0 : vnoise(wp * 0.35 + wd * u_time * 3.0) - 0.5;
       col *= 1.0 + field * (0.16 * bright - 0.07 * dark + 0.05 * flick) * (1.0 - 0.6 * u_night);
     }
   }
@@ -781,12 +826,12 @@ void main() {
   if (u_fogOn > 0.5 && wp.y < u_world.z) {
     float v = texture(u_fog, uv).r;
     if (u_high > 0.5) {
-      float n = fbm(wp * 0.012 + vec2(u_time * 0.02, u_time * 0.012));
+      float n = air.g;
       v = clamp(v + (n - 0.5) * 0.6 * v * (1.0 - v) * 4.0, 0.0, 1.0);
     }
     vec4 hs = texture(u_hills, wp / u_hillsSize);
     float fogA = max(0.6 * (1.0 - v), hs.a);
-    vec3 fogC = vec3(0.063, 0.086, 0.118) + (u_high > 0.5 ? vec3(0.03) * fbm(wp * 0.004 + u_time * 0.01) : vec3(0.0));
+    vec3 fogC = vec3(0.063, 0.086, 0.118) + (u_high > 0.5 ? vec3(0.03) * air.b : vec3(0.0));
     fogC += vec3(0.1, 0.11, 0.14) * u_flash;
     col = mix(col, fogC, fogA);
   }
@@ -806,13 +851,12 @@ void main() {
     if (u_high > 0.5) s += snowLayer(sp + 13.0, 38.0, 46.0, 1.6, 14.0) + snowLayer(sp + 41.0, 60.0, 74.0, 2.5, 22.0);
     col = mix(col, vec3(1.0), clamp(s, 0.0, 1.0) * 0.85);
   } else if (u_weather == 3) {
-    float banks = u_high > 0.5 ? fbm(wp * 0.004 + u_windDrift * 0.6) : 0.5;
+    float banks = u_high > 0.5 ? air.r : 0.5;
     col = mix(col, vec3(0.84, 0.855, 0.8), 0.3 + 0.3 * smoothstep(0.35, 0.8, banks));
   } else if (u_high > 0.5 && u_night < 0.5) {
     // a fair day: the shadows of clouds drift over the ground with the wind, soft-edged and cool, more of them on a
     // cloudier day; the sunlit ground between them warms a touch
-    vec2 cp = wp * 0.0013 + u_windDrift * 2.4;
-    float cl = fbm(cp) * 0.7 + fbm(cp * 2.7 + 5.0) * 0.3;
+    float cl = air.r;
     float edge = mix(0.6, 0.44, u_cloudCover);
     float sh = smoothstep(edge, edge + 0.07, cl) * clamp(1.0 - 2.0 * u_night, 0.0, 1.0);
     col = mix(col * mix(vec3(1.0), vec3(1.06, 1.03, 0.97), 1.0 - sh), col * vec3(0.55, 0.6, 0.72), sh * 0.9);

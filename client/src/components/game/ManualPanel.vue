@@ -490,7 +490,9 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           The game keeps itself smooth: where the graphics card cannot draw the whole battlefield 60 times a second (a
           laptop's built-in graphics on a sharp screen, a busy wide view), it draws the battlefield with fewer pixels
           until it can, and sharpens it again when there is room. The top bar, the panels, the selection and the orders
-          stay sharp whatever it does. F9 shows the share of the screen's pixels it draws now.
+          stay sharp whatever it does. F9 shows the share of the screen's pixels it draws now. Zoomed far out, it
+          leaves out what is smaller than a pixel there (the shimmer of hot air, the flicker on the wheat) and reads the
+          ground from a smaller copy of the map, so the wide view runs as smoothly as the close one.
         </p>
         <p>
           <b>Life on quiet ground</b> (High and Ultra). Where nobody has fought for a while, deer graze at the edges of
