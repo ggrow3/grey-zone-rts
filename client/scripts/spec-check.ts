@@ -51,7 +51,7 @@ import { houseScale, HOUSE_ZOOM, recordHouses, houses } from '../src/game/render
 import type { House } from '../src/game/render/houses';
 import { GFX, GLARE, glareGlsl, FAR_ZOOM, FAR_GROUND, FAR_GROUND_ZOOM } from '../src/game/render/quality';
 import { AIR_FS } from '../src/game/render/gpu/shaders';
-import { Pictures, PAINT, paintFrame } from '../src/game/render/pictures';
+import { Pictures, PAINT, paintFrame, paintRoom, AHEAD } from '../src/game/render/pictures';
 import { Resolution, RES_TUNE } from '../src/game/render/resolution';
 import { bodyScale, bodyHalf } from '../src/game/render/structures';
 import { WEATHER_CHOICES } from '../src/game/data/rules';
@@ -6269,6 +6269,57 @@ check('GZ-64-R3', 'each kind of picture is held to a number of pixels, the least
   expect(pics.nearest('a', 1) === 1 && pics.nearest('c', 1) === 1, 'a picture drawn since was dropped');
   paintFrame(1);
   return '3 of 4 kept; the oldest went';
+});
+
+// ================================================================== GZ-65: the first zoom into a new town smooth
+console.log('GZ-65 the first zoom into a new town as smooth as the second');
+
+check('GZ-65-R1', 'a frame paints at most 400,000 pixels and 12 pictures; past either, a picture waits', () => {
+  const pics = new Pictures(1e9),
+    made = () => PAINT.made,
+    pixels = () => PAINT.painted;
+  expect(PAINT.maxPixels === 400e3 && PAINT.maxNew === 12, 'the budgets are ' + PAINT.maxPixels + ' pixels, ' + PAINT.maxNew + ' pictures');
+  paintFrame(1);
+  for (let i = 0; i < 4; i++) pics.get('block' + i, 2, () => fakeCv(320));
+  expect(!paintRoom() && PAINT.painted >= PAINT.maxPixels, 'room left after ' + PAINT.painted + ' pixels');
+  let painted = 0;
+  const stood = pics.get('block0', 3, () => (painted++, fakeCv(480)));
+  expect(stood?.step === 2 && painted === 0, 'past the pixels a missing step was painted, not stood in for');
+  paintFrame(1);
+  for (let i = 0; i < 12; i++) pics.get('sprite' + i, 2, () => fakeCv(10));
+  expect(!paintRoom() && made() === 12, 'room left after ' + made() + ' pictures');
+  paintFrame(1);
+  for (let i = 0; i < 40; i++) pics.get('blank' + i, 2, () => null);
+  expect(paintRoom() && made() === 0 && pixels() === 0, 'blank pictures counted against the budget');
+  paintFrame(1);
+  return '400k pixels or 12 pictures a frame; blank ones free';
+});
+
+check('GZ-65-R2', 'a block of houses at the finest step fits within one frame\'s pixels', () => {
+  const src = renderSrc('houses.ts');
+  const tile = Number(/const TILE = (\d+)/.exec(src)?.[1]),
+    max = Number(/MAX_SCALE = (\d+)/.exec(src)?.[1]);
+  expect(tile > 0 && max > 0, 'the tile size or finest step was not found');
+  expect(houseScale(50, 3) === max, 'the finest step is ' + houseScale(50, 3) + ', not ' + max);
+  const px = Math.ceil(tile * max) ** 2;
+  expect(px <= PAINT.maxPixels, 'a block at the finest step is ' + px + ' pixels, over ' + PAINT.maxPixels);
+  expect(
+    /function tile\([^)]*\)[^{]*\{\s*\/\/[^\n]*\n\s*if \(!gridOf\.get\(map\)\?\.get\(key\(tx, ty\)\)\?\.length\) return null;/.test(src),
+    'a block with no houses still goes to the cache'
+  );
+  return 'tiles of ' + tile + ' units: ' + Math.ceil(tile * max) + '² pixels at the finest';
+});
+
+check('GZ-65-R3', 'while the view rests, the spare budget paints ahead what a zoom in would show', () => {
+  const r = renderSrc('renderer.ts');
+  expect(/this\.drawOver\(ctx, g, v, now, cam\);\s*end\('over'\);\s*mark\('ahead'\);\s*this\.paintAhead\(g, v, now, rp\);/.test(r), 'painting ahead does not follow the frame');
+  expect(/\+\+this\.rest < AHEAD\.rest/.test(r) && /PAINT\.made > 0/.test(r) && /!paintRoom\(\)\) return;/.test(r), 'painting ahead does not wait for rest, or runs on a frame that painted');
+  expect(/v\.mouse\.inside \? v\.mouse\.x/.test(r) && /x0 = v\.cam\.x \+ mx \/ z - mx \/ zn/.test(r), 'the view ahead is not the one a zoom about the pointer shows');
+  expect(/drawStruct\(c, s, now\)/.test(r) && /drawUnit\(c, u, now, seen\)/.test(r) && /drawHouses\(c, g\.map, \[x0, y0, x1, y1\], zn, rp\)/.test(r), 'buildings, units or houses are not painted ahead');
+  expect(AHEAD.on && AHEAD.rest === 20, 'off, or rests ' + AHEAD.rest + ' frames');
+  expect(AHEAD.step > 1 && AHEAD.step <= Math.pow(2, 0.25) + 1e-9, 'steps of ' + AHEAD.step + ' skip a sprite step');
+  expect(Math.pow(AHEAD.step, AHEAD.steps) >= 4 - 1e-9, 'reaches only ' + Math.pow(AHEAD.step, AHEAD.steps).toFixed(2) + ' times in');
+  return AHEAD.steps + ' steps of ' + AHEAD.step.toFixed(3) + ', out to ' + Math.pow(AHEAD.step, AHEAD.steps).toFixed(1) + '×';
 });
 
 // ---------------------------------------------------------------- the result
