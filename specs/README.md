@@ -67,6 +67,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-61](GZ-61-glare-and-weather-choice.md) | No white-out, and the weather of your choice | 4 | 0 | 3 |
 | [GZ-62](GZ-62-snappy-on-built-in-graphics.md) | Snappy on a laptop's built-in graphics | 4 | 0 | 4 |
 | [GZ-63](GZ-63-smooth-zoomed-out.md) | Smooth when zoomed out | 3 | 0 | 3 |
+| [GZ-64](GZ-64-smooth-zoomed-in.md) | Smooth when zoomed in close | 3 | 0 | 3 |
 
 ## How a requirement is written
 

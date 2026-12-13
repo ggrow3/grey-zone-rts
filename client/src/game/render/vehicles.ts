@@ -2,6 +2,7 @@
 // with a turret that turns on its own, trucks and cars, motorbikes, and multirotors, planes and Gerans. Each side
 // shows by a coloured ring under the vehicle and a marking on top. Drawing only: the hull's heading is kept here,
 // never in the game.
+import { Pictures } from './pictures';
 import { TEAMS } from '../data';
 import type { Unit } from '../types';
 import { Rng } from '../rng';
@@ -562,8 +563,11 @@ function hullOf(u: Unit, now: number): { a: number; moving: boolean } {
 }
 
 // ---------------------------------------------------------------- the image cache
-/** hulls and turrets painted once per type, side, size, zoom step and detail into small canvases */
-const sprites = new Map<string, { cv: HTMLCanvasElement; half: number }>();
+/**
+ * hulls and turrets painted once per type, side, size, zoom step and detail into small canvases, at most 32 million
+ * pixels together; painting waits its turn within the frame's budget, another step standing in (GZ-64)
+ */
+const sprites = new Pictures(32e6);
 const TAU = Math.PI * 2;
 
 /** how far each aircraft is banked, from how fast its heading turned since it was last drawn (drawing only) */
@@ -613,10 +617,9 @@ export function artScale(zoom: number, dpr: number, half: number): number {
   return Math.max(0.5, Math.min(want, Math.floor((1024 / (half * 2 + 2)) * 2) / 2));
 }
 
+/** the sprite `key` at `scale` (or, while it waits to be painted, at the nearest step painted), and the step it has */
 function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => void) {
-  let s = sprites.get(key);
-  if (!s) {
-    if (sprites.size > 1200) sprites.clear();
+  const got = sprites.get(key, scale, () => {
     const px = Math.ceil(half * 2 * scale) + 2;
     const cv = document.createElement('canvas');
     cv.width = cv.height = px;
@@ -624,9 +627,9 @@ function sprite(key: string, half: number, scale: number, paint: (c: Ctx) => voi
     c.translate(px / 2, px / 2);
     c.scale(scale, scale);
     paint(c);
-    sprites.set(key, (s = { cv, half }));
-  }
-  return s;
+    return cv;
+  })!;
+  return { cv: got.cv!, half, scale: got.step };
 }
 
 /**
@@ -667,7 +670,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
   const scale = artScale(zoom, dpr, half),
     phase = !far && hull.moving && !air ? Math.floor(now / 60) % 3 : 0,
     colour = u.type === 'civcar' ? u.id % CAR_COLOURS.length : 0,
-    base = u.type + '|' + team + '|' + Math.round(r) + '|' + scale + '|' + (far ? 'f' : 'n') + '|' + colour;
+    base = u.type + '|' + team + '|' + Math.round(r) + '|' + (far ? 'f' : 'n') + '|' + colour;
   const a: ArtCtx = { u, r, team, turret: 0, moving: hull.moving, now, far, camo: '#000', phase, cages };
   // plain smoothing: the picture is painted half as fine again as it is shown, so the browser's costly filter for
   // shrinking (which stayed on the canvas for everything after it) bought nothing but frame time (GZ-62)
@@ -684,7 +687,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     const b = bankOf(u, now);
     if (b > 0.01) c.scale(1, 1 - b);
   }
-  c.drawImage(hs.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+  c.drawImage(hs.cv, -half - 1 / hs.scale, -half - 1 / hs.scale, half * 2 + 2 / hs.scale, half * 2 + 2 / hs.scale);
   // a little roundness: the hull lit from the north-west whichever way it faces, from one of eight cached lightings
   const rich = GFX.high && !far;
   if (rich) {
@@ -693,7 +696,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
       model.hull(s, { ...a, camo: camo(s, team) });
       shadeFromNorthWest(s, half, (q * TAU) / 8);
     });
-    c.drawImage(ls.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+    c.drawImage(ls.cv, -half - 1 / ls.scale, -half - 1 / ls.scale, half * 2 + 2 / ls.scale, half * 2 + 2 / ls.scale);
   }
   // damage on the hull: scorches below 75% health, more and a broken track below 50%, fire below 25%
   if (!air && !far) hullDamage(c, u, r, now);
@@ -726,10 +729,10 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
       c.globalAlpha = 0.35;
       c.drawImage(
         sh.cv,
-        wx * ca - wy * sa - half - 1 / scale,
-        wx * sa + wy * ca - half - 1 / scale,
-        half * 2 + 2 / scale,
-        half * 2 + 2 / scale
+        wx * ca - wy * sa - half - 1 / sh.scale,
+        wx * sa + wy * ca - half - 1 / sh.scale,
+        half * 2 + 2 / sh.scale,
+        half * 2 + 2 / sh.scale
       );
       c.globalAlpha = 1;
     }
@@ -740,7 +743,7 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
       const ts = sprite(base + '|t' + (cages ? 'c' : ''), half, scale, s =>
         model.turret!(s, { ...a, camo: camo(s, team) })
       );
-      c.drawImage(ts.cv, -half - 1 / scale, -half - 1 / scale, half * 2 + 2 / scale, half * 2 + 2 / scale);
+      c.drawImage(ts.cv, -half - 1 / ts.scale, -half - 1 / ts.scale, half * 2 + 2 / ts.scale, half * 2 + 2 / ts.scale);
     }
     if (model.live) model.live(c, a);
   }

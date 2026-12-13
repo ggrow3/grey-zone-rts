@@ -1,4 +1,5 @@
 // Drawing buildings, civilian sites, towns, and gas and wheat sites.
+import { Pictures } from './pictures';
 import { UA, RU, TEAMS, STRUCTS } from '../data';
 import type { Struct, Site, Effect, Wreck, Ghost, Bridge } from '../types';
 import { hpBar } from './shapes';
@@ -1031,11 +1032,10 @@ function structBody(c: CanvasRenderingContext2D, s: Struct, now = 0) {
 
 /** buildings whose art moves (spinning dish, blinking lights, rising steam) and is drawn live */
 const ANIMATED = new Set(['droneWorks', 'radar', 'powerPlant']);
-/** painted bodies, least recently drawn first, and the pixels they hold */
-const bodies = new Map<string, HTMLCanvasElement>();
-let bodyPixels = 0;
 /** the most pixels the pictures may hold together (about 100 MB); past it the least recently drawn go */
 export const BODY_PIXELS = 24e6;
+/** painted bodies, least recently drawn first; painting waits its turn within the frame's budget (GZ-64) */
+const bodies = new Pictures(BODY_PIXELS);
 /** the pictures in use; off draws every body live, to compare */
 export const BODIES = { on: true };
 
@@ -1064,28 +1064,24 @@ function cachedBody<T extends unknown[]>(
   const m = c.getTransform(),
     half = bodyHalf(s),
     scale = bodyScale(Math.hypot(m.a, m.b), half),
-    key = s.type + '|' + s.team + '|' + Math.round(s.r * 4) + '|' + scale.toFixed(3) + '|' + (GFX.high ? 1 : 0) + (s.civ ? 'c' : '');
-  let cv = bodies.get(key);
-  if (cv) {
-    // most recently drawn last
-    bodies.delete(key);
-    bodies.set(key, cv);
-  } else {
-    cv = document.createElement('canvas');
-    const n = Math.ceil(half * 2 * scale);
-    cv.width = cv.height = n;
-    const b = cv.getContext('2d')!;
-    b.translate(n / 2, n / 2);
-    b.scale(scale, scale);
-    paint(b, s, ...rest);
-    bodies.set(key, cv);
-    bodyPixels += n * n;
-    for (const [k, old] of bodies) {
-      if (bodyPixels <= BODY_PIXELS || old === cv) break;
-      bodyPixels -= old.width * old.height;
-      bodies.delete(k);
-    }
-  }
-  c.drawImage(cv, -half, -half, half * 2, half * 2);
+    name = s.type + '|' + s.team + '|' + Math.round(s.r * 4) + '|' + (GFX.high ? 1 : 0) + (s.civ ? 'c' : '');
+  // out of this frame's painting time with no other step painted: drawn live this once
+  const got = bodies.get(
+    name,
+    scale,
+    () => {
+      const cv = document.createElement('canvas');
+      const n = Math.ceil(half * 2 * scale);
+      cv.width = cv.height = n;
+      const b = cv.getContext('2d')!;
+      b.translate(n / 2, n / 2);
+      b.scale(scale, scale);
+      paint(b, s, ...rest);
+      return cv;
+    },
+    'skip'
+  );
+  if (!got || !got.cv) return false;
+  c.drawImage(got.cv, -half, -half, half * 2, half * 2);
   return true;
 }
