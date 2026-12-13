@@ -103,6 +103,10 @@ export class GpuFrame {
   skip = new Set<string>();
   /** the graphics card's name, when the browser tells it */
   name = 'WebGL2';
+  /** how long the card took over a recent frame, in ms, smoothed; NaN where the browser cannot time the card */
+  gpuMs = NaN;
+  private timer: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = null;
+  private queries: WebGLQuery[] = [];
   private gl: GL;
   private pr: Record<string, Program> = {};
   private vao: WebGLVertexArrayObject;
@@ -177,6 +181,7 @@ export class GpuFrame {
       e.preventDefault();
       this.lost = true;
     });
+    this.timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     if (dbg) this.name = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || 'WebGL2');
     this.world = document.createElement('canvas');
@@ -378,6 +383,29 @@ export class GpuFrame {
       this.lost = true;
       return;
     }
+    const tq = this.timer;
+    if (!tq) return this.passes(f);
+    // the card's time for the frame: its answer comes a frame or two later, so a few queries are in flight
+    const disjoint = gl.getParameter(tq.GPU_DISJOINT_EXT);
+    while (this.queries.length) {
+      const q = this.queries[0];
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) break;
+      const ms = gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6;
+      if (!disjoint) this.gpuMs = Number.isFinite(this.gpuMs) ? this.gpuMs * 0.8 + ms * 0.2 : ms;
+      gl.deleteQuery(q);
+      this.queries.shift();
+    }
+    const q = this.queries.length < 4 ? gl.createQuery() : null;
+    if (q) gl.beginQuery(tq.TIME_ELAPSED_EXT, q);
+    this.passes(f);
+    if (q) {
+      gl.endQuery(tq.TIME_ELAPSED_EXT);
+      this.queries.push(q);
+    }
+  }
+
+  private passes(f: GpuInput) {
+    const gl = this.gl;
     const tc = this.tc;
     if (tc.basemapMode + ':' + tc.basemapTiles !== this.basemapKey) this.buildGround();
     const [w, h] = this.size,

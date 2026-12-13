@@ -50,6 +50,8 @@ import { botPlow, makeBot, woodAhead, BOT_PLOW } from '../src/game/bot';
 import { houseScale, HOUSE_ZOOM, recordHouses, houses } from '../src/game/render/houses';
 import type { House } from '../src/game/render/houses';
 import { GFX, GLARE, glareGlsl } from '../src/game/render/quality';
+import { Resolution, RES_TUNE } from '../src/game/render/resolution';
+import { bodyScale, bodyHalf } from '../src/game/render/structures';
 import { WEATHER_CHOICES } from '../src/game/data/rules';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
@@ -6084,6 +6086,80 @@ check('GZ-61-R3', 'nine smoke puffs over the same spot never cover it fully, and
     expect(PART_FS.includes(name) || FINAL_FS.includes(name), name + ' is not used by the shaders');
   expect(FINAL_FS.includes(glsl) && PART_FS.includes(glsl), 'the shaders do not carry the glare numbers');
   return 'nine puffs cover ' + (cover * 100).toFixed(0) + '%, lit smoke at most ' + GLARE.smokeMax + ', any glow lifts the scene at most ' + GLARE.air;
+});
+
+// ================================================================== GZ-62: snappy on a laptop's built-in graphics
+console.log('GZ-62 snappy on a laptop\'s built-in graphics');
+
+/** run the governor for `secs` at 60 frames a second against a card whose cost grows with the pixels */
+function govern(res: Resolution, secs: number, costAt1: number, dpr: number, timed = true, unseenAt1 = 0): number {
+  let changes = 0;
+  for (let t = 0; t < secs; t += 1 / 60) {
+    const gpu = costAt1 * res.rp * res.rp,
+      // the 2D drawing the card's timer does not see
+      work = gpu + unseenAt1 * res.rp * res.rp;
+    // a frame waits for the screen: 16.7 ms when the card keeps up, else the work rounded up to the next one
+    const frame = Math.ceil(Math.max(work, 1) / 16.67) * 16.67;
+    if (res.update(frame / 1000, frame, timed ? gpu : NaN, dpr)) changes++;
+  }
+  return changes;
+}
+
+check('GZ-62-R1', 'a card that cannot keep up gets fewer pixels until it does, and one with room gets them back', () => {
+  const slow = new Resolution();
+  govern(slow, 20, 31, 1.5);
+  expect(slow.rp <= 0.7 && 31 * slow.rp * slow.rp < RES_TUNE.downMs, 'a slow card stays at ' + slow.rp);
+  const fast = new Resolution();
+  govern(fast, 30, 4, 1.5);
+  expect(fast.rp === 1.5, 'a fast card stops at ' + fast.rp + ', not the screen\'s 1.5');
+  const one = new Resolution();
+  govern(one, 30, 2, 1);
+  expect(one.rp === 1, 'never finer than a screen of pixel ratio 1: ' + one.rp);
+  // without the card's timer it reads the time between frames, and still settles
+  const blind = new Resolution();
+  govern(blind, 30, 25, 2, false);
+  expect(25 * blind.rp * blind.rp < 17 && blind.rp >= 0.6, 'without a timer it settles at ' + blind.rp);
+  // a hidden tab: a second between frames says nothing
+  const hid = new Resolution();
+  for (let i = 0; i < 30; i++) hid.update(1, 1000, NaN, 1.5);
+  expect(hid.rp === RES_TUNE.start, 'a hidden tab moved it to ' + hid.rp);
+  return 'slow card ' + slow.rp + ', fast card ' + fast.rp + ', no timer ' + blind.rp;
+});
+
+check('GZ-62-R2', 'the resolution does not bounce: a step up that fails is not tried again for a minute', () => {
+  // the timer sees 6 ms at 1 and promises room for 1.15, but 9 ms of 2D drawing it cannot see make 1.15 miss frames
+  const r = new Resolution();
+  const changes = govern(r, 125, 6, 1.5, true, 9);
+  expect(changes <= 5, changes + ' changes in two minutes');
+  expect(r.rp === 1, 'settled at ' + r.rp);
+  const steady = new Resolution();
+  const calm = govern(steady, 120, 8, 1.5);
+  expect(calm <= 1, 'a card with room changed ' + calm + ' times');
+  return changes + ' changes in two minutes at the edge, holding at ' + r.rp;
+});
+
+check('GZ-62-R3', 'a building is painted a little finer than shown, in few steps, and never over 1024 pixels', () => {
+  const steps = new Set<number>();
+  for (let px = 0.2; px <= 6; px += 0.01) {
+    const half = 40,
+      k = bodyScale(px, half);
+    expect(k >= Math.min(px * 1.25, 1024 / (half * 2)) - 1e-9, 'at ' + px.toFixed(2) + ' painted at ' + k);
+    expect(k * half * 2 <= 1024 + 1e-6, 'over 1024 pixels at ' + px.toFixed(2));
+    steps.add(k);
+  }
+  expect(steps.size <= 12, steps.size + ' steps from zoomed out to close up');
+  const trench = { r: 10, def: {} } as unknown as Struct;
+  expect(bodyHalf(trench) >= 24, 'a trench\'s zigzag reaches 20 but its picture only ' + bodyHalf(trench));
+  return steps.size + ' steps across the zooms';
+});
+
+check('GZ-62-R4', 'the battlefield art is drawn with plain smoothing: no costly filter left on the canvas', () => {
+  const dir = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'game', 'render');
+  const hits: string[] = [];
+  for (const f of readdirSync(dir))
+    if (f.endsWith('.ts') && /imageSmoothingQuality\s*=\s*'(high|medium)'/.test(readFileSync(join(dir, f), 'utf8'))) hits.push(f);
+  expect(!hits.length, 'costly smoothing in ' + hits.join(', '));
+  return 'none';
 });
 
 // ---------------------------------------------------------------- the result

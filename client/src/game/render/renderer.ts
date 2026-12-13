@@ -61,6 +61,7 @@ import { drawStruct, drawDepot, drawResource, drawWreck, drawGhost, drawBridgeDo
 import { drawEffects, drawProjectiles } from './effects';
 import { drawIncoming, drawPilotHud, drawHover } from './hud';
 import { drawRoute, drawStanding, OWN_ROUTE, drawMates, drawPois, drawPoisMinimap } from './sharing';
+import { Resolution } from './resolution';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -95,6 +96,9 @@ export class Renderer {
   private blots: { fog: CanvasPattern; cloud: CanvasPattern } | null = null;
   /** the graphics card path (render/gpu/frame.ts), when the browser has WebGL2 and the player has not turned it off */
   gpu: GpuFrame | null = null;
+  /** how sharply the graphics card path draws, kept to what the card manages (render/resolution.ts) */
+  readonly res = new Resolution();
+  private resAt = 0;
   /** the drone camera picture while piloting: auto picks thermal or night vision by the hour and the optics */
   camMode: CamMode = 'auto';
   /** what the camera shows this frame, for the pilot's HUD */
@@ -233,6 +237,7 @@ export class Renderer {
       return;
     }
 
+    ctx.imageSmoothingQuality = 'low';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#1e2419';
     ctx.fillRect(0, 0, vw, vh);
@@ -306,11 +311,19 @@ export class Renderer {
    */
   private renderGpu(ctx: Ctx, gpu: GpuFrame, g: Game, v: View, now: number, cam: Cam, shake: number) {
     const { dpr } = v;
-    gpu.resize(ctx.canvas.width, ctx.canvas.height);
+    // the battlefield at the resolution the card keeps up with (GZ-62); the HUD on top stays at the screen's own
+    const t = performance.now(),
+      gap = this.resAt ? t - this.resAt : 0;
+    this.resAt = t;
+    if (gap > 0) this.res.update(gap / 1000, gap, gpu.gpuMs, dpr);
+    const rp = Math.min(this.res.rp, dpr);
+    gpu.resize(Math.max(1, Math.round(v.vw * rp)), Math.max(1, Math.round(v.vh * rp)));
+    count('resolution %', Math.round((rp / dpr) * 100));
     const w = gpu.wctx;
+    w.imageSmoothingQuality = 'low';
     w.setTransform(1, 0, 0, 1, 0, 0);
     w.clearRect(0, 0, gpu.world.width, gpu.world.height);
-    w.setTransform(dpr, 0, 0, dpr, 0, 0);
+    w.setTransform(rp, 0, 0, rp, 0, 0);
     w.save();
     w.scale(cam.z, cam.z);
     w.translate(-cam.x, -cam.y);
@@ -323,7 +336,7 @@ export class Renderer {
     this.drawUnitsAndEffects(w, g, v, now);
     w.restore();
     mark('normals');
-    this.normalsDrawn = GFX.high ? this.drawNormals(gpu, g, v, cam) : false;
+    this.normalsDrawn = GFX.high ? this.drawNormals(gpu, g, v, cam, rp) : false;
     end('normals');
     mark('gpu');
     gpu.render(this.gpuInput(g, v, now, cam, shake));
@@ -917,10 +930,10 @@ export class Renderer {
    * the shape of the buildings and ground units in view, beside the art, for the graphics card to light them by
    * (render/normals.ts): half the screen's size on High, full on Ultra. The same ones the art shows.
    */
-  private drawNormals(gpu: GpuFrame, g: Game, v: View, cam: Cam): boolean {
+  private drawNormals(gpu: GpuFrame, g: Game, v: View, cam: Cam, rp: number): boolean {
     gpu.setNormalScale(GFX.ultra ? 1 : 0.5);
     const n = gpu.nctx,
-      k = gpu.nScale * v.dpr,
+      k = gpu.nScale * rp,
       PL = v.team;
     n.setTransform(1, 0, 0, 1, 0, 0);
     n.clearRect(0, 0, gpu.normal.width, gpu.normal.height);
