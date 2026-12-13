@@ -77,3 +77,14 @@ export function glareGlsl(): string {
 /** how strongly the weather is drawn over the field, 0 to 1, from the Settings panel (the game's weather is the same
  * whatever this is: it only changes what the screen shows) */
 export const WEATHER_SHOW = { amount: 1 };
+
+/**
+ * below this zoom the battlefield is drawn "far" (GZ-63): detail smaller than a pixel there (heat shimmer, the finest
+ * ground shading, the flicker on the wheat) is left out, as it cost frame time and showed nothing
+ */
+export const FAR_ZOOM = 0.5;
+
+/** the far copy of the map is this many times smaller across (GZ-63) */
+export const FAR_GROUND = 3;
+/** below this zoom the ground is read from the far copy of the map: a screen pixel there spans its texels (GZ-63) */
+export const FAR_GROUND_ZOOM = 0.4;

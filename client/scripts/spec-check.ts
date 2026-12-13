@@ -49,7 +49,8 @@ import { scorchShape, SCORCH_REACH } from '../src/game/terrainCanvas';
 import { botPlow, makeBot, woodAhead, BOT_PLOW } from '../src/game/bot';
 import { houseScale, HOUSE_ZOOM, recordHouses, houses } from '../src/game/render/houses';
 import type { House } from '../src/game/render/houses';
-import { GFX, GLARE, glareGlsl } from '../src/game/render/quality';
+import { GFX, GLARE, glareGlsl, FAR_ZOOM, FAR_GROUND, FAR_GROUND_ZOOM } from '../src/game/render/quality';
+import { AIR_FS } from '../src/game/render/gpu/shaders';
 import { Resolution, RES_TUNE } from '../src/game/render/resolution';
 import { bodyScale, bodyHalf } from '../src/game/render/structures';
 import { WEATHER_CHOICES } from '../src/game/data/rules';
@@ -6160,6 +6161,46 @@ check('GZ-62-R4', 'the battlefield art is drawn with plain smoothing: no costly 
     if (f.endsWith('.ts') && /imageSmoothingQuality\s*=\s*'(high|medium)'/.test(readFileSync(join(dir, f), 'utf8'))) hits.push(f);
   expect(!hits.length, 'costly smoothing in ' + hits.join(', '));
   return 'none';
+});
+
+// ================================================================== GZ-63: smooth when zoomed out
+console.log('GZ-63 smooth when zoomed out');
+const renderSrc = (f: string) =>
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'game', 'render', f), 'utf8');
+
+check('GZ-63-R1', 'zoomed out, the ground is read from a copy of the map a third as wide, still about a pixel a texel', () => {
+  expect(FAR_GROUND >= 3, 'the far copy is ' + FAR_GROUND + ' times smaller, not 3');
+  // the map is painted at up to 1.5 pixels a map unit; at the switch the screen shows 1 / (zoom x pixel ratio) units
+  const texel = FAR_GROUND / 1.5,
+    pixel = 1 / (FAR_GROUND_ZOOM * 1.5),
+    span = texel / pixel;
+  expect(span <= 1.25, 'a far texel spans ' + span.toFixed(2) + ' screen pixels at the switch');
+  expect(/u_cam\.z < FAR_GROUND_ZOOM[\s\S]{0,200}u_groundFar/.test(GROUND_FS), 'the ground shader does not read the far copy when far');
+  expect(GROUND_FS.includes('const float FAR_GROUND_ZOOM = ' + FAR_GROUND_ZOOM.toFixed(3)), 'the shader switches at another zoom');
+  expect(/stamp\([\s\S]*?farTex[\s\S]*?\n  \}/.test(renderSrc('gpu/frame.ts')), 'craters are not painted into the far copy');
+  return 'a third as wide, ' + span.toFixed(2) + ' px a texel at zoom ' + FAR_GROUND_ZOOM;
+});
+
+check('GZ-63-R2', 'the slow fields of the air are worked out at a quarter size, not for every pixel', () => {
+  let main = FINAL_FS.slice(FINAL_FS.indexOf('void main'));
+  // what may keep its own noise: the opening's cloud deck and the puddles of a wet day
+  main = main.replace(/if \(u_clouds > 0\.001\) \{[\s\S]*?col = mix\(col, cc, a\);/, '').replace(/if \(u_wet > 0\.01[\s\S]*?\n  \}/, '');
+  const left = (main.match(/fbm\(/g) || []).length;
+  expect(!left, left + ' noise fields still worked out per pixel in the last pass');
+  for (const ch of ['r', 'g', 'b', 'a']) expect(main.includes('air.' + ch), 'the last pass does not read air.' + ch);
+  const fields = (AIR_FS.slice(AIR_FS.indexOf('void main')).match(/fbm\(/g) || []).length;
+  expect(fields >= 5, 'the air pass works out ' + fields + ' fields');
+  expect(/this\.air = target\(gl, quarter\(w\), quarter\(h\)/.test(renderSrc('gpu/frame.ts')), 'the air is not a quarter-size target');
+  return fields + ' fields at a quarter size; none per pixel';
+});
+
+check('GZ-63-R3', 'zoomed far out, heat haze and the wheat flicker are left out and the shading takes half the samples', () => {
+  expect(FAR_ZOOM === 0.5, 'far detail switches at ' + FAR_ZOOM);
+  expect(/if \(high && z >= FAR_ZOOM\)\s*\n\s*for \(const h of heatSources/.test(renderSrc('renderer.ts')), 'heat haze is gathered when far');
+  expect(/far: z < FAR_ZOOM/.test(renderSrc('renderer.ts')), 'the last pass is not told when it is far');
+  expect(/u_far > 0\.5 \? 4 : 8/.test(FINAL_FS), 'the shading does not halve its samples when far');
+  expect(/flick = u_far > 0\.5 \? 0\.0/.test(FINAL_FS), 'the wheat still flickers when far');
+  return 'below zoom ' + FAR_ZOOM;
 });
 
 // ---------------------------------------------------------------- the result

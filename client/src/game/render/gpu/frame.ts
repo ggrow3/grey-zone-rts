@@ -3,7 +3,7 @@
 // it; then particles, lights, the fog of war, the weather and the lens. The 2D canvas on top keeps the selection,
 // orders and the HUD, and all the input. Drawing only: nothing here touches the simulation.
 import { W, H, H_LAND } from '../../map';
-import { WEATHER_SHOW } from '../quality';
+import { WEATHER_SHOW, FAR_GROUND } from '../quality';
 import type { Terrain } from '../../terrain';
 import type { TerrainCanvas } from '../../terrainCanvas';
 import { scorch as paintScorch, fell as paintFell, poly, drawPipelines, SCORCH_REACH } from '../../terrainCanvas';
@@ -23,6 +23,7 @@ import {
   BLUR_FS,
   RAYS_FS,
   FINAL_FS,
+  AIR_FS,
   FXAA_FS,
 } from './shaders';
 import type { Sun } from '../sun';
@@ -61,6 +62,8 @@ export interface GpuInput {
   nShock: number;
   hazes: Float32Array;
   nHaze: number;
+  /** zoomed far out: detail smaller than a pixel is left out of the last pass (GZ-63) */
+  far: boolean;
   shake: number;
   /** 0 plain, 1 thermal, 2 night vision */
   mode: number;
@@ -117,6 +120,13 @@ export class GpuFrame {
   private groundTex: WebGLTexture | null = null;
   private groundCv: HTMLCanvasElement | null = null;
   private groundScale = 1;
+  /**
+   * the map again at a third of its size, for far views (GZ-63): zoomed out, every screen pixel of the full map
+   * reaches over several of its texels, scattered over a 130 MB picture, and the card spends the frame waiting on its
+   * memory. The small copy holds the same ground in a twelfth of the room.
+   */
+  private farCv: HTMLCanvasElement | null = null;
+  private farTex: WebGLTexture | null = null;
   private maskTex: WebGLTexture;
   private worldTex: WebGLTexture;
   private worldSize = [0, 0];
@@ -140,6 +150,8 @@ export class GpuFrame {
   /** the shadows the smoke throws, and the finished picture before the edges are smoothed */
   private shade: Target | null = null;
   private ldr: Target | null = null;
+  /** the slow fields of the air at a quarter size (AIR_FS) */
+  private air: Target | null = null;
   private size = [0, 0];
   private basemapKey = '';
 
@@ -198,6 +210,7 @@ export class GpuFrame {
       blur: P(BLUR_FS),
       rays: P(RAYS_FS),
       final: P(FINAL_FS),
+      air: P(AIR_FS),
       fxaa: P(FXAA_FS),
     };
     this.vao = gl.createVertexArray()!;
@@ -285,6 +298,14 @@ export class GpuFrame {
     if (this.groundTex) gl.deleteTexture(this.groundTex);
     // no mipmaps: rebuilding them for a 5000-pixel map on every crater stalls the frame; the shader smooths far views
     this.groundTex = texture(gl, cv, 1, 1, false);
+    const fc = (this.farCv ||= document.createElement('canvas'));
+    fc.width = Math.ceil(cv.width / FAR_GROUND);
+    fc.height = Math.ceil(cv.height / FAR_GROUND);
+    const fx = fc.getContext('2d')!;
+    fx.imageSmoothingQuality = 'high';
+    fx.drawImage(cv, 0, 0, fc.width * FAR_GROUND, fc.height * FAR_GROUND, 0, 0, fc.width, fc.height);
+    if (this.farTex) gl.deleteTexture(this.farTex);
+    this.farTex = texture(gl, fc, 1, 1, false);
     this.basemapKey = tc.basemapMode + ':' + tc.basemapTiles;
   }
 
@@ -322,6 +343,23 @@ export class GpuFrame {
     gl.bindTexture(gl.TEXTURE_2D, this.groundTex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, gl.RGBA, gl.UNSIGNED_BYTE, patch);
+    // and the far copy: the same patch, shrunk, on whole texels of it
+    const fc = this.farCv;
+    if (!fc || !this.farTex) return;
+    const F = FAR_GROUND,
+      fx0 = Math.floor(x0 / F),
+      fy0 = Math.floor(y0 / F),
+      fx1 = Math.min(fc.width, Math.ceil(x1 / F)),
+      fy1 = Math.min(fc.height, Math.ceil(y1 / F));
+    const fx = fc.getContext('2d')!;
+    fx.imageSmoothingQuality = 'high';
+    fx.drawImage(cv, fx0 * F, fy0 * F, (fx1 - fx0) * F, (fy1 - fy0) * F, fx0, fy0, fx1 - fx0, fy1 - fy0);
+    const fp = document.createElement('canvas');
+    fp.width = fx1 - fx0;
+    fp.height = fy1 - fy0;
+    fp.getContext('2d')!.drawImage(fc, fx0, fy0, fp.width, fp.height, 0, 0, fp.width, fp.height);
+    gl.bindTexture(gl.TEXTURE_2D, this.farTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, fx0, fy0, gl.RGBA, gl.UNSIGNED_BYTE, fp);
   }
 
   // ------------------------------------------------------------------ sizes
@@ -355,6 +393,7 @@ export class GpuFrame {
       this.rays,
       this.shade,
       this.ldr,
+      this.air,
     ])
       dropTarget(gl, t);
     const half = (n: number) => Math.max(1, Math.ceil(n / 2)),
@@ -374,6 +413,7 @@ export class GpuFrame {
     this.dofA = target(gl, half(w), half(h));
     this.dofB = target(gl, half(w), half(h));
     this.rays = target(gl, quarter(w), quarter(h));
+    this.air = target(gl, quarter(w), quarter(h), float);
   }
 
   // ------------------------------------------------------------------ the frame
@@ -459,6 +499,7 @@ export class GpuFrame {
     gl.useProgram(p.p);
     bindTex(gl, p, 'u_ground', 0, this.groundTex);
     bindTex(gl, p, 'u_mask', 1, this.maskTex);
+    bindTex(gl, p, 'u_groundFar', 2, this.farTex);
     gl.uniform3f(p.u.u_cam, cam[0], cam[1], cam[2]);
     gl.uniform2f(p.u.u_view, f.vw, f.vh);
     gl.uniform3f(p.u.u_world, W, H, H_LAND);
@@ -589,6 +630,21 @@ export class GpuFrame {
       this.full();
     }
 
+    // ---- the slow fields of the air (clouds, the fog's edge, gusts), worked out at a quarter size
+    if (f.high && !this.skip.has('air')) {
+      gl.disable(gl.BLEND);
+      bindTarget(gl, this.air, w, h);
+      const pa = this.pr.air;
+      gl.useProgram(pa.p);
+      gl.uniform3f(pa.u.u_cam, cam[0], cam[1], cam[2]);
+      gl.uniform2f(pa.u.u_view, f.vw, f.vh);
+      gl.uniform1f(pa.u.u_time, f.time);
+      gl.uniform2f(pa.u.u_wind, f.wind[0], f.wind[1]);
+      gl.uniform2f(pa.u.u_windDrift, f.drift[0], f.drift[1]);
+      gl.uniform1i(pa.u.u_weather, f.weather);
+      this.full();
+    }
+
     // ---- the last pass, onto the screen (or first into a picture whose edges the FXAA pass then smooths)
     const fxaa = f.high && !this.skip.has('fxaa');
     bindTarget(gl, fxaa ? this.ldr : null, w, h);
@@ -607,6 +663,7 @@ export class GpuFrame {
     bindTex(gl, p, 'u_norm', 9, this.normTex);
     bindTex(gl, p, 'u_shade', 10, this.shade!.tex);
     bindTex(gl, p, 'u_mask2', 11, this.fieldTex);
+    bindTex(gl, p, 'u_air', 12, this.air!.tex);
     gl.uniform1f(p.u.u_hasNorm, norms ? 1 : 0);
     gl.uniform1f(p.u.u_shadeOn, shadeOn ? 1 : 0);
     gl.uniform1f(p.u.u_sunA, f.sun.alpha);
@@ -636,6 +693,7 @@ export class GpuFrame {
     gl.uniform1f(p.u.u_wxShow, WEATHER_SHOW.amount);
     gl.uniform1f(p.u.u_high, f.high ? 1 : 0);
     gl.uniform1f(p.u.u_ultra, f.ultra ? 1 : 0);
+    gl.uniform1f(p.u.u_far, f.far ? 1 : 0);
     gl.uniform1f(p.u.u_fogOn, f.fogOn ? 1 : 0);
     gl.uniform4fv(p.u.u_shock, f.shocks);
     gl.uniform1i(p.u.u_nShock, f.nShock);
