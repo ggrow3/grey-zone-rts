@@ -70,6 +70,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-64](GZ-64-smooth-zoomed-in.md) | Smooth when zoomed in close | 3 | 0 | 3 |
 | [GZ-65](GZ-65-smooth-first-zoom-into-town.md) | The first zoom into a new town as smooth as the second | 3 | 0 | 3 |
 | [GZ-66](GZ-66-smooth-fights-in-towns.md) | Smooth through a fight in a town | 2 | 0 | 2 |
+| [GZ-67](GZ-67-smooth-big-drone-battles.md) | Smooth through a big drone battle | 5 | 0 | 5 |
 
 ## How a requirement is written
 

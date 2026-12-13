@@ -149,6 +149,8 @@ export class Game {
   map: WorldMap;
   terrain: Terrain;
   gameTime = 0;
+  /** ticks run since the start: what staggers work done only every few ticks (GZ-67) */
+  ticks = 0;
   gameOver = false;
   /** 0 or 1 once the game is over, -1 before */
   winner = -1;
@@ -452,6 +454,7 @@ export class Game {
   tick(dt: number) {
     if (this.gameOver) return;
     this.gameTime += dt;
+    this.ticks++;
     updateWeather(this);
     updateSnow(this, dt);
     updateMud(this, dt);

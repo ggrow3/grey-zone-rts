@@ -43,7 +43,7 @@ import { layField, layError } from '../src/game/sim/mines';
 import { hitBridges, setBridge } from '../src/game/sim/bridges';
 import { BRIDGE, BUILDABLE, kitDef, UPGRADES, TECH_BRANCHES, strengths, drawR, GROUND_SCALE } from '../src/game/data';
 import { squadLayout } from '../src/game/render/soldiers';
-import { artScale } from '../src/game/render/vehicles';
+import { artScale, SPIN } from '../src/game/render/vehicles';
 import { ZOOM, shotZoom } from '../src/game/zoom';
 import { scorchShape, SCORCH_REACH } from '../src/game/terrainCanvas';
 import { botPlow, makeBot, woodAhead, BOT_PLOW } from '../src/game/bot';
@@ -54,7 +54,7 @@ import { AIR_FS } from '../src/game/render/gpu/shaders';
 import { Pictures, PAINT, paintFrame, paintRoom, AHEAD } from '../src/game/render/pictures';
 import { Resolution, RES_TUNE } from '../src/game/render/resolution';
 import { bodyScale, bodyHalf } from '../src/game/render/structures';
-import { WEATHER_CHOICES } from '../src/game/data/rules';
+import { WEATHER_CHOICES, SEEK } from '../src/game/data/rules';
 import type { Kit } from '../src/game/data';
 import { setKit } from '../src/game/sim/kits';
 import { spawnAmmoTruck, spawnTruck, tradeEdge } from '../src/game/sim/logistics';
@@ -6352,6 +6352,85 @@ check('GZ-66-R2', 'the patch lies on whole texels of the far copy, and goes up t
   expect(/const F = FAR_GROUND/.test(s), 'the texel is not FAR_GROUND');
   expect(/texSubImage2D\(gl\.TEXTURE_2D, 0, x0 \/ F, y0 \/ F, gl\.RGBA, gl\.UNSIGNED_BYTE, fp\)/.test(s), 'the far patch does not go up at the patch\'s corner');
   return 'corners on multiples of ' + FAR_GROUND;
+});
+
+// ================================================================== GZ-67: smooth through a big drone battle
+console.log('GZ-67 smooth through a big drone battle');
+
+/** the ticks until `u` has a target, and the game's tick count then; -1 if none within `max` */
+function firstSight(g: Game, u: Unit, max: number): [number, number] {
+  for (let i = 1; i <= max; i++) {
+    g.tick(DT);
+    if (u.target) return [i, g.ticks];
+  }
+  return [-1, g.ticks];
+}
+
+check('GZ-67-R1', 'a hunting drone with nothing to strike looks for a target on its own tick of every few', () => {
+  expect(SEEK.every > 1, 'drones still look every tick');
+  expect((SEEK.every - 1) * DT <= 0.05 + 1e-9, 'a target can be found ' + ((SEEK.every - 1) * DT * 1000).toFixed(0) + ' ms late, past 50');
+  const seen = new Set<number>();
+  for (let k = 0; k < SEEK.every; k++) {
+    const g = quiet();
+    g.grant(UA, 'auto3');
+    for (let j = 0; j < k; j++) g.spawn('infantry', RU, 300 + j * 30, 300).dead = true;
+    const enemy = g.spawn('infantry', RU, 1500, 1350);
+    const fpv = g.spawn('fpv', UA, 1500, 1500);
+    fpv.mode = 'hunt';
+    const [n, at] = firstSight(g, fpv, 60);
+    expect(n > 0, 'the drone never took the squad 150 away');
+    expect(n <= SEEK.every + 1, 'the drone took ' + n + ' ticks to find the squad');
+    expect(fpv.target === enemy, 'the drone took something else');
+    expect((at + fpv.id) % SEEK.every === 0, 'the drone looked on tick ' + at + ', not its own');
+    seen.add(at % SEEK.every);
+  }
+  expect(seen.size > 1, 'every drone looks on the same tick');
+  return 'every ' + SEEK.every + ' ticks, staggered by id';
+});
+
+check('GZ-67-R2', 'a unit with nothing in its sights looks for a target on its own tick of every few', () => {
+  const g = quiet();
+  const tank = g.spawn('tank', UA, 1500, 1500);
+  run(g, 0.2);
+  const enemy = g.spawn('infantry', RU, 1500, 1500 - Math.min(200, g.rangeOf(tank) * 0.8));
+  const [n, at] = firstSight(g, tank, 60);
+  expect(n > 0, 'the tank never took the squad in its range');
+  expect(n <= SEEK.every + 1, 'the tank took ' + n + ' ticks to find the squad');
+  expect(tank.target === enemy, 'the tank took something else');
+  expect((at + tank.id) % SEEK.every === 0, 'the tank looked on tick ' + at + ', not its own');
+  return 'found in ' + n + ' ticks';
+});
+
+check('GZ-67-R3', 'an aircraft\'s shadow is one cached picture, not an outline filled every frame', () => {
+  const u = renderSrc('units.ts');
+  const at = u.indexOf('  if (alt) {'),
+    branch = u.slice(at, u.indexOf('} else {', at));
+  expect(at > 0, 'the shadow branch for aircraft is gone');
+  expect((branch.match(/drawImage\(/g) || []).length === 1, 'the aircraft shadow is not one picture');
+  expect(/airShadow\(d\.shape, r, alt,/.test(branch), 'the aircraft shadow is not the cached airShadow');
+  expect(!/shapePath|\.fill\(\)/.test(branch), 'the aircraft shadow still fills its outline every frame');
+  expect(/function airShadow[\s\S]*?softShadow\(\)[\s\S]*?shapePath\(c, shape,/.test(u), 'the cached shadow does not hold the blot and the outline');
+  return 'blot and outline in one picture';
+});
+
+check('GZ-67-R4', 'an aircraft\'s rotors or propeller are painted into its picture at a few blade positions', () => {
+  const a = renderSrc('aircraft.ts'),
+    v = renderSrc('vehicles.ts');
+  expect(SPIN.steps >= 4 && SPIN.rate === 22, 'the blades are painted at ' + SPIN.steps + ' positions, turning every ' + SPIN.rate + ' ms');
+  expect(!/(rotor|prop)\([^)]*a\.now/.test(a), 'a rotor or propeller is still turned by the clock as it is drawn');
+  expect((a.match(/^\s*spin: /gm) || []).length + (a.match(/spin: jet \?/g) || []).length >= 7, 'not every bladed airframe has its blades as spin');
+  expect(/whole = spriteIfRoom\(base \+ '\|S' \+ \(rich \? q : '-'\) \+ k,/.test(v), 'the airframe and its blades are not one picture');
+  expect(/model\.spin!\(s, a, \(k \* Math\.PI\) \/ SPIN\.steps\)/.test(v), 'the blades are not painted at the step shown');
+  expect(/if \(spinLive\) model\.spin!\(c, a, now \/ SPIN\.rate \+ u\.id\)/.test(v), 'while its picture waits, the blades are not drawn live');
+  return SPIN.steps + ' blade positions';
+});
+
+check('GZ-67-R5', 'ruts in the mud age by the clock they were stamped with', () => {
+  const r = renderSrc('renderer.ts');
+  expect(/private recordRuts\(g: Game, now: number\) \{\s*this\.rutClock = now;/.test(r), 'the ruts do not keep the frame clock');
+  expect(/const now = this\.rutClock,/.test(r), 'the ruts are aged by another clock');
+  expect(/if \(age >= 1 \|\| age < 0\) continue;/.test(r), 'a rut from ahead of the clock is still drawn');
+  return 'one clock';
 });
 
 // ---------------------------------------------------------------- the result
