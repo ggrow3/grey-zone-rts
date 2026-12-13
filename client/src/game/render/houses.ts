@@ -26,8 +26,11 @@ export interface House {
 
 /** from this zoom up the houses are drawn sharp over the baked ground */
 export const HOUSE_ZOOM = 1.2;
-/** world units a tile covers, the most tiles kept, and the finest a tile is painted */
-const TILE = 256,
+/**
+ * world units a tile covers (small, so one tile painted close up stays within a frame's budget of new pixels, GZ-65),
+ * the pixels kept in tiles as a number of the largest tiles of old, and the finest a tile is painted
+ */
+const TILE = 128,
   KEEP = 32,
   MAX_SCALE = 4;
 
@@ -232,6 +235,8 @@ function paintHouseNormal(c: Ctx, h: House) {
  */
 const tiles = new Pictures(KEEP * 1024 * 1024);
 function tile(map: WorldMap, tx: number, ty: number, scale: number, normal: boolean): HTMLCanvasElement | null {
+  // most blocks have no houses: nothing to paint, keep or count against the frame's budget
+  if (!gridOf.get(map)?.get(key(tx, ty))?.length) return null;
   const got = tiles.get((normal ? 'n' : 'a') + tx + ',' + ty, scale, () => paintTile(map, tx, ty, scale, normal), 'skip');
   return got ? got.cv : null;
 }

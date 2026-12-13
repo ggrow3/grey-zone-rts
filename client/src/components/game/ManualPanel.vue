@@ -494,7 +494,9 @@ const POSTURES = Object.entries(MODE_SETS).map(([set, defs]) => ({
           leaves out what is smaller than a pixel there (the shimmer of hot air, the flicker on the wheat) and reads the
           ground from a smaller copy of the map, so the wide view runs as smoothly as the close one. Zooming in, the
           buildings, vehicles, soldiers and houses are painted again for the new size a few at a time: for a moment one
-          may look a touch soft before its sharper picture arrives.
+          may look a touch soft before its sharper picture arrives. While the view rests, the game paints ahead what a
+          zoom in under the pointer would show, so the first zoom into a town you have not looked at yet is as smooth
+          as the second.
         </p>
         <p>
           <b>Life on quiet ground</b> (High and Ultra). Where nobody has fought for a while, deer graze at the edges of

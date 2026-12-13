@@ -5,11 +5,23 @@
 // and the nearest one already painted at another step stands in for it, a frame or two softer or finer, until its
 // turn comes.
 
-/** the time new pictures may take each frame, and what they have taken; the render pixels a canvas pixel holds */
+/**
+ * what new pictures may take each frame, and what they have taken; the render pixels a canvas pixel holds. The
+ * script's time is only part of a picture's cost: the card rasterizes it and takes it up as a texture later in the
+ * frame, at a cost that grows with its pixels and with each new picture (GZ-65). So the pixels and the number of new
+ * pictures have budgets too.
+ */
 export const PAINT = {
   /** ms a frame for painting new pictures; past it a picture waits if another step of it can stand in */
   budget: 3,
   spent: 0,
+  /** pixels of new pictures a frame (about 30 sprites close up, or one block of houses) */
+  maxPixels: 400e3,
+  /** pixels of new pictures painted this frame */
+  painted: 0,
+  /** new pictures a frame */
+  maxNew: 12,
+  made: 0,
   /** render pixels per CSS pixel the battlefield is drawn at (GZ-62's resolution), which pictures are painted for */
   ratio: 1,
 };
@@ -17,12 +29,14 @@ export const PAINT = {
 /** a new frame: the budget is full again, and pictures are painted for `ratio` render pixels a CSS pixel */
 export function paintFrame(ratio: number) {
   PAINT.spent = 0;
+  PAINT.painted = 0;
+  PAINT.made = 0;
   PAINT.ratio = ratio;
 }
 
 /** is there time left this frame to paint a picture? */
 export function paintRoom(): boolean {
-  return PAINT.spent < PAINT.budget;
+  return PAINT.spent < PAINT.budget && PAINT.painted < PAINT.maxPixels && PAINT.made < PAINT.maxNew;
 }
 
 /**
@@ -66,6 +80,10 @@ export class Pictures {
     const t = now();
     const cv = paint();
     PAINT.spent += now() - t;
+    if (cv) {
+      PAINT.painted += cv.width * cv.height;
+      PAINT.made++;
+    }
     this.m.set(k, cv);
     let held = this.steps.get(name);
     if (!held) this.steps.set(name, (held = new Set()));
@@ -118,5 +136,14 @@ export class Pictures {
     }
   }
 }
+
+/**
+ * painting ahead (GZ-65): while the camera rests, what a zoom in about the pointer would show (buildings, ground
+ * units, the houses of a town) is painted at the zooms on the way, one at a time, with the frame's spare budget;
+ * zooming in then finds the pictures waiting. `rest` frames of a still camera first, then `steps` zooms each `step`
+ * times the last (a quarter octave, so the half steps of sprites and houses are met too): eight of them reach four
+ * times in
+ */
+export const AHEAD = { on: true, rest: 20, step: Math.pow(2, 0.25), steps: 8 };
 
 const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

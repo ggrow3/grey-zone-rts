@@ -2,7 +2,7 @@
 // `render()` is the list of passes in the order they are painted; each pass is a method below.
 // Everything here is visual only: it reads the game and never changes it (except handing scorch
 // marks to the terrain painter).
-import { PAINT, paintFrame } from './pictures';
+import { PAINT, paintFrame, paintRoom, AHEAD } from './pictures';
 import { drawLowGround, drawHills, HillShadows } from './relief';
 
 import { fineGrain, noiseBlots } from './ground';
@@ -23,7 +23,7 @@ import { heatSources, HEAT } from './heat';
 import { wreckBurning, buildingFlames, wet, WET } from '../sim/wet';
 import { Calm } from './calm';
 import { drawUnitNormal, drawStructNormal } from './normals';
-import { drawHouses } from './houses';
+import { drawHouses, HOUSE_ZOOM } from './houses';
 import { Life, drawLife, villages, villageQuiet, windowLit, birdsMayCross } from './life';
 import { Flares, FLARE, drawFlares, cloudCover } from './sky';
 import type { FlareNow } from './sky';
@@ -100,6 +100,11 @@ export class Renderer {
   /** how sharply the graphics card path draws, kept to what the card manages (render/resolution.ts) */
   readonly res = new Resolution();
   private resAt = 0;
+  /** painting ahead while the camera rests (GZ-65): where it rests, for how many frames, the step it is on */
+  private restAt = '';
+  private rest = 0;
+  private aheadK = 1;
+  private aheadCtx: CanvasRenderingContext2D | null = null;
   /** the drone camera picture while piloting: auto picks thermal or night vision by the hour and the optics */
   camMode: CamMode = 'auto';
   /** what the camera shows this frame, for the pilot's HUD */
@@ -351,6 +356,58 @@ export class Renderer {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.drawOver(ctx, g, v, now, cam);
     end('over');
+    mark('ahead');
+    this.paintAhead(g, v, now, rp);
+    end('ahead');
+  }
+
+  /**
+   * while the camera rests, paint the buildings and houses in view at the next zoom steps in, with what is left of
+   * the frame's painting budget (GZ-65): zooming in on a town then finds them painted, not waiting their turn
+   */
+  private paintAhead(g: Game, v: View, now: number, rp: number) {
+    const z = v.cam.z,
+      at = z + ',' + Math.round(v.cam.x) + ',' + Math.round(v.cam.y);
+    if (at !== this.restAt) {
+      this.restAt = at;
+      this.rest = 0;
+      this.aheadK = 1;
+      return;
+    }
+    if (!AHEAD.on || ++this.rest < AHEAD.rest || this.aheadK > AHEAD.steps || PAINT.made > 0 || !paintRoom()) return;
+    const zn = Math.min(ZOOM.max, z * Math.pow(AHEAD.step, this.aheadK));
+    if (zn <= z * 1.001) {
+      this.aheadK = AHEAD.steps + 1;
+      return;
+    }
+    // the view at that zoom: the wheel zooms about the pointer, so what stays under it stays in view
+    const mx = v.mouse.inside ? v.mouse.x : v.vw / 2,
+      my = v.mouse.inside ? v.mouse.y : v.vh / 2,
+      x0 = v.cam.x + mx / z - mx / zn,
+      y0 = v.cam.y + my / z - my / zn,
+      x1 = x0 + v.vw / zn,
+      y1 = y0 + v.vh / zn,
+      inView = (x: number, y: number, r: number) => x + r > x0 && x - r < x1 && y + r > y0 && y - r < y1;
+    // a canvas of one pixel: the pictures are painted on the way, what is drawn onto it is thrown away
+    const c = (this.aheadCtx ||= document.createElement('canvas').getContext('2d')!);
+    c.setTransform(rp * zn, 0, 0, rp * zn, 0, 0);
+    const PL = v.team,
+      seen = { ...v, cam: { ...v.cam, z: zn } };
+    for (const s of g.structs) {
+      if (!paintRoom()) break;
+      if (s.dead || !inView(s.x, s.y, (s.def.netR || s.r) + 30)) continue;
+      if (s.team >= 0 && s.team !== PL && !s.known[PL]) continue;
+      drawStruct(c, s, now);
+    }
+    for (const u of g.units) {
+      if (!paintRoom()) break;
+      if (u.dead || u.def.air || !inView(u.x, u.y, 40)) continue;
+      if (u.team !== PL && !g.inVision(PL, u.x, u.y)) continue;
+      drawUnit(c, u, now, seen);
+    }
+    if (zn >= HOUSE_ZOOM && paintRoom()) drawHouses(c, g.map, [x0, y0, x1, y1], zn, rp);
+    // with room still left, everything at this step is painted: on to the next
+    if (paintRoom()) this.aheadK++;
   }
 
   /** everything the graphics card needs this frame, written into reused buffers */
