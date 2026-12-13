@@ -656,16 +656,30 @@ export class Particles {
 
   /**
    * For the graphics card: write the particles in view into `buf` from slot `at`, 8 floats each (x, y, size,
-   * opacity, kind, vx, vy, age), either those laid over the scene (smoke, debris, rings) or those added as light
-   * (fire, flashes, sparks, embers). Returns how many it wrote.
+   * opacity, kind, vx, vy, age), one group of them: the soft puffs of smoke and spray (drawn at half the screen's
+   * size, GZ-68), the hard bits laid over the scene (debris, dirt, rings), or what is added as light (fire, flashes,
+   * sparks, embers). Returns how many it wrote.
    */
-  pack(buf: Float32Array, at: number, glow: boolean, x0: number, y0: number, x1: number, y1: number): number {
+  pack(
+    buf: Float32Array,
+    at: number,
+    group: 'smoke' | 'solid' | 'glow',
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number
+  ): number {
     let n = 0;
     for (const p of this.ps) {
       if (p.delay > 0) continue;
       const k = p.k,
-        lit = k === K.Fire || k === K.Flash || k === K.Spark || k === K.Ember;
-      if (lit !== glow) continue;
+        g =
+          k === K.Fire || k === K.Flash || k === K.Spark || k === K.Ember
+            ? 'glow'
+            : k === K.SmokeDark || k === K.SmokeLight || k === K.Spray
+              ? 'smoke'
+              : 'solid';
+      if (g !== group) continue;
       const lift = k === K.Debris || k === K.Dirt || k === K.Spark ? p.z : 0,
         x = p.x,
         y = p.y - lift,

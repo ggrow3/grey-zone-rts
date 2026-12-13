@@ -6,7 +6,7 @@
 // his walk (stride, sway and bob), crawling when the squad creeps, the muzzle flash and back-blast, and the look
 // about at rest are drawn live. Drawing only: nothing here touches the game.
 import { Pictures } from './pictures';
-import { TEAMS } from '../data';
+import { TEAMS, TROOP_LOOK, vivid } from '../data';
 import type { Unit } from '../types';
 import { camo } from './vehicles';
 import { GFX } from './quality';
@@ -16,12 +16,17 @@ const TAU = Math.PI * 2;
 
 /** how many soldiers a full squad shows */
 const MEN: Record<string, number> = { infantry: 4, merc: 4, dprk: 5, defector: 3, sniper: 1 };
+/** each of a record's colours made richer by TROOP_LOOK (GZ-68) */
+const rich = <T extends Record<string, string>>(o: T): T =>
+  Object.fromEntries(Object.entries(o).map(([k, v]) => [k, vivid(v)])) as T;
 /** helmet colours: mercenaries in tan, North Koreans in a darker green, everyone else olive */
-const HELMET: Record<string, string> = { merc: '#9a8a62', dprk: '#3f4a30', infantry: '#56603a', defector: '#5a6040' };
+const HELMET: Record<string, string> = rich({ merc: '#9a8a62', dprk: '#3f4a30', infantry: '#56603a', defector: '#5a6040' });
 /** plate carriers and webbing */
-const CARRIER: Record<string, string> = { merc: '#6c6246', dprk: '#384030', infantry: '#474d34', defector: '#4b5036' };
+const CARRIER: Record<string, string> = rich({ merc: '#6c6246', dprk: '#384030', infantry: '#474d34', defector: '#4b5036' });
 /** trousers, by side: Ukraine's greener, Russia's greyer; mercenaries in tan */
-const LEGS = ['#545c3c', '#4d5340', '#5a5a4a'];
+const LEGS = ['#545c3c', '#4d5340', '#5a5a4a'].map(x => vivid(x));
+/** the pack, the rolled mat and the hands (gloves), by kind */
+const KIT = rich({ pack: '#3b3d2c', packMerc: '#5e5640', mat: '#56523e', matDprk: '#4a4c3a', hands: '#3c3a2c', handsMerc: '#6a5a40', mercCloth: '#8a7d58', sniperHelmet: '#5d6240' });
 /** where each soldier stands in the squad, in units of the squad's radius, facing +x: a wedge */
 const SPOTS: [number, number][] = [
   [0.7, 0],
@@ -137,18 +142,18 @@ function paintWeapon(c: Ctx, weapon: Weapon, s: number) {
 /** one soldier's body, painted once per type, side, weapon, look and size */
 function paintSoldier(c: Ctx, type: string, team: number, weapon: Weapon, s: number, variant: number) {
   const edge = 'rgba(12,14,8,0.9)',
-    cloth = type === 'merc' ? '#8a7d58' : camo(c, team === 1 && type !== 'defector' ? 1 : 0);
+    cloth = type === 'merc' ? KIT.mercCloth : camo(c, team === 1 && type !== 'defector' ? 1 : 0);
   c.lineCap = 'round';
   c.lineJoin = 'round';
   paintWeapon(c, weapon, s);
   // the pack and the mat rolled across its top; the leader carries the radio, its whip antenna leaning back
   c.lineWidth = s * 0.08;
   c.strokeStyle = edge;
-  c.fillStyle = type === 'merc' ? '#5e5640' : '#3b3d2c';
+  c.fillStyle = type === 'merc' ? KIT.packMerc : KIT.pack;
   rrect(c, -s * 1.12, -s * 0.62, s * 0.72, s * 1.24, s * 0.22);
   c.fill();
   c.stroke();
-  c.fillStyle = type === 'dprk' ? '#4a4c3a' : '#56523e';
+  c.fillStyle = type === 'dprk' ? KIT.matDprk : KIT.mat;
   rrect(c, -s * 1.36, -s * 0.72, s * 0.3, s * 1.44, s * 0.14);
   c.fill();
   c.stroke();
@@ -167,7 +172,7 @@ function paintSoldier(c: Ctx, type: string, team: number, weapon: Weapon, s: num
   const h = HOLD[weapon];
   limb(c, s * 0.05, s * 0.78, h.grip[0] * s, h.grip[1] * s, s * 0.36, cloth);
   limb(c, s * 0.05, -s * 0.78, h.fore[0] * s, h.fore[1] * s, s * 0.36, cloth);
-  c.fillStyle = type === 'merc' ? '#6a5a40' : '#3c3a2c';
+  c.fillStyle = type === 'merc' ? KIT.handsMerc : KIT.hands;
   for (const p of [h.grip, h.fore]) {
     c.beginPath();
     c.arc(p[0] * s, p[1] * s, s * 0.17, 0, TAU);
@@ -216,14 +221,14 @@ function paintSoldier(c: Ctx, type: string, team: number, weapon: Weapon, s: num
     }
   }
   // the side's tape round the upper arm: yellow for Ukraine, red for Russia
-  c.fillStyle = team === 0 ? '#ffd60a' : team === 1 ? '#d0202c' : '#ddd';
+  c.fillStyle = team === 0 || team === 1 ? TROOP_LOOK.tape[team] : '#ddd';
   c.save();
   c.translate(s * 0.15, -s * 0.92);
   c.rotate(-0.35);
   c.fillRect(-s * 0.3, -s * 0.16, s * 0.6, s * 0.32);
   c.restore();
   // the helmet, lit from the north-west: ear protection either side, the cover's blotches, a band, the NVG mount
-  const hc = type === 'sniper' ? '#5d6240' : HELMET[type] || HELMET.infantry,
+  const hc = type === 'sniper' ? KIT.sniperHelmet : HELMET[type] || HELMET.infantry,
     hr = s * 0.64;
   c.fillStyle = '#1c1d16';
   for (const side of [-1, 1]) {
@@ -453,18 +458,23 @@ export function drawSquad(c: Ctx, u: Unit, r: number, now: number, zoom: number,
     c.drawImage(fig.cv, -half - 1 / fig.scale, -half - 1 / fig.scale, half * 2 + 2 / fig.scale, half * 2 + 2 / fig.scale);
     c.restore();
   }
-  // the side's ring under the squad: a dark edge with the side's colour on it, so the squad reads on any ground
+  // the side's ring under the squad: a dark edge with the side's bright colour on it and a tint of it inside, so the
+  // squad reads on any ground (GZ-68)
   if (team >= 0) {
+    const L = TROOP_LOOK.ring;
     c.save();
-    c.globalAlpha = 0.35;
-    c.strokeStyle = '#000';
-    c.lineWidth = 3.2;
     c.beginPath();
     c.arc(0, 0, r * 1.05, 0, TAU);
+    c.globalAlpha = TROOP_LOOK.tint;
+    c.fillStyle = TEAMS[team].bright;
+    c.fill();
+    c.globalAlpha = 0.4;
+    c.strokeStyle = '#000';
+    c.lineWidth = L.width + 1.8;
     c.stroke();
-    c.globalAlpha = 0.75;
-    c.strokeStyle = TEAMS[team].color;
-    c.lineWidth = 1.6;
+    c.globalAlpha = L.alpha;
+    c.strokeStyle = TEAMS[team].bright;
+    c.lineWidth = L.width;
     c.stroke();
     c.restore();
   }

@@ -3,7 +3,7 @@
 // shows by a coloured ring under the vehicle and a marking on top. Drawing only: the hull's heading is kept here,
 // never in the game.
 import { Pictures } from './pictures';
-import { TEAMS } from '../data';
+import { TEAMS, TROOP_LOOK, vivid } from '../data';
 import type { Unit } from '../types';
 import { Rng } from '../rng';
 import { GFX } from './quality';
@@ -33,10 +33,11 @@ interface ArtCtx {
 export const VEH = { cages: [false, false] as [boolean, boolean] };
 
 // ---------------------------------------------------------------- paint
+/** each side's camouflage: base, dark and light blots, made richer by TROOP_LOOK (GZ-68) */
 const CAMO: [string, string, string][] = [
   ['#5d6b3b', '#3e4a2a', '#7b7149'],
   ['#4b5a37', '#2e3a24', '#64703f'],
-];
+].map(t => t.map(x => vivid(x)) as [string, string, string]);
 const camoCache = new WeakMap<Ctx, (CanvasPattern | null)[]>();
 function camo(c: Ctx, team: number): CanvasPattern | string {
   if (team < 0) return '#8b8a80';
@@ -669,23 +670,28 @@ export function drawVehicle(c: Ctx, u: Unit, r: number, now: number, zoom: numbe
     team = u.team,
     hull = air ? { a: u.angle, moving: true } : hullOf(u, now),
     cages = team >= 0 && VEH.cages[team];
-  // the side's ring under a ground vehicle
+  // the side's ring under a ground vehicle, in the side's bright colour with a tint of it inside (GZ-68)
   if (!air && team >= 0) {
+    const L = TROOP_LOOK.vehicleRing,
+      rr = r * (far ? 1.3 : 1.05);
     c.save();
-    c.globalAlpha = far ? 0.7 : 0.5;
-    c.strokeStyle = TEAMS[team].color;
-    c.lineWidth = far ? 3 : 2;
     c.beginPath();
-    c.ellipse(0, 0, r * (far ? 1.3 : 1.05), r * (far ? 1.3 : 1.05) * 0.85, 0, 0, Math.PI * 2);
+    c.ellipse(0, 0, rr, rr * 0.85, 0, 0, Math.PI * 2);
+    c.globalAlpha = TROOP_LOOK.tint;
+    c.fillStyle = TEAMS[team].bright;
+    c.fill();
+    c.globalAlpha = L.alpha;
+    c.strokeStyle = TEAMS[team].bright;
+    c.lineWidth = far ? L.width + 0.8 : L.width;
     c.stroke();
     c.restore();
   }
   // an aircraft: a thin ring in its side's colour
   if (air && team >= 0) {
     c.save();
-    c.globalAlpha = 0.55;
-    c.strokeStyle = TEAMS[team].color;
-    c.lineWidth = far ? 2 : 1.2;
+    c.globalAlpha = TROOP_LOOK.airRing.alpha;
+    c.strokeStyle = TEAMS[team].bright;
+    c.lineWidth = far ? 2 : TROOP_LOOK.airRing.width;
     c.beginPath();
     c.arc(0, 0, r * 1.15, 0, Math.PI * 2);
     c.stroke();

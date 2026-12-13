@@ -477,6 +477,19 @@ void main() {
 }
 `;
 
+// ------------------------------------------------------------------ a layer laid over as it is
+/** a picture drawn at another size (the half-size smoke, GZ-68) laid over the target, premultiplied */
+export const COPY_FS =
+  HEAD +
+  `
+in vec2 v_uv;
+out vec4 o;
+uniform sampler2D u_tex;
+void main() {
+  o = texture(u_tex, v_uv);
+}
+`;
+
 // ------------------------------------------------------------------ light shafts
 /**
  * Each pixel marches toward the sun over the scene and averages how bright the way is: open ground lets light

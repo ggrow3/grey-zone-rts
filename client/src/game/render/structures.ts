@@ -490,34 +490,60 @@ export function drawResource(c: CanvasRenderingContext2D, rs: Site, fx: Effect[]
 }
 
 /** a wreck: a burnt cross that fades as it rusts, with what it is worth */
-export function drawWreck(c: CanvasRenderingContext2D, w: Wreck, ttl: number) {
-  const k = Math.min(1, w.t / ttl);
+/**
+ * a wreck's mark and salvage label, painted once per value and zoom step and drawn as one picture (GZ-68): in a
+ * battle there are dozens, and outlined text is among the dearest things the 2D canvas draws
+ */
+const wreckMarks = new Pictures(2e6);
+const WRECK_BOX = { x0: -36, x1: 36, y0: -9, y1: 23 };
+function wreckMark(value: number, scale: number) {
+  const B = WRECK_BOX,
+    font = '600 10px "Barlow Condensed", sans-serif',
+    // painted again once the game's font has loaded, so an early picture in the fallback face does not stay
+    ready = typeof document === 'undefined' || !document.fonts || document.fonts.check(font);
+  return wreckMarks.get('w' + value + (ready ? '' : '~'), scale, () => {
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((B.x1 - B.x0) * scale);
+    cv.height = Math.ceil((B.y1 - B.y0) * scale);
+    const c = cv.getContext('2d')!;
+    c.scale(scale, scale);
+    c.translate(-B.x0, -B.y0);
+    c.lineCap = 'round';
+    for (const [color, width] of [
+      ['#2a2621', 4],
+      ['#8a7a58', 1.5],
+    ] as const) {
+      c.strokeStyle = color;
+      c.lineWidth = width;
+      c.beginPath();
+      c.moveTo(-8, -6);
+      c.lineTo(8, 6);
+      c.moveTo(-8, 6);
+      c.lineTo(8, -6);
+      c.stroke();
+    }
+    c.font = font;
+    c.textAlign = 'center';
+    c.textBaseline = 'top';
+    c.lineWidth = 3;
+    c.lineJoin = 'round';
+    c.strokeStyle = 'rgba(12,14,10,0.9)';
+    c.strokeText('salvage ' + value, 0, 9);
+    c.fillStyle = '#e0c9a0';
+    c.fillText('salvage ' + value, 0, 9);
+    return cv;
+  })!;
+}
+
+/** a wreck: a cross and what it is worth in salvage, fading as it ages; `scale` is the picture's pixels a unit */
+export function drawWreck(c: CanvasRenderingContext2D, w: Wreck, ttl: number, scale = 2) {
+  const k = Math.min(1, w.t / ttl),
+    B = WRECK_BOX,
+    pic = wreckMark(w.value, scale);
+  if (!pic.cv) return;
   c.save();
-  c.translate(w.x, w.y);
   c.globalAlpha = 0.9 - 0.5 * k;
-  c.lineCap = 'round';
-  for (const [color, width] of [
-    ['#2a2621', 4],
-    ['#8a7a58', 1.5],
-  ] as const) {
-    c.strokeStyle = color;
-    c.lineWidth = width;
-    c.beginPath();
-    c.moveTo(-8, -6);
-    c.lineTo(8, 6);
-    c.moveTo(-8, 6);
-    c.lineTo(8, -6);
-    c.stroke();
-  }
-  c.font = '600 10px "Barlow Condensed", sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'top';
-  c.lineWidth = 3;
-  c.lineJoin = 'round';
-  c.strokeStyle = 'rgba(12,14,10,0.9)';
-  c.strokeText('salvage ' + w.value, 0, 9);
-  c.fillStyle = '#e0c9a0';
-  c.fillText('salvage ' + w.value, 0, 9);
+  c.drawImage(pic.cv, w.x + B.x0, w.y + B.y0, pic.cv.width / pic.step, pic.cv.height / pic.step);
   c.restore();
 }
 
