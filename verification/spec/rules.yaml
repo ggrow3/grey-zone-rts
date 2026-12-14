@@ -45,3 +45,8 @@
 - {id: TABLE-health-school, source: GZ-8 durability table, condition: building == School, response: maxHealth == 230}
 - {id: TABLE-health-substation, source: GZ-8 durability table, condition: building == Substation, response: maxHealth == 240}
 - {id: TABLE-health-market, source: GZ-8 durability table, condition: building == Market, response: maxHealth == 200}
+
+# GZ-33-R9 minimum ranges
+- {id: TABLE-minrange-howitzer, source: GZ-33-R9 minimum ranges, condition: weapon == Howitzer, response: minRange == 110}
+- {id: TABLE-minrange-rocket-launcher, source: GZ-33-R9 minimum ranges, condition: weapon == RocketLauncher, response: minRange == 220}
+- {id: TABLE-minrange-anti-tank-kit, source: GZ-33-R9 minimum ranges, condition: weapon == AntiTankKit, response: minRange == 50}

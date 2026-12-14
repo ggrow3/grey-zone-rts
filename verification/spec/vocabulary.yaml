@@ -6,7 +6,9 @@
 types:
   Command: [Tick, RecruitSquad, GrainTruckArrives, SupplyTruckArrives, DroneBuilt, StowDrone, LaunchDrones,
             DroneLandsOnSquad, DroneLandsAtWorks, SwapEnds, CarrierDestroyed, DroneEntersNet, AirHitsBuilding,
-            GroundHitsBuilding, FireOrder, HeadquartersDestroyed, VehicleBogs, SelectIt, OrderIt]
+            GroundHitsBuilding, FireOrder, HeadquartersDestroyed, VehicleBogs, SelectIt, OrderIt,
+            GameStarts, QueueVehicle, CancelQueued, GunTakesShells, BomberRearms, OilTruckArrives, CashTruckDue,
+            LayMinefield, EntersMinefield, MunitionLands, EngineersDone, KamikazeGoesOff]
   RecruitResult: [RecruitAccepted, NoRations]
   DroneOrderResult: [DroneOrderAccepted, NothingToStow, NothingToLaunch]
   FireResult: [Fired, HeldUnderNet]
@@ -17,20 +19,25 @@ types:
   Building: [Headquarters, Barracks, DroneWorks, ArmorPlant, ArtilleryDepot, RadarPost, Net, NetTunnel,
              PumpingStation, FieldHospital, GeneratorSet, PowerPlant, Pylon, GasDerrick, GrainSilo, PontoonBridge, Minefield, Trench, Apartments, Hospital, School,
              Substation, Market]
+  Side: [Ukraine, Russia]
+  MineUnit: [GroundVehicle, AssaultRobot, Squad, RidingSquad, Aircraft]
+  Crossing: [Bridge, TownCrossing, Pontoon]
+  Munition: [Shell, GlideBomb, Missile, OtherMunition]
+  Weapon: [Howitzer, RocketLauncher, AntiTankKit, OtherWeapon]
 
 symbols:
   # the step being looked at
   - {name: command, type: Command, meaning: "the order, event or second of time being handled"}
 
   # GZ-1 rations
-  - {name: larder, type: Int, state: true, min: 0, meaning: "the rations in the side's headquarters larder"}
+  - {name: larder, type: Int, state: true, min: 0, meaning: "the supplies in the side's headquarters stock, called the larder in GZ-1 (GZ-29 made rations, fuel and shells one stock)"}
   - {name: rations, type: Int, state: true, min: 0, meaning: "the rations the squad in question carries"}
   - {name: townStores, type: Int, state: true, min: 0, meaning: "the rations stocked in the town in question"}
   - {name: truckRations, type: Int, derived: true, min: 0, meaning: "the rations loaded on the supply truck in question"}
   - {name: recruitAllowed, type: Bool, meaning: "the order to recruit passes every check other than rations (funds, personnel, queue room, side)"}
   - {name: logistics, type: Bool, meaning: "the side has researched Logistics"}
-  - {name: nearHq, type: Bool, meaning: "the squad stands within 300 of its headquarters"}
-  - {name: nearTown, type: Bool, meaning: "the squad stands within 120 of the ring of a town its side holds"}
+  - {name: nearHq, type: Bool, meaning: "the squad or vehicle in question stands within 300 of its headquarters"}
+  - {name: nearTown, type: Bool, meaning: "the squad or vehicle in question stands within 120 of the ring of the town in question, and its side holds that town"}
   - {name: recruitResult, type: RecruitResult, output: true, meaning: "the answer to an order to recruit a squad"}
   - {name: hungerFirePercent, type: Int, output: true, meaning: "the share of its normal fire the squad has because of hunger"}
   - {name: hungerSpeedPercent, type: Int, output: true, meaning: "the share of its normal speed the squad has because of hunger"}
@@ -80,7 +87,7 @@ symbols:
   - {name: catchChancePercent, type: Int, output: true, meaning: "the chance in a hundred that the net catches the drone"}
   - {name: underNet, type: Bool, meaning: "the gun stands within the radius of a built net of either side"}
   - {name: hasShells, type: Bool, meaning: "the gun has shells"}
-  - {name: targetInRange, type: Bool, meaning: "the gun's target is within its range and beyond its minimum range"}
+  - {name: targetInRange, type: Bool, derived: true, meaning: "the gun's target is within its range and beyond its minimum range"}
   - {name: shellsFired, type: Int, output: true, min: 0, meaning: "the shells the gun fires in answer to the order"}
   - {name: fireResult, type: FireResult, output: true, meaning: "the answer to an order to fire"}
   - {name: crewWorking, type: Bool, meaning: "a repair crew is parked within reach of the building"}
@@ -119,3 +126,80 @@ symbols:
   - {name: holder, type: Int, state: true, min: -1, meaning: "the seat that holds the unit or building in question, or -1 when nobody does"}
   - {name: orderAllowed, type: Bool, meaning: "the order passes every check other than who holds the unit or building"}
   - {name: orderResult, type: OrderResult, output: true, meaning: "whether the game carried out the order for the unit or building in question"}
+
+  # GZ-29 and GZ-31 one stock of supplies (the larder above), and what draws on it
+  - {name: side, type: Side, meaning: "the side in question"}
+  - {name: byComputer, type: Bool, meaning: "the order comes from the computer opponent"}
+  - {name: kitchenTenths, type: Int, derived: true, min: 0, meaning: "the tenths of a supply the side's headquarters kitchens add to its stock each second"}
+  - {name: shellsWanted, type: Int, min: 0, meaning: "the shells the gun would take to fill up"}
+  - {name: shellsLoaded, type: Int, output: true, min: 0, meaning: "the shells the gun is handed"}
+  - {name: bombsWanted, type: Int, min: 0, meaning: "the bombs the heavy bomber would load to fill up"}
+  - {name: bombsLoaded, type: Int, output: true, min: 0, meaning: "the bombs the heavy bomber loads"}
+  - {name: bomberBombs, type: Int, min: 0, meaning: "the bombs the heavy bomber has aboard"}
+  - {name: bomberHeld, type: Bool, output: true, meaning: "the game keeps the heavy bomber on the ground"}
+  - {name: fundsPaid, type: Int, output: true, min: 0, meaning: "the funds the step pays the side"}
+  - {name: vehicleSupply, type: Int, state: true, min: 0, meaning: "the supply meter of the vehicle in question"}
+  - {name: supplySpeedPercent, type: Int, output: true, meaning: "the share of its speed the vehicle keeps for its supply meter"}
+
+  # GZ-44 cut-off towns, GZ-19 warehouses: the town in question
+  - {name: frontStart, type: Bool, meaning: "the battle uses the Front start"}
+  - {name: townHeld, type: Bool, meaning: "a side holds the town in question"}
+  - {name: roadLinked, type: Bool, meaning: "a road joins the town to its holder's headquarters without passing a town the enemy holds, the enemy headquarters or a bridge that is down"}
+  - {name: cutOff, type: Bool, derived: true, meaning: "the town in question is marked cut off from its holder's headquarters"}
+  - {name: refillFromTown, type: Int, output: true, min: 0, meaning: "the rations the squad in question takes from the town's stores this second"}
+  - {name: holdTime, type: Int, min: 0, meaning: "the seconds the town has been held without a break"}
+  - {name: warehouse, type: Int, min: 0, meaning: "the funds in the town's warehouse"}
+  - {name: warehouseFillTenths, type: Int, output: true, min: 0, meaning: "the tenths of a fund added to the town's warehouse each second"}
+  - {name: cashTruckSent, type: Bool, output: true, meaning: "the game sends a cash truck from the town"}
+  - {name: supplyTruckSent, type: Bool, output: true, meaning: "the game sends a supply truck to the town"}
+  - {name: townCountsForIncome, type: Bool, output: true, meaning: "the town counts toward its side's people growth and expected income"}
+
+  # GZ-53 jammers: the drone in question and the jammer in question
+  - {name: inBubble, type: Bool, meaning: "the drone is inside the bubble of the jammer in question"}
+  - {name: jammerEmitting, type: Bool, meaning: "the jammer in question is emitting, not silent"}
+  - {name: jammerEnemy, type: Bool, meaning: "the jammer in question belongs to the drone's enemy"}
+  - {name: fiberOptic, type: Bool, meaning: "the drone is fiber-optic, not a radio drone"}
+  - {name: freqHopping, type: Bool, meaning: "the drone's side has researched Frequency hopping"}
+  - {name: jammed, type: Bool, derived: true, meaning: "the jammer in question is jamming the drone"}
+  - {name: jamDamagePerSecond, type: Int, output: true, min: 0, meaning: "the hit points a second the jammer in question takes from the drone"}
+  - {name: jamSpeedPercent, type: Int, output: true, meaning: "the share of its speed the drone keeps for being jammed"}
+  - {name: warheadPercent, type: Int, output: true, min: 0, meaning: "the share of its warhead's damage the kamikaze drone does"}
+
+  # GZ-33 direct fire
+  - {name: targetIsBuilding, type: Bool, meaning: "the target of the shot is a building"}
+  - {name: hitChance, type: Int, output: true, meaning: "the chance in a hundred that the direct shot hits"}
+  - {name: weapon, type: Weapon, meaning: "the kind of weapon in question"}
+  - {name: minRange, type: Int, derived: true, min: 0, meaning: "the minimum range of the weapon in question"}
+  - {name: targetDistance, type: Int, min: 0, meaning: "the distance from the weapon to its target"}
+
+  # GZ-23 minefields: the minefield in question and the unit in question
+  - {name: minefieldCount, type: Int, min: 0, meaning: "the minefields the side already has"}
+  - {name: ownFieldNear, type: Bool, meaning: "one of the side's own minefields lies within 70 of the place"}
+  - {name: funds, type: Int, min: 0, meaning: "the funds the side holds"}
+  - {name: layerIsSquad, type: Bool, meaning: "a squad, not a heavy bomber drone, is laying the minefield"}
+  - {name: minefieldLaid, type: Bool, output: true, meaning: "the game puts a minefield there"}
+  - {name: chargesLaid, type: Int, output: true, min: 0, meaning: "the charges in the minefield the game puts there"}
+  - {name: fundsTaken, type: Int, output: true, min: 0, meaning: "the funds the step takes from the side"}
+  - {name: mineUnit, type: MineUnit, meaning: "the kind of the unit in question; an assault robot is not counted a ground vehicle, and Squad is a squad on foot"}
+  - {name: enemyUnit, type: Bool, meaning: "the unit belongs to the side that did not lay the minefield"}
+  - {name: insideMinefield, type: Bool, meaning: "the unit is inside the minefield"}
+  - {name: mineCooldown, type: Bool, meaning: "2 seconds have not passed since a charge went off under the unit"}
+  - {name: chargeGoesOff, type: Bool, output: true, meaning: "the game sets off a charge of the minefield under the unit"}
+  - {name: mineDamage, type: Int, output: true, min: 0, meaning: "the health the charge takes from the unit"}
+  - {name: haltSeconds, type: Int, output: true, min: 0, meaning: "the seconds the charge halts the unit"}
+
+  # GZ-24 bridges: the river crossing in question, and what lands near it
+  - {name: crossing, type: Crossing, meaning: "the kind of the river crossing in question"}
+  - {name: crossingDown, type: Bool, state: true, meaning: "the crossing is down"}
+  - {name: crossingHealth, type: Int, state: true, min: 0, meaning: "the health of the crossing"}
+  - {name: munition, type: Munition, meaning: "what lands near the crossing"}
+  - {name: landDistance, type: Int, min: 0, meaning: "how far from the crossing it lands"}
+  - {name: shellDamage, type: Int, min: 0, meaning: "the damage of the shell that lands"}
+  - {name: pontoonFinished, type: Bool, meaning: "the pontoon bridge is finished"}
+  - {name: groundCanCross, type: Bool, output: true, meaning: "ground units can cross the river at the crossing"}
+
+constraints:
+  - {id: VOC-cut-off-held, expr: "cutOff => townHeld", meaning: "only a held town can be cut off (GZ-44-R1)"}
+  - {id: VOC-jammed, expr: "jammed => (inBubble and jammerEmitting and jammerEnemy and not fiberOptic)", meaning: "a jammer jams only an enemy radio drone inside its bubble while it emits (the meaning of jammed in GZ-53)"}
+  - {id: VOC-jam-damage-means-jammed, expr: "jamDamagePerSecond > 0 => jammed", meaning: "a jammer takes hit points only from a drone it is jamming"}
+  - {id: VOC-in-range, expr: "targetInRange => targetDistance >= minRange", meaning: "a target in range is beyond the weapon's minimum range (the meaning of targetInRange)"}

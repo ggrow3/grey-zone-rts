@@ -4,8 +4,8 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 
 | Ticket | Subject | Requirements | With logic | With a check in the game |
 |---|---|---|---|---|
-| [GZ-1](GZ-1-rations-and-food-supply.md) | Rations and the food supply line | 21 | 12 | 17 |
-| [GZ-2](GZ-2-power-grid.md) | The power grid | 12 | 7 | 7 |
+| [GZ-1](GZ-1-rations-and-food-supply.md) | Rations and the food supply line | 21 | 16 | 17 |
+| [GZ-2](GZ-2-power-grid.md) | The power grid | 12 | 6 | 7 |
 | [GZ-3](GZ-3-drone-batteries.md) | Drone batteries and charging | 12 | 7 | 9 |
 | [GZ-4](GZ-4-squads-carry-drones.md) | Squads carry drones | 12 | 9 | 9 |
 | [GZ-5](GZ-5-drone-operators.md) | Drone operators on both sides | 7 | 4 | 5 |
@@ -22,21 +22,21 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-16](GZ-16-sharing-an-army.md) | Two players sharing one army | 30 | 5 | 19 |
 | [GZ-17](GZ-17-army-and-camera-keys.md) | Army and camera keys | 10 | 0 | 0 (seen in the browser) |
 | [GZ-18](GZ-18-patrol-follow-guard.md) | Patrol, follow and guard | 13 | 0 | 9 |
-| [GZ-19](GZ-19-warehouses-salvage-derricks-silos.md) | Warehouses, salvage, derricks and silos | 19 | 0 | 15 |
+| [GZ-19](GZ-19-warehouses-salvage-derricks-silos.md) | Warehouses, salvage, derricks and silos | 19 | 2 | 15 |
 | [GZ-20](GZ-20-squads-ride-ifvs.md) | Squads ride IFVs | 14 | 0 | 11 |
 | [GZ-21](GZ-21-smoke-screens.md) | Smoke screens | 12 | 0 | 9 |
 | [GZ-22](GZ-22-scouted-buildings-and-ghosts.md) | Scouted buildings and last-seen ghosts | 11 | 0 | 7 |
-| [GZ-23](GZ-23-minefields.md) | Minefields | 16 | 0 | 13 |
-| [GZ-24](GZ-24-bridges.md) | Bridges cut and rebuilt | 14 | 0 | 12 |
+| [GZ-23](GZ-23-minefields.md) | Minefields | 16 | 8 | 13 |
+| [GZ-24](GZ-24-bridges.md) | Bridges cut and rebuilt | 14 | 7 | 12 |
 | [GZ-25](GZ-25-ten-buildings.md) | Ten buildings | 9 | 0 | 8 |
 | [GZ-26](GZ-26-infantry-kits.md) | Infantry weapon kits, and fewer near-duplicate units | 12 | 0 | 10 |
 | [GZ-27](GZ-27-research-as-abilities.md) | Research that grants abilities | 9 | 0 | 8 |
 | [GZ-28](GZ-28-one-way-and-reusable-drones.md) | One-way and reusable drones | 8 | 0 | 7 |
-| [GZ-29](GZ-29-four-resources.md) | Four resources, one supply line | 13 | 0 | 12 |
+| [GZ-29](GZ-29-four-resources.md) | Four resources, one supply line | 13 | 9 | 12 |
 | [GZ-30](GZ-30-trade.md) | Trade and the technology exchange | 16 | 0 | 15 |
-| [GZ-31](GZ-31-russian-logistics.md) | Russia's deeper supply line, and a computer that buys what it can afford | 5 | 0 | 4 |
+| [GZ-31](GZ-31-russian-logistics.md) | Russia's deeper supply line, and a computer that buys what it can afford | 5 | 2 | 4 |
 | [GZ-32](GZ-32-high-and-low-ground.md) | High ground and low ground, and the shadows hills cast in the fog | 13 | 0 | 9 |
-| [GZ-33](GZ-33-hit-chance.md) | Direct fire hits by chance; weapons that aim better, cannot fire close, or hurt their own side | 16 | 0 | 13 |
+| [GZ-33](GZ-33-hit-chance.md) | Direct fire hits by chance; weapons that aim better, cannot fire close, or hurt their own side | 16 | 3 | 13 |
 | [GZ-34](GZ-34-graphics.md) | Better-looking graphics in the same map style | 25 | 0 | 1 |
 | [GZ-35](GZ-35-cars-that-get-there.md) | Civilian cars that get where they are going, and units that go round buildings | 5 | 0 | 2 |
 | [GZ-36](GZ-36-real-vehicles.md) | Units that look like real vehicles and drones | 9 | 0 | 1 |
@@ -46,8 +46,8 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-40](GZ-40-nato-f16.md) | Drones for NATO, an F-16 for Ukraine | 9 | 0 | 8 |
 | [GZ-41](GZ-41-battle-graphics-and-sound.md) | Battle graphics and sound | 9 | 0 | 2 |
 | [GZ-42](GZ-42-gpu-graphics.md) | Graphics on the graphics card | 11 | 0 | 6 |
-| [GZ-43](GZ-43-doctrine-draft.md) | The Front mode: doctrine draft | 12 | 0 | 11 |
-| [GZ-44](GZ-44-supply-chain.md) | The Front mode: supply chain | 10 | 0 | 9 |
+| [GZ-43](GZ-43-doctrine-draft.md) | The Front mode: doctrine draft | 12 | 1 | 11 |
+| [GZ-44](GZ-44-supply-chain.md) | The Front mode: supply chain | 10 | 4 | 9 |
 | [GZ-45](GZ-45-cinema.md) | Cutscenes, god rays and lightning | 10 | 0 | 7 |
 | [GZ-46](GZ-46-grey-zone-for-the-public.md) | Grey Zone for the public: quick battle, hints, field notes, achievements, settings | 17 | 0 | 16 |
 | [GZ-47](GZ-47-life-on-quiet-ground.md) | Life on quiet ground: deer, hares, cattle, village life, birds | 9 | 0 | 8 |
@@ -56,7 +56,7 @@ The game's requirements, written in EARS (Easy Approach to Requirements Syntax),
 | [GZ-50](GZ-50-heat-haze-lit-smoke-all-troops.md) | Heat haze, smoke lit from below, and an "All troops" button | 5 | 0 | 5 |
 | [GZ-51](GZ-51-rain-drones-and-wet-fires.md) | Rain hits drones by how they are built; rain and snow put fires out | 6 | 0 | 6 |
 | [GZ-52](GZ-52-advanced-graphics.md) | Lit units and buildings, smoke shadows, a filmic finish, living water and fields | 8 | 0 | 8 |
-| [GZ-53](GZ-53-stronger-jammers.md) | Stronger jammers: radio drones bleed faster, drift, and strike blind | 5 | 0 | 5 |
+| [GZ-53](GZ-53-stronger-jammers.md) | Stronger jammers: radio drones bleed faster, drift, and strike blind | 5 | 5 | 5 |
 | [GZ-54](GZ-54-stronger-interceptors.md) | Stronger interceptors: a seeker that drones cannot out-dodge, and a faster airframe | 3 | 0 | 3 |
 | [GZ-55](GZ-55-bigger-finer-units.md) | Bigger troops and vehicles, drawn finer, with more soldier animation | 5 | 0 | 4 |
 | [GZ-56](GZ-56-finer-towns-and-buildings.md) | Towns, houses and buildings drawn finer | 3 | 0 | 2 |
@@ -97,6 +97,23 @@ environment variable `EARS_HOME`, then in a folder named `ears` beside this repo
 
 The third is `client/scripts/spec-check.ts`. Each check builds a small situation in the real simulation and names
 the requirement ids it covers. `npm run check` runs it with the other checks.
+
+## Every rule in one file
+
+`verification/rules.json` holds every rule of the game in one JSON file:
+- each ticket and each of its requirements, word for word;
+- the logic Z3 checks, for the requirements that have it;
+- whether a check in the running game covers each requirement;
+- the rule tables, and the names the logic uses;
+- the result of the last validation.
+
+`verification\validate.ps1` rebuilds it after every run (with `verification/export-rules.mjs`), so do not edit it by
+hand. Change the ticket or `verification/spec`, and run the validation again.
+
+One limit of the contradiction check to keep in mind: it treats the State-driven and Ubiquitous requirements as the
+definition of a state that can happen. Two of them that clash only at some values, such as a squad short of rations
+beside a town, make those states look impossible instead of failing. A clash that involves an event, a table row or
+an input alone is found.
 
 ## The logic
 

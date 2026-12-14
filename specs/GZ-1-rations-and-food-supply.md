@@ -31,8 +31,8 @@ much as winning fights.
 ### Where a squad eats
 
 - **GZ-1-R8** (State-driven) While a squad stands within 300 of its headquarters and the larder is not empty, the game shall refill its rations from the larder at up to 25 a second and shall not let them fall.
-- **GZ-1-R9** (State-driven) While a squad stands within 120 of the ring of a town its side holds and that town has stores, the game shall refill its rations from those stores at up to 25 a second and shall not let them fall.
-- **GZ-1-R10** (State-driven) While a squad stands within reach of neither a larder that has rations nor a held town that has stores, the game shall never raise its rations.
+- **GZ-1-R9** (State-driven) While a squad stands within 120 of the ring of a town its side holds that is not cut off (GZ-44) and that town has stores, the game shall refill its rations from those stores at up to 25 a second and shall not let them fall.
+- **GZ-1-R10** (State-driven) While a squad stands within reach of neither a larder that has rations nor a held town that has stores and is not cut off (GZ-44), the game shall never raise its rations.
 
 ### The larder
 

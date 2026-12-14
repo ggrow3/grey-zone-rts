@@ -21,8 +21,8 @@ drive down one myself, so that ground has to be reconnoitred and engineers and r
 
 ### Laying
 
-- **GZ-23-R1** (Event-driven) When a player orders a squad to lay a minefield, the game shall keep the squad at work where it stands for 8 seconds and shall then put a minefield of four charges there and take 150 funds.
-- **GZ-23-R2** (Event-driven) When a player orders an airborne heavy bomber drone to lay a minefield at a point, the game shall fly it there, put a minefield of four charges there, take 150 funds, and keep that drone from laying another for 30 seconds.
+- **GZ-23-R1** (Event-driven) When a player orders a squad to lay a minefield and GZ-23-R3 does not stop it, the game shall keep the squad at work where it stands for 8 seconds and shall then put a minefield of four charges there and take 150 funds.
+- **GZ-23-R2** (Event-driven) When a player orders an airborne heavy bomber drone to lay a minefield at a point and GZ-23-R3 does not stop it, the game shall fly it there, put a minefield of four charges there, take 150 funds, and keep that drone from laying another for 30 seconds.
 - **GZ-23-R3** (Unwanted behaviour) If a side with twelve minefields, with one of its own within 70 of the place, or with fewer than 150 funds is to lay another, then the game shall lay none and say why.
 
 ### Hidden, and found
@@ -33,8 +33,8 @@ drive down one myself, so that ground has to be reconnoitred and engineers and r
 
 ### What it does
 
-- **GZ-23-R7** (Event-driven) When a ground vehicle of the other side enters a minefield, the game shall set off one charge, take 140 health from the vehicle, and halt it for 4 seconds.
-- **GZ-23-R8** (Event-driven) When a squad of the other side enters a minefield, the game shall set off one charge and take 45 health from the squad, whatever cover it is in.
+- **GZ-23-R7** (Event-driven) When a ground vehicle of the other side enters a minefield and no charge has gone off under it in the last 2 seconds, the game shall set off one charge, take 140 health from the vehicle, and halt it for 4 seconds.
+- **GZ-23-R8** (Event-driven) When a squad of the other side on foot enters a minefield and no charge has gone off under it in the last 2 seconds, the game shall set off one charge and take 45 health from the squad, whatever cover it is in.
 - **GZ-23-R9** (State-driven) While 2 seconds have not passed since a charge went off under a unit, the game shall set off no further charge under that unit.
 - **GZ-23-R10** (Ubiquitous) The game shall let the units of the side that laid a minefield, aircraft, and squads riding in a vehicle cross it without setting anything off.
 - **GZ-23-R11** (Event-driven) When the last charge of a minefield is gone, the game shall remove the minefield.

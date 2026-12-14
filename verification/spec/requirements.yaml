@@ -50,18 +50,18 @@
 - id: GZ-1-R9
   pattern: state
   status: draft
-  text: "While a squad stands within 120 of the ring of a town its side holds and that town has stores, the game shall refill its rations from those stores at up to 25 a second and shall not let them fall."
+  text: "While a squad stands within 120 of the ring of a town its side holds that is not cut off (GZ-44) and that town has stores, the game shall refill its rations from those stores at up to 25 a second and shall not let them fall."
   when: {command: Tick}
-  condition: "nearTown and townStores > 0"
-  response: "rations_next >= rations"
-  not_formalised: "the rate of 25 a second, and the stores falling by what the squad takes"
+  condition: "nearTown and not cutOff and townStores > 0"
+  response: "rations_next >= rations and (rations < 100 => refillFromTown > 0)"
+  not_formalised: "the rate of up to 25 a second"
 
 - id: GZ-1-R10
   pattern: state
   status: draft
-  text: "While a squad stands within reach of neither a larder that has rations nor a held town that has stores, the game shall never raise its rations."
+  text: "While a squad stands within reach of neither a larder that has rations nor a held town that has stores and is not cut off (GZ-44), the game shall never raise its rations."
   when: {command: Tick}
-  condition: "not (nearHq and larder > 0) and not (nearTown and townStores > 0)"
+  condition: "not (nearHq and larder > 0) and not (nearTown and not cutOff and townStores > 0)"
   response: "rations_next <= rations"
 
 - id: GZ-1-R11
@@ -530,3 +530,338 @@
   when: {command: OrderIt}
   condition: "seat >= 0 and holder != -1 and holder != seat"
   response: "orderResult == OrderIgnored"
+
+- id: GZ-1-R4
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall take the same 100 rations from the larder for a squad the computer opponent recruits, and shall not let it recruit one with fewer."
+  response: "(command == RecruitSquad and byComputer and larder < 100) => recruitResult == NoRations and larder_next == larder"
+  not_formalised: "that the 100 taken for an accepted computer recruit is the same as a player's (GZ-29-R6 covers it)"
+
+- id: GZ-1-R16
+  pattern: event
+  status: draft
+  text: "When a game starts, the game shall put 300 rations in Ukraine's larder."
+  when: {command: GameStarts}
+  condition: "side == Ukraine"
+  response: "larder_next == 300"
+
+- id: GZ-1-R20
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall add 1.8 rations a second to Ukraine's larder from the headquarters kitchens."
+  response: "side == Ukraine => kitchenTenths == 18"
+
+- id: GZ-1-R21
+  pattern: event
+  status: draft
+  text: "When a player cancels a squad that is still in a factory queue, the game shall return its 100 rations to the larder."
+  when: {command: CancelQueued}
+  response: "larder_next == larder + 100"
+  not_formalised: "that the cancelled unit is a squad"
+
+- id: GZ-29-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall give each tank, IFV, mobile air defence, jammer, howitzer and rocket launcher a supply meter of 100, which falls by 0.4 a second while it moves and by 0.04 a second while it stands."
+  response: "vehicleSupply <= 100"
+  not_formalised: "which vehicles have a meter, and the drain while moving or standing"
+
+- id: GZ-29-R3
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall refill a vehicle's supply meter as it refills a squad's: from the headquarters stock within 300 of the headquarters, or from the stores of a held town within 120 of its ring."
+  when: {command: Tick}
+  condition: "(nearHq and larder > 0) or (nearTown and townStores > 0)"
+  response: "vehicleSupply_next >= vehicleSupply"
+  not_formalised: "the rate"
+
+- id: GZ-29-R4
+  pattern: state
+  status: draft
+  text: "While a vehicle's supply meter is empty, the game shall move it at 35 percent of its speed."
+  condition: "vehicleSupply == 0"
+  response: "supplySpeedPercent == 35"
+
+- id: GZ-29-R6
+  pattern: event
+  status: draft
+  text: "When a player or the computer opponent queues a squad or a vehicle, the game shall take 100 supplies from its stock, and give them back if the order is cancelled."
+  condition: "command == RecruitSquad or command == QueueVehicle or command == CancelQueued"
+  response: "((command == RecruitSquad or command == QueueVehicle) and recruitResult == RecruitAccepted => larder_next == larder - 100) and (command == CancelQueued => larder_next == larder + 100)"
+
+- id: GZ-29-R7
+  pattern: unwanted
+  status: draft
+  text: "If a side's stock holds fewer than 100 supplies, then the game shall not queue a squad or a vehicle for it and shall say why."
+  condition: "(command == RecruitSquad or command == QueueVehicle) and larder < 100"
+  response: "recruitResult == NoRations and larder_next == larder"
+  not_formalised: "saying why"
+
+- id: GZ-29-R8
+  pattern: event
+  status: draft
+  text: "When a gun takes shells beside a depot or the headquarters, or from an ammunition truck, the game shall take 3 supplies from the stock for each shell, and shall hand over only the shells the stock can pay for."
+  when: {command: GunTakesShells}
+  response: "shellsLoaded == min(shellsWanted, larder div 3) and larder_next == larder - 3 * shellsLoaded"
+  not_formalised: "where the gun takes them"
+
+- id: GZ-29-R9
+  pattern: event
+  status: draft
+  text: "When a heavy bomber lands to rearm, the game shall take 10 supplies from the stock for each bomb it loads, and load only the bombs the stock can pay for."
+  when: {command: BomberRearms}
+  response: "bombsLoaded == min(bombsWanted, larder div 10) and larder_next == larder - 10 * bombsLoaded"
+
+- id: GZ-29-R10
+  pattern: unwanted
+  status: draft
+  text: "If a heavy bomber has no bombs and the stock cannot pay for one, then the game shall keep it on the ground until the stock can."
+  condition: "bomberBombs == 0 and larder < 10"
+  response: "bomberHeld"
+
+- id: GZ-29-R11
+  pattern: event
+  status: draft
+  text: "When an oil truck from a gas site reaches its headquarters, the game shall add 100 supplies to the stock (half again with Logistics reform) and no funds."
+  when: {command: OilTruckArrives}
+  response: "larder_next == larder + ite(logistics, 150, 100) and fundsPaid == 0"
+
+- id: GZ-31-R1
+  pattern: event
+  status: draft
+  text: "When a game starts, the game shall put 300 supplies in Ukraine's stock and 450 in Russia's."
+  when: {command: GameStarts}
+  response: "larder_next == ite(side == Ukraine, 300, 450)"
+
+- id: GZ-31-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall add 1.8 supplies a second to Ukraine's stock and 2.5 a second to Russia's from the headquarters kitchens."
+  response: "kitchenTenths == ite(side == Ukraine, 18, 25)"
+
+- id: GZ-44-R1
+  pattern: optional
+  status: draft
+  text: "Where the battle uses the Front start, the game shall mark a held town cut off while no road joins it to its side's headquarters without passing a town the enemy holds, the enemy headquarters or a bridge that is down."
+  condition: "frontStart and townHeld"
+  response: "(cutOff => not roadLinked) and (not roadLinked => cutOff)"
+
+- id: GZ-44-R2
+  pattern: state
+  status: draft
+  text: "While a town is cut off, the game shall fill no warehouse there and send it no cash truck or supply truck."
+  condition: "cutOff"
+  response: "warehouseFillTenths == 0 and not cashTruckSent and not supplyTruckSent"
+
+- id: GZ-44-R3
+  pattern: state
+  status: draft
+  text: "While a town is cut off, the game shall let no squad take rations from its stores."
+  condition: "cutOff"
+  response: "refillFromTown == 0"
+
+- id: GZ-44-R4
+  pattern: state
+  status: draft
+  text: "While a town is cut off, the game shall leave it out of its side's people growth and expected income."
+  condition: "cutOff"
+  response: "not townCountsForIncome"
+
+- id: GZ-43-R11
+  pattern: ubiquitous
+  status: draft
+  text: "A battle without the Front start shall play exactly as it did before the Front mode."
+  response: "not frontStart => not cutOff"
+  not_formalised: "everything else about playing as before; only that no town is ever cut off"
+
+- id: GZ-19-R1
+  pattern: state
+  status: draft
+  text: "While a side holds a town that is not cut off (GZ-44), the game shall add funds to that town's warehouse at 2 a second, rising evenly to 3.5 a second over 180 seconds of unbroken holding, up to 400."
+  condition: "townHeld and not cutOff"
+  response: "warehouseFillTenths == 20 + (15 * min(holdTime, 180)) div 180"
+  not_formalised: "the cap of 400"
+
+- id: GZ-19-R3
+  pattern: event
+  status: draft
+  text: "When 40 seconds have passed since a held town that is not cut off (GZ-44) last sent a cash truck and its warehouse holds at least 40, the game shall send a cash truck from the town to its side's headquarters with everything in the warehouse."
+  when: {command: CashTruckDue}
+  condition: "townHeld and not cutOff and warehouse >= 40"
+  response: "cashTruckSent"
+  not_formalised: "that the truck carries everything in the warehouse"
+
+- id: GZ-53-R1
+  pattern: state
+  status: draft
+  text: "While an enemy radio drone is inside the bubble of an emitting jammer, the game shall take 50 hit points a second from it, or 25 if its side has researched Frequency hopping."
+  condition: "inBubble and jammerEmitting and jammerEnemy and not fiberOptic"
+  response: "jamDamagePerSecond == ite(freqHopping, 25, 50)"
+
+- id: GZ-53-R2
+  pattern: state
+  status: draft
+  text: "While a radio drone is jammed, the game shall fly it at 60 percent of its speed."
+  condition: "jammed and not fiberOptic"
+  response: "jamSpeedPercent == 60"
+
+- id: GZ-53-R3
+  pattern: event
+  status: draft
+  text: "When a radio kamikaze drone goes off while it is jammed, the game shall do half the damage of its warhead."
+  when: {command: KamikazeGoesOff}
+  condition: "jammed and not fiberOptic"
+  response: "warheadPercent == 50"
+
+- id: GZ-53-R4
+  pattern: unwanted
+  status: draft
+  text: "If a drone is fiber-optic or belongs to the jammer's own side, then the game shall not jam it."
+  condition: "fiberOptic or not jammerEnemy"
+  response: "jamDamagePerSecond == 0"
+
+- id: GZ-53-R5
+  pattern: state
+  status: draft
+  text: "While a jammer is silent, the game shall not jam any drone."
+  condition: "not jammerEmitting"
+  response: "jamDamagePerSecond == 0"
+
+- id: GZ-33-R3
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall hit a building with direct fire 95% of the time."
+  condition: "command == FireOrder and targetIsBuilding"
+  response: "hitChance == 95"
+
+- id: GZ-33-R5
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall keep the chance to hit between 10% and 97%."
+  response: "hitChance >= 10 and hitChance <= 97"
+
+- id: GZ-33-R9
+  pattern: unwanted
+  status: draft
+  text: "If a target is closer than a weapon's minimum range (110 for a howitzer, 220 for a rocket launcher, 50 for an anti-tank kit), then the game shall not fire that weapon at it."
+  condition: "targetDistance < minRange"
+  response: "shellsFired == 0"
+  not_formalised: "the minimum ranges themselves are rows in rules.yaml"
+
+- id: GZ-23-R1
+  pattern: event
+  status: draft
+  text: "When a player orders a squad to lay a minefield and GZ-23-R3 does not stop it, the game shall keep the squad at work where it stands for 8 seconds and shall then put a minefield of four charges there and take 150 funds."
+  when: {command: LayMinefield}
+  condition: "layerIsSquad and not (minefieldCount >= 12 or ownFieldNear or funds < 150)"
+  response: "minefieldLaid and chargesLaid == 4 and fundsTaken == 150"
+  not_formalised: "the 8 seconds of work"
+
+- id: GZ-23-R2
+  pattern: event
+  status: draft
+  text: "When a player orders an airborne heavy bomber drone to lay a minefield at a point and GZ-23-R3 does not stop it, the game shall fly it there, put a minefield of four charges there, take 150 funds, and keep that drone from laying another for 30 seconds."
+  when: {command: LayMinefield}
+  condition: "not layerIsSquad and not (minefieldCount >= 12 or ownFieldNear or funds < 150)"
+  response: "minefieldLaid and chargesLaid == 4 and fundsTaken == 150"
+  not_formalised: "the flight there and the 30 seconds before the drone may lay another"
+
+- id: GZ-23-R3
+  pattern: unwanted
+  status: draft
+  text: "If a side with twelve minefields, with one of its own within 70 of the place, or with fewer than 150 funds is to lay another, then the game shall lay none and say why."
+  when: {command: LayMinefield}
+  condition: "minefieldCount >= 12 or ownFieldNear or funds < 150"
+  response: "not minefieldLaid and fundsTaken == 0"
+  not_formalised: "saying why"
+
+- id: GZ-23-R7
+  pattern: event
+  status: draft
+  text: "When a ground vehicle of the other side enters a minefield and no charge has gone off under it in the last 2 seconds, the game shall set off one charge, take 140 health from the vehicle, and halt it for 4 seconds."
+  when: {command: EntersMinefield}
+  condition: "mineUnit == GroundVehicle and enemyUnit and not mineCooldown"
+  response: "chargeGoesOff and mineDamage == 140 and haltSeconds == 4"
+
+- id: GZ-23-R8
+  pattern: event
+  status: draft
+  text: "When a squad of the other side on foot enters a minefield and no charge has gone off under it in the last 2 seconds, the game shall set off one charge and take 45 health from the squad, whatever cover it is in."
+  when: {command: EntersMinefield}
+  condition: "mineUnit == Squad and enemyUnit and not mineCooldown"
+  response: "chargeGoesOff and mineDamage == 45"
+  not_formalised: "whatever cover it is in"
+
+- id: GZ-23-R9
+  pattern: state
+  status: draft
+  text: "While 2 seconds have not passed since a charge went off under a unit, the game shall set off no further charge under that unit."
+  condition: "mineCooldown"
+  response: "not chargeGoesOff"
+
+- id: GZ-23-R10
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall let the units of the side that laid a minefield, aircraft, and squads riding in a vehicle cross it without setting anything off."
+  condition: "not enemyUnit or mineUnit == Aircraft or mineUnit == RidingSquad"
+  response: "not chargeGoesOff"
+
+- id: GZ-23-R12
+  pattern: state
+  status: draft
+  text: "While an assault robot of the other side is inside a minefield, the game shall set off no charge under it and shall remove one charge every 2 seconds."
+  condition: "mineUnit == AssaultRobot and enemyUnit and insideMinefield"
+  response: "not chargeGoesOff"
+  not_formalised: "removing one charge every 2 seconds"
+
+- id: GZ-24-R1
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall start every road and rail bridge of the map standing, with 600 health."
+  response: "(command == GameStarts and crossing == Bridge) => (not crossingDown_next and crossingHealth_next == 600)"
+
+- id: GZ-24-R2
+  pattern: ubiquitous
+  status: draft
+  text: "The game shall keep a river crossing at the centre of a town open whatever lands on it."
+  response: "crossing == TownCrossing => (not crossingDown and groundCanCross)"
+
+- id: GZ-24-R3
+  pattern: event
+  status: draft
+  text: "When a glide bomb or a missile lands within 60 of a standing bridge, the game shall bring the bridge down."
+  when: {command: MunitionLands}
+  condition: "crossing == Bridge and not crossingDown and (munition == GlideBomb or munition == Missile) and landDistance <= 60"
+  response: "crossingDown_next"
+
+- id: GZ-24-R4
+  pattern: event
+  status: draft
+  text: "When a shell of 50 damage or more lands within 30 of a standing bridge, the game shall take the shell's damage from the bridge's health, and shall bring the bridge down when none is left."
+  when: {command: MunitionLands}
+  condition: "crossing == Bridge and not crossingDown and munition == Shell and shellDamage >= 50 and landDistance <= 30"
+  response: "crossingHealth_next == max(0, crossingHealth - shellDamage) and (crossingHealth <= shellDamage => crossingDown_next)"
+
+- id: GZ-24-R5
+  pattern: state
+  status: draft
+  text: "While a bridge is down, the game shall keep ground units from crossing the river there."
+  condition: "crossing == Bridge and crossingDown"
+  response: "not groundCanCross"
+  not_formalised: "that the river can be crossed elsewhere"
+
+- id: GZ-24-R9
+  pattern: event
+  status: draft
+  text: "When the engineers' work on a fallen bridge is done, the game shall stand the bridge up again with full health."
+  when: {command: EngineersDone}
+  condition: "crossing == Bridge and crossingDown"
+  response: "not crossingDown_next and crossingHealth_next == 600"
+
+- id: GZ-24-R11
+  pattern: state
+  status: draft
+  text: "While a finished pontoon bridge stands, the game shall let ground units of both sides cross the river there."
+  condition: "crossing == Pontoon and pontoonFinished"
+  response: "groundCanCross"
