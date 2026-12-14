@@ -21,9 +21,9 @@ escorts and holding a town through a counter-attack all have a price and a prize
 
 ### Town warehouses
 
-- **GZ-19-R1** (State-driven) While a side holds a town, the game shall add funds to that town's warehouse at 2 a second, rising evenly to 3.5 a second over 180 seconds of unbroken holding, up to 400.
+- **GZ-19-R1** (State-driven) While a side holds a town that is not cut off (GZ-44), the game shall add funds to that town's warehouse at 2 a second, rising evenly to 3.5 a second over 180 seconds of unbroken holding, up to 400.
 - **GZ-19-R2** (Event-driven) When a town changes hands, the game shall pay the new holder half of what its warehouse held, rounded down, shall empty the warehouse, and shall count the holding time from zero.
-- **GZ-19-R3** (Event-driven) When 40 seconds have passed since a held town last sent a cash truck and its warehouse holds at least 40, the game shall send a cash truck from the town to its side's headquarters with everything in the warehouse.
+- **GZ-19-R3** (Event-driven) When 40 seconds have passed since a held town that is not cut off (GZ-44) last sent a cash truck and its warehouse holds at least 40, the game shall send a cash truck from the town to its side's headquarters with everything in the warehouse.
 - **GZ-19-R4** (Event-driven) When a cash truck reaches its headquarters, the game shall pay its side what it carries.
 - **GZ-19-R5** (Unwanted behaviour) If a cash truck is destroyed, then the game shall pay no one what it carried.
 - **GZ-19-R6** (Ubiquitous) The game shall pay no funds for a supply truck that carries rations to a town.

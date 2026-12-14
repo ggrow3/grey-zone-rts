@@ -1,4 +1,4 @@
-# Builds the EARS translator and the Z3 validator, and validates the tickets in specs/.
+# Builds the EARS translator and the Z3 validator, validates the tickets in specs/, and writes every rule to rules.json.
 # Usage:  .\validate.ps1                  (drafts included, so the result is provisional)
 #         .\validate.ps1 -ApprovedOnly    (only records a person has approved)
 #         .\validate.ps1 -LintOnly        (sentence shapes only; needs no solver)
@@ -24,4 +24,11 @@ $validator = "$earsRoot\src\EarsValidator\bin\Release\$earsFw\EarsValidator.dll"
 $extra = @()
 if ($ApprovedOnly) { $extra = @('--approved-only', 'true') }
 dotnet $validator analyse --ears $ears --specs "$root\..\specs" --spec "$root\spec" --out "$root\out" @extra
-exit $LASTEXITCODE
+$result = $LASTEXITCODE
+# every rule in one file, rules.json, rebuilt from what the tools just wrote (it records whether this run passed)
+if (Test-Path "$root\out\translation.json") {
+  $ErrorActionPreference = 'Continue'
+  node "$root\export-rules.mjs"
+  if ($LASTEXITCODE -ne 0) { Write-Host 'writing rules.json failed'; if ($result -eq 0) { $result = 1 } }
+}
+exit $result
